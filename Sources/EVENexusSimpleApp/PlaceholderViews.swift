@@ -1843,20 +1843,24 @@ struct PlannerView: View {
         alignment: .leading,
         spacing: DesignTokens.spacingMD
       ) {
+        let mainHub = runtime.tradeLocation(for: .main)
         financeOverviewCard(
           section: .materials,
-          title:
-            plan.compressedOreRefining == nil
-              && plan.materialValuationSources?.isEmpty != false
-            ? "Material replacement (Main Hub)"
-            : "Selected material procurement",
+          title: PlannerMaterialCardText.title(
+            materials: plan.materials,
+            usesRefining: plan.compressedOreRefining != nil,
+            hasValuationSources: plan.materialValuationSources?.isEmpty == false,
+            mainHub: mainHub
+          ),
           value: formatISK(plan.materialCost)
         ) {
           costMetric(
             "Purchased materials",
             breakdown?.purchasedMaterialCost,
-            explanation:
-              "The current Main Hub purchase value of the inputs bought for this plan."
+            explanation: PlannerMaterialCardText.purchasedExplanation(
+              materials: plan.materials,
+              mainHub: mainHub
+            )
           )
           costMetric(
             "Warehouse replacement value (included)",
@@ -11409,4 +11413,49 @@ private struct PlannerAutomaticCalculationKey: Equatable {
   var jobSplitting: IndustryJobSplitting
   var logisticsChargeMode: LogisticsContractChargeMode
   var productCharacters: [String: Int64]
+}
+
+/// Title and explanation of the Planner's material card. It names the Main Hub
+/// only while every bought unit comes from there; purchases at the Home Hub or
+/// another selected location were labelled Main Hub before (29.11.2026).
+enum PlannerMaterialCardText {
+  static let mainHubTitle = "Material replacement (Main Hub)"
+  static let selectedTitle = "Selected material procurement"
+  static let mainHubExplanation =
+    "The current Main Hub purchase value of the inputs bought for this plan."
+  static let selectedExplanation =
+    "The current purchase value of the inputs bought for this plan at the selected purchase locations. Purchasing shows where each input is bought."
+
+  /// `true` without any recorded purchase location (older plans, nothing
+  /// bought); `false` when the Main Hub is unknown but other locations exist.
+  static func boughtOnlyAtMainHub(
+    materials: [MaterialRequirement],
+    mainHub: ProcurementLocation?
+  ) -> Bool {
+    let locations = materials.flatMap { $0.purchaseAllocations ?? [] }
+      .filter { $0.quantity > 0 }
+      .map(\.location)
+    guard !locations.isEmpty else { return true }
+    guard let mainHub else { return false }
+    return locations.allSatisfy { $0.representsSameLocation(as: mainHub) }
+  }
+
+  static func title(
+    materials: [MaterialRequirement],
+    usesRefining: Bool,
+    hasValuationSources: Bool,
+    mainHub: ProcurementLocation?
+  ) -> String {
+    !usesRefining && !hasValuationSources
+      && boughtOnlyAtMainHub(materials: materials, mainHub: mainHub)
+      ? mainHubTitle : selectedTitle
+  }
+
+  static func purchasedExplanation(
+    materials: [MaterialRequirement],
+    mainHub: ProcurementLocation?
+  ) -> String {
+    boughtOnlyAtMainHub(materials: materials, mainHub: mainHub)
+      ? mainHubExplanation : selectedExplanation
+  }
 }

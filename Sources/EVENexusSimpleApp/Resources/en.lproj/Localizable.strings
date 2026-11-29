@@ -1579,6 +1579,7 @@
 "Open a cost block to inspect its composition. Warehouse consumption and Reprocessing fees are marked as included amounts and are never added a second time." = "Open a cost block to inspect its composition. Warehouse consumption and Reprocessing fees are marked as included amounts and are never added a second time.";
 "Purchased materials" = "Purchased materials";
 "The current Main Hub purchase value of the inputs bought for this plan." = "The current Main Hub purchase value of the inputs bought for this plan.";
+"The current purchase value of the inputs bought for this plan at the selected purchase locations. Purchasing shows where each input is bought." = "The current purchase value of the inputs bought for this plan at the selected purchase locations. Purchasing shows where each input is bought.";
 "Warehouse replacement value (included)" = "Warehouse replacement value (included)";
 "Materials taken from the warehouse remain valued at their current Main Hub replacement cost. This amount is already part of material procurement." = "Materials taken from the warehouse remain valued at their current Main Hub replacement cost. This amount is already part of material procurement.";
 "The confirmed facility fee is applied to the adjusted value of the mineral output and is already part of selected material procurement." = "The confirmed facility fee is applied to the adjusted value of the mineral output and is already part of selected material procurement.";

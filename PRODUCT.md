@@ -3568,7 +3568,12 @@ vollständig aufklappbar. Ihre Detailansicht zeigt die tatsächlich verwendeten
 Teilbeträge, Gleichungen, BPC-/BPO-Zuordnungen beziehungsweise die vollständige
 Logistikroute. Lagerverbrauch und Refining-Gebühr sind ausdrücklich als bereits
 in der Materialbeschaffung enthalten markiert und werden nicht erneut addiert.
-Unbekannte Teilwerte bleiben unbekannt.
+Unbekannte Teilwerte bleiben unbekannt. Die Materialkarte heißt
+**Material-Wiederbeschaffungswert (Main Hub)** nur, wenn alle gekauften
+Einheiten vom Main Hub kommen und weder Refining noch eine andere
+Lagerbewertung greift; kauft der Planner an einem anderen gewählten
+Einkaufsort, etwa am Home Hub, heißt sie **Gewählte Materialbeschaffung**, und
+die Erklärung der gekauften Materialien nennt die gewählten Einkaufsorte.
 Die letzte Karte **Kosten pro Item** zeigt groß den **Mindestverkaufspreis
 inklusive Gebühren** und darunter die Produktionskosten pro Einheit (siehe oben)
 ohne Gebühren, beide mit bis zu zwei Nachkommastellen. Sind die Gebührensätze
