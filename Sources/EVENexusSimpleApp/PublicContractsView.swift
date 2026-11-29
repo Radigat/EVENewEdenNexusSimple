@@ -419,10 +419,10 @@ struct PublicContractsView: View {
           .appFont(.callout)
           .textSelection(.enabled)
       }
-      if result.isBlueprintCopy != nil || result.runs != nil {
+      if result.isBlueprintCopy != nil || result.runs != nil || result.isBlueprintOriginal {
         HStack(spacing: DesignTokens.spacingSM) {
           Text(
-            result.runs == -1
+            result.isBlueprintOriginal
               ? "BPO"
               : result.isBlueprintCopy == true ? "BPC" : "Blueprint unresolved"
           )

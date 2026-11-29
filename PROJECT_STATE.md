@@ -907,9 +907,24 @@ Entscheide: [DECISIONS.md](Documentation/Consolidation/DECISIONS.md).
 - **Stand:** implementiert, automatisch geprüft und als `360755b` committet.
   Sichtprüfung in der App des Eigentümers an der Gila-Zeile (Home Hub): Bauplan
   38.888.888 ISK aus einem BPC-Vertrag in den Kosten, keine eigene Gila-Blaupause,
-  keine BPO (Nachweise in `dev-diary.md`). Nicht geprüft: eigene Blaupausen am
-  Produktionsort, Tech-I-Zeilen mit „BPC-Kosten fehlen“, übrige Hubs und
-  Bereiche in der App. Offen: Abnahme durch den Eigentümer.
+  keine BPO; an „Abyssal Asteroid Mining Crystal Type C I“ (Tech I) Bauplan
+  0 ISK mit „BPC-Kosten fehlen“ (Nachweise in `dev-diary.md`). Nicht geprüft:
+  eigene Blaupausen am Produktionsort, übrige Hubs und Bereiche in der App.
+  Offen: Abnahme durch den Eigentümer.
+
+## Verträge: BPO-Erkennung und Vertrags-BPO im Planer (29.11.2026)
+
+- **Fehler:** BPOs in öffentlichen Verträgen wurden nie erkannt, weil ESI sie
+  ohne `runs = -1` liefert. Betroffen waren Blaupausenfilter und BPO zum
+  Vergleich der Hub-Chancen, die BPO-Vertragsoptionen des Planers und das
+  BPO-Kennzeichen der Vertragsansicht.
+- **Korrektur:** Original = kein Kopie-Kennzeichen, keine Runs, ME und TE
+  vorhanden (oder `runs = -1`). Im Planer zählt eine Vertrags-BPO ohne
+  bewertenden BPC-Vertrag mit ihrem vollen Vertragspreis
+  (Eigentümerentscheid 29.11.2026); Planer-Info angepasst.
+- **Stand:** implementiert und automatisch geprüft (Nachweise in
+  `dev-diary.md`). Nicht in der App geprüft. Offen: Abnahme durch den
+  Eigentümer; Commit nur auf Auftrag.
 
 ## Logistik: JF-Service-Routen (28.11.2026)
 

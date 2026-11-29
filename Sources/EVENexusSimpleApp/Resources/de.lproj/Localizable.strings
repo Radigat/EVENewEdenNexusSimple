@@ -3130,6 +3130,7 @@
 "Use owned BPC, rest from contracts" = "Vorhandene BPC verwenden, Rest aus Verträgen";
 "Owned BPC runs plus whole public BPC Contract prices" = "Eigene BPC-Runs plus volle Preise öffentlicher BPC-Verträge";
 "Market BPO without BPC Contracts counted at its full Main Hub market price" = "Markt-BPO ohne BPC-Verträge mit vollem Main-Hub-Marktpreis angerechnet";
+"Contract BPO without BPC Contracts counted at its full Contract price" = "Vertrags-BPO ohne BPC-Verträge mit vollem Vertragspreis angerechnet";
 "Purchase locations" = "Einkaufsorte";
 "Select at least one purchase location." = "Wähle mindestens einen Einkaufsort aus.";
 "Recalculate to apply the purchase locations." = "Neu berechnen, um die Einkaufsorte zu übernehmen.";
@@ -3194,7 +3195,7 @@
 "Blueprint offers" = "Blueprint-Angebote";
 "Market orders, NPC formula orders and public contracts are possible sources." = "Marktorders, NPC-Formel-Orders und öffentliche Verträge sind mögliche Quellen.";
 "Choose Blueprint source" = "Blueprint-Quelle wählen";
-"Order: own BPO, own BPC, contracts, market, loyalty store; reactions use a NPC formula. A market BPO without BPC Contracts counts at full price. Else unresolved." = "Reihenfolge: eigene BPO, eigene BPC, Verträge, Markt, Loyalty Store; Reaktionen nutzen eine NPC-Formel. Markt-BPO ohne BPC-Verträge: voller Preis. Sonst ungeklärt.";
+"Order: own BPO, own BPC, contracts, market, loyalty store; reactions use a NPC formula. A bought BPO without BPC Contracts counts at full price. Else unresolved." = "Reihenfolge: eigene BPO, eigene BPC, Verträge, Markt, Loyalty Store; Reaktionen nutzen eine NPC-Formel. Gekaufte BPO ohne BPC-Verträge: voller Preis. Sonst ungeklärt.";
 "Bill of materials" = "Stückliste";
 "Expands the recipe level by level. Runs and materials are rounded up per job, as in EVE." = "Löst das Rezept Ebene für Ebene auf. Runs und Materialien werden je Auftrag aufgerundet, wie in EVE.";
 "Build or buy" = "Bauen oder kaufen";

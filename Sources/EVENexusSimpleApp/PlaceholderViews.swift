@@ -6546,7 +6546,10 @@ struct PlannerView: View {
           marketBPOPrice: step.node.activity == .reaction
             ? nil
             : contractSupplyPlans[blueprint.blueprintTypeID]?.capitalPurchaseCost
-              ?? blueprint.marketBPOOptions.first?.price
+              ?? blueprint.marketBPOOptions.first?.price,
+          contractBPOPrice: effectivePlannerBlueprintAction(for: step) == .buyContractBPO
+            ? contractSupplyPlans[blueprint.blueprintTypeID]?.capitalPurchaseCost
+            : nil
         )
       }
     var allocations = ProductionTreeBlueprintCostProjector.allocations(

@@ -386,7 +386,7 @@ public struct ManufacturingOpportunityBlueprintOriginalPrice: Equatable,
     offers: [PublicContractSearchResult]
   ) -> Double? {
     offers.compactMap { offer -> Double? in
-      guard offer.isAttributableBlueprintOffer, offer.isBlueprintCopy == false,
+      guard offer.isAttributableBlueprintOffer, offer.isBlueprintOriginal,
         let price = offer.effectiveContractPrice, price.isFinite, price >= 0
       else { return nil }
       return price

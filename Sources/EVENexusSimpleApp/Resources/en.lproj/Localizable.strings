@@ -2504,6 +2504,7 @@
 "Use owned BPC, rest from contracts" = "Use owned BPC, rest from contracts";
 "Owned BPC runs plus whole public BPC Contract prices" = "Owned BPC runs plus whole public BPC Contract prices";
 "Market BPO without BPC Contracts counted at its full Main Hub market price" = "Market BPO without BPC Contracts counted at its full Main Hub market price";
+"Contract BPO without BPC Contracts counted at its full Contract price" = "Contract BPO without BPC Contracts counted at its full Contract price";
 "Purchase locations" = "Purchase locations";
 "Select at least one purchase location." = "Select at least one purchase location.";
 "Recalculate to apply the purchase locations." = "Recalculate to apply the purchase locations.";
@@ -2570,7 +2571,7 @@
 "Blueprint offers" = "Blueprint offers";
 "Market orders, NPC formula orders and public contracts are possible sources." = "Market orders, NPC formula orders and public contracts are possible sources.";
 "Choose Blueprint source" = "Choose Blueprint source";
-"Order: own BPO, own BPC, contracts, market, loyalty store; reactions use a NPC formula. A market BPO without BPC Contracts counts at full price. Else unresolved." = "Order: own BPO, own BPC, contracts, market, loyalty store; reactions use a NPC formula. A market BPO without BPC Contracts counts at full price. Else unresolved.";
+"Order: own BPO, own BPC, contracts, market, loyalty store; reactions use a NPC formula. A bought BPO without BPC Contracts counts at full price. Else unresolved." = "Order: own BPO, own BPC, contracts, market, loyalty store; reactions use a NPC formula. A bought BPO without BPC Contracts counts at full price. Else unresolved.";
 "Bill of materials" = "Bill of materials";
 "Expands the recipe level by level. Runs and materials are rounded up per job, as in EVE." = "Expands the recipe level by level. Runs and materials are rounded up per job, as in EVE.";
 "Build or buy" = "Build or buy";

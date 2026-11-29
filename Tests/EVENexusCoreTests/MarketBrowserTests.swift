@@ -3115,10 +3115,11 @@ struct MarketBrowserTests {
         typeID: 77,
         isIncluded: true,
         quantity: 1,
-        isBlueprintCopy: false,
-        materialEfficiency: 0,
-        timeEfficiency: 0,
-        runs: -1,
+        // ESI sends an original without copy flag and runs, with ME/TE.
+        isBlueprintCopy: nil,
+        materialEfficiency: 10,
+        timeEfficiency: 20,
+        runs: nil,
         offeredLineCount: 1,
         requestedLineCount: 0
       )

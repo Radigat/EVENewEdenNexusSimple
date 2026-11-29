@@ -2524,10 +2524,18 @@ kaufende BPO (Markt oder Vertrag) ohne eingetragene Umlage wird mit den BPC-Runs
 bewertet, die sie ersetzt: genutzte Runs × günstigster Preis pro Run eines
 gleich- oder besserwertigen öffentlichen Einzel-BPC-Vertrags am Main Hub. Gibt
 es keinen solchen Vertrag, zählt eine Markt-BPO einmal mit ihrem vollen Preis
-der gewählten Sell Order am Main Hub (Eigentümerentscheidung 09.11.2026); eine
-Vertrags-BPO bleibt dann ungeklärt. Eine eigene BPO ohne eingetragene
+der gewählten Sell Order am Main Hub (Eigentümerentscheidung 09.11.2026) und
+eine Vertrags-BPO einmal mit dem vollen Preis des gewählten Vertrags
+(Eigentümerentscheidung 29.11.2026). Eine eigene BPO ohne eingetragene
 Kosten zählt weiterhin als 0 ISK. Bündel, Nullpreise und
-alte Vertragszeilen ohne Runs/ME/TE bleiben ausdrücklich unkalkulierbar. Fehlt
+alte Vertragszeilen ohne Runs/ME/TE bleiben ausdrücklich unkalkulierbar.
+
+Eine Vertragszeile gilt als BPO, wenn ESI sie nicht als Kopie kennzeichnet,
+keine Runs nennt und ME und TE angibt; ESI liefert Originale in dieser Form.
+Die dokumentierte Angabe `runs = -1` zählt ebenfalls. Eine Blaupausen-Zeile
+ohne Kopie-Kennzeichen, Runs, ME und TE bleibt ungeklärt. Dieselbe Erkennung
+gilt im Planner, in den Hub-Chancen (Blaupausenfilter, BPO zum Vergleich) und
+in der Ansicht der öffentlichen Verträge. Fehlt
 bei irgendeinem produzierten Knoten eine Blueprintkostenquelle (zum Beispiel
 gar kein Blueprint vorhanden), bleiben Gesamtkosten und Gewinn unverfügbar.
 In diesem Fall zeigen auch die BPC/BPO-Karte, die Produktionszwischensumme und
@@ -2847,12 +2855,13 @@ Contract-Abdeckung werden nicht als billige oder nicht vorhandene Blaupause
 interpretiert. Eine ausdrücklich eingegebene Umlage hat für BPO-Kauf und
 eigene BPO immer Vorrang. Ohne Umlage zählt eine eigene BPO als 0 ISK, eine
 noch zu kaufende BPO mit dem BPC-Vertragswert der genutzten Runs, eine
-Markt-BPO ohne solchen Vertrag mit ihrem vollen Marktpreis (siehe oben).
+Markt- oder Vertrags-BPO ohne solchen Vertrag mit ihrem vollen Preis (siehe
+oben).
 
 T1-BPOs aus tatsächlichen Sell Orders am Main Hub und BPO-Verträge sind
 getrennte Quellen. Der Markt- oder Vertragspreis ist Kapitalbedarf; in die
 Charge fließt die eingegebene BPO-Umlage oder, ohne sie, der BPC-Vertragswert
-der genutzten Runs ein; fehlt dieser bei einer Markt-BPO, ihr voller Marktpreis. Normale Marktorders
+der genutzten Runs ein; fehlt dieser, der volle Markt- bzw. Vertragspreis. Normale Marktorders
 werden niemals als BPC interpretiert.
 
 Das Tagesbedarf-Ledger bewahrt für den exakten Main Hub zusätzlich den letzten

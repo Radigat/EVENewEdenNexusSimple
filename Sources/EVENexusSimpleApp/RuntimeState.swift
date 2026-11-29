@@ -3347,8 +3347,8 @@ final class RuntimeState {
         }
       case .buyContractBPO, .buyMarketBPO:
         // The same rule as the Planner: a bought BPO without an entered amount
-        // is valued by the BPC runs it replaces; a market BPO without such a
-        // Contract counts at its full market price, a Contract BPO stays unresolved.
+        // is valued by the BPC runs it replaces; without such a Contract a
+        // market or Contract BPO counts at its full price.
         let jobs = blueprintSupplyPlans[blueprintTypeID]?.manufacturingJobs ?? []
         let choice = ProductionTreeBlueprintCostChoice(
           blueprintTypeID: blueprintTypeID,
@@ -3371,7 +3371,10 @@ final class RuntimeState {
             : blueprintSupplyPlans[blueprintTypeID]?.capitalPurchaseCost
               ?? preflightTree.nodes.lazy.compactMap(\.blueprint)
               .first { $0.blueprintTypeID == blueprintTypeID }?
-              .marketBPOOptions.first?.price
+              .marketBPOOptions.first?.price,
+          contractBPOPrice: action == .buyContractBPO
+            ? blueprintSupplyPlans[blueprintTypeID]?.capitalPurchaseCost
+            : nil
         )
         if let allocation = ProductionTreeBlueprintCostProjector.allocations(
           for: [choice]

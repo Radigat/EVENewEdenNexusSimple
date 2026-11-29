@@ -44,6 +44,10 @@ public struct ProductionTreeBlueprintCostChoice: Sendable {
   /// Price of the Main Hub market sell order a manufacturing BPO is bought
   /// from. Used at its full amount only when no BPC Contract values the runs.
   public let marketBPOPrice: Double?
+  /// Price of the public Contract a manufacturing BPO is bought from; without
+  /// it the cheapest original in `contractOptions`. Used at its full amount
+  /// only when no BPC Contract values the runs (owner decision 29.11.2026).
+  public let contractBPOPrice: Double?
 
   public init(
     blueprintTypeID: Int64,
@@ -58,10 +62,12 @@ public struct ProductionTreeBlueprintCostChoice: Sendable {
     timeEfficiency: Int = 0,
     contractOptions: [ProductionTreeContractBlueprintOption] = [],
     formulaMarketPrice: Double? = nil,
-    marketBPOPrice: Double? = nil
+    marketBPOPrice: Double? = nil,
+    contractBPOPrice: Double? = nil
   ) {
     self.formulaMarketPrice = formulaMarketPrice
     self.marketBPOPrice = marketBPOPrice
+    self.contractBPOPrice = contractBPOPrice
     self.blueprintTypeID = blueprintTypeID
     self.productName = productName
     self.action = action
@@ -85,7 +91,8 @@ public enum ProductionTreeBlueprintCostProjector {
   /// Owner decision 2026-10-30: a BPO that still has to be bought (market or
   /// Contract) and has no entered allocation is charged with the BPC runs it
   /// replaces, at the cheapest equal-or-better public BPC Contract price per
-  /// run. Without such a Contract it stays unresolved.
+  /// run. Without such a Contract the full purchase price applies (market BPO
+  /// since 2026-11-09, Contract BPO since 2026-11-29).
   public static let purchasedBPOValuedByBPCContractsSource =
     "Bought BPO valued at the cheapest public BPC Contract price per run"
   /// Owner decision 2026-10-30: owned BPC runs at the production location plus
@@ -99,9 +106,14 @@ public enum ProductionTreeBlueprintCostProjector {
     "Reaction formula bought once at the cheapest NPC sell order in the Main Hub region"
   /// Owner decision 2026-11-09: a market BPO without a BPC Contract to value
   /// its runs counts once at its full Main Hub market price instead of
-  /// keeping the plan unresolved. Contract BPOs keep the previous rule.
+  /// keeping the plan unresolved.
   public static let purchasedMarketBPOFullPriceSource =
     "Market BPO without BPC Contracts counted at its full Main Hub market price"
+  /// Owner decision 2026-11-29: a Contract BPO follows the market BPO rule and
+  /// counts once at its full Contract price when no BPC Contract values its
+  /// runs.
+  public static let purchasedContractBPOFullPriceSource =
+    "Contract BPO without BPC Contracts counted at its full Contract price"
 
   public static func allocations(
     for choices: [ProductionTreeBlueprintCostChoice]
@@ -184,15 +196,21 @@ public enum ProductionTreeBlueprintCostProjector {
             offers: choice.contractOptions
           )
         else {
-          guard choice.action == .buyMarketBPO,
-            let price = choice.marketBPOPrice.flatMap(validAmount)
-          else { return }
+          let fullPrice =
+            choice.action == .buyMarketBPO
+            ? choice.marketBPOPrice
+            : choice.contractBPOPrice
+              ?? choice.contractOptions.filter { $0.kind == .original }
+              .map(\.price).min()
+          guard let price = fullPrice.flatMap(validAmount) else { return }
           result[choice.blueprintTypeID] = IndustryBlueprintCostAllocation(
             blueprintTypeID: choice.blueprintTypeID,
             productName: choice.productName,
             kind: .bpo,
             amount: price,
-            source: purchasedMarketBPOFullPriceSource
+            source: choice.action == .buyMarketBPO
+              ? purchasedMarketBPOFullPriceSource
+              : purchasedContractBPOFullPriceSource
           )
           return
         }
@@ -1702,7 +1720,7 @@ public enum ManufacturingProductionTreeProjector {
     let attributableBPCs = attributableContracts.filter {
       $0.isBlueprintCopy == true && ($0.runs ?? 0) > 0
     }
-    let attributableBPOs = attributableContracts.filter { $0.runs == -1 }
+    let attributableBPOs = attributableContracts.filter(\.isBlueprintOriginal)
     let exactBPCRuns = exactBPC.reduce(0) {
       saturatedAdd($0, unreservedRuns($1))
     }
@@ -1938,8 +1956,7 @@ public enum ManufacturingProductionTreeProjector {
           let locationID = offer.startLocationID
         else { return nil }
         let kind: BlueprintCopyKind =
-          offer.isBlueprintCopy == true || (offer.runs ?? 0) >= 0
-          ? .copy : .original
+          offer.isBlueprintOriginal ? .original : .copy
         return ProductionTreeContractBlueprintOption(
           recordID: offer.recordID,
           contractID: offer.contractID,

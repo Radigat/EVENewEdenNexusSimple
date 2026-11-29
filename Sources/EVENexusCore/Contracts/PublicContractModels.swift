@@ -330,6 +330,16 @@ public struct PublicContractSearchResult: Identifiable, Equatable, Sendable {
     return value
   }
 
+  /// A Blueprint original (BPO). ESI marks only copies with
+  /// `is_blueprint_copy` and runs; for an original it omits both and keeps ME
+  /// and TE. The documented `runs == -1` also counts. Without ME/TE the item
+  /// stays unresolved, never an original by guess.
+  public var isBlueprintOriginal: Bool {
+    guard isBlueprintCopy != true else { return false }
+    if runs == -1 { return true }
+    return runs == nil && materialEfficiency != nil && timeEfficiency != nil
+  }
+
   public var isAttributableBlueprintOffer: Bool {
     guard contractType == "item_exchange",
       isIncluded,
@@ -338,7 +348,7 @@ public struct PublicContractSearchResult: Identifiable, Equatable, Sendable {
       requestedLineCount == 0,
       effectiveContractPrice != nil
     else { return false }
-    if runs == -1 { return true }
+    if isBlueprintOriginal { return true }
     return isBlueprintCopy == true
       && (runs ?? 0) > 0
       && materialEfficiency != nil

@@ -2034,6 +2034,97 @@ struct IndustryPlannerTests {
   }
 
   @Test
+  func contractOriginalWithoutRunsFieldIsOfferedAsContractBPO() async throws {
+    // ESI sends an original without copy flag and runs but with ME/TE; the
+    // Planner must see it as a Contract BPO, not as a copy (29.11.2026).
+    let context = intermediateChoiceContext(
+      preference: MaterialProcurementPreference(
+        supplyMode: .produce,
+        purchaseLocation: .jita
+      )
+    )
+    let plan = try await IndustryPlanner().plan(
+      input: "Choice Product 1 0 0",
+      context: context
+    )
+    let original = PublicContractSearchResult(
+      contractID: 55_001,
+      recordID: 55_002,
+      regionID: 10_000_002,
+      regionName: "The Forge",
+      contractType: "item_exchange",
+      price: 34_000_000,
+      dateIssued: Date(timeIntervalSince1970: 1_800_000_000),
+      dateExpired: Date(timeIntervalSince1970: 1_900_000_000),
+      startLocationID: EVEConstants.jitaIV4StationID,
+      typeID: 802,
+      isIncluded: true,
+      quantity: 1,
+      isBlueprintCopy: nil,
+      materialEfficiency: 10,
+      timeEfficiency: 20,
+      runs: nil,
+      offeredLineCount: 1,
+      requestedLineCount: 0
+    )
+    let tree = ManufacturingProductionTreeProjector.project(
+      targetQuantity: 1,
+      mainHub: .jita,
+      referencePlan: plan,
+      selectedPlan: plan,
+      warehouse: AssetWarehouse(inventories: []),
+      warehouseHasSnapshot: false,
+      protectedQuantities: [:],
+      reservedQuantities: [:],
+      preferences: [:],
+      blueprintPortfolio: BlueprintPortfolio(inventories: []),
+      blueprintNames: [801: "Product Blueprint", 802: "Component Blueprint"],
+      blueprintContractOffers: [802: [original]],
+      publicContractCoverageComplete: true,
+      inventionDefinitions: [:],
+      productionScope: ProductionWarehouseScope(locations: [])
+    )
+    let assessment = try #require(
+      tree.nodes.first { $0.blueprint?.blueprintTypeID == 802 }?.blueprint
+    )
+    #expect(assessment.attributableBPOContractCount == 1)
+    #expect(assessment.attributableBPCContractCount == 0)
+    #expect(assessment.attributableContractOptions.map(\.kind) == [.original])
+    #expect(assessment.availableActions.contains(.buyContractBPO))
+    #expect(assessment.recommendation == .buyContractBPO)
+
+    let supply = try #require(
+      BlueprintSupplyPlanner.plans(
+        referencePlan: plan,
+        assessments: tree.nodes.compactMap(\.blueprint),
+        actions: [802: .buyContractBPO],
+        manualCosts: [:],
+        preferredEfficiencies: [:],
+        planID: UUID(),
+        existingReservations: []
+      )[802]
+    )
+    #expect(supply.capitalPurchaseCost == 34_000_000)
+    // Without BPC Contracts the bought BPO counts once at its full price.
+    let allocation = try #require(
+      ProductionTreeBlueprintCostProjector.allocations(for: [
+        ProductionTreeBlueprintCostChoice(
+          blueprintTypeID: 802,
+          productName: "Component",
+          action: .buyContractBPO,
+          usedRuns: 1,
+          contractOptions: assessment.attributableContractOptions,
+          contractBPOPrice: supply.capitalPurchaseCost
+        )
+      ])[802]
+    )
+    #expect(allocation.amount == 34_000_000)
+    #expect(
+      allocation.source
+        == ProductionTreeBlueprintCostProjector.purchasedContractBPOFullPriceSource)
+  }
+
+  @Test
   func productionTreeOffersRetainedBPOInsideContainerAtExactLocation()
     async throws
   {
@@ -7143,6 +7234,16 @@ struct ReactionFormulaCostTests {
       materialEfficiency: 10, timeEfficiency: 20, price: 10_000_000,
       locationID: 60_003_760, locationName: "Jita"
     )
+    let cheapOriginal = ProductionTreeContractBlueprintOption(
+      recordID: 2, contractID: 2, kind: .original, runs: nil,
+      materialEfficiency: 10, timeEfficiency: 20, price: 170_000_000,
+      locationID: 60_003_760, locationName: "Jita"
+    )
+    let expensiveOriginal = ProductionTreeContractBlueprintOption(
+      recordID: 3, contractID: 3, kind: .original, runs: nil,
+      materialEfficiency: 10, timeEfficiency: 20, price: 300_000_000,
+      locationID: 60_003_760, locationName: "Jita"
+    )
     let allocations = ProductionTreeBlueprintCostProjector.allocations(for: [
       ProductionTreeBlueprintCostChoice(
         blueprintTypeID: 1, productName: "T3 Component",
@@ -7158,6 +7259,19 @@ struct ReactionFormulaCostTests {
         blueprintTypeID: 4, productName: "Entered allocation",
         action: .buyMarketBPO, manualAmount: 5_000, usedRuns: 4,
         marketBPOPrice: 250_000_000),
+      // Owner decision 2026-11-29: a Contract BPO counts at its full price.
+      ProductionTreeBlueprintCostChoice(
+        blueprintTypeID: 5, productName: "Chosen Contract BPO",
+        action: .buyContractBPO, usedRuns: 4, contractOptions: [cheapOriginal],
+        marketBPOPrice: 250_000_000, contractBPOPrice: 180_000_000),
+      ProductionTreeBlueprintCostChoice(
+        blueprintTypeID: 6, productName: "Cheapest Contract BPO",
+        action: .buyContractBPO, usedRuns: 4,
+        contractOptions: [expensiveOriginal, cheapOriginal]),
+      ProductionTreeBlueprintCostChoice(
+        blueprintTypeID: 7, productName: "Contract BPO valued by BPC",
+        action: .buyContractBPO, usedRuns: 1,
+        contractOptions: [offer, cheapOriginal], contractBPOPrice: 180_000_000),
     ])
     let market = try #require(allocations[1])
     #expect(market.kind == .bpo)
@@ -7165,12 +7279,25 @@ struct ReactionFormulaCostTests {
     #expect(
       market.source
         == ProductionTreeBlueprintCostProjector.purchasedMarketBPOFullPriceSource)
+    // Without a Contract price a Contract BPO stays unresolved.
     #expect(allocations[2] == nil)
     #expect(allocations[3]?.amount == 1_000_000)
     #expect(
       allocations[3]?.source
         == ProductionTreeBlueprintCostProjector.purchasedBPOValuedByBPCContractsSource)
     #expect(allocations[4]?.amount == 5_000)
+    let chosen = try #require(allocations[5])
+    #expect(chosen.kind == .bpo)
+    #expect(chosen.amount == 180_000_000)
+    #expect(
+      chosen.source
+        == ProductionTreeBlueprintCostProjector.purchasedContractBPOFullPriceSource)
+    #expect(allocations[6]?.amount == 170_000_000)
+    // BPC Contracts that value the runs still win over the full price.
+    #expect(allocations[7]?.amount == 1_000_000)
+    #expect(
+      allocations[7]?.source
+        == ProductionTreeBlueprintCostProjector.purchasedBPOValuedByBPCContractsSource)
   }
 
   @Test

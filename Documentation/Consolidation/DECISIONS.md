@@ -1325,3 +1325,30 @@ aber nicht mehr gelesen. Die BPO zum Vergleich ist die günstigste
 Verkaufsorder am Main-Hub-Markt bzw. der günstigste zuordenbare BPO-Vertrag in
 den Vertragsregionen. Nicht mehr verwendete Texte der alten Schalter und der
 Umlage sind aus beiden Sprachdateien entfernt.
+
+### Ergänzung 29.11.2026: BPO-Verträge werden erkannt; Vertrags-BPO im Planer zum vollen Preis
+
+Anlass: Bei der Sichtprüfung einer Tech-I-Zeile mit „BPC-Kosten fehlen“
+(„Abyssal Asteroid Mining Crystal Type C I“) gab es in The Forge eine einzelne
+BPO für 34.000.000 ISK, die weder der Blaupausenfilter noch die BPO zum
+Vergleich erkannte. Ursache: Die App erkannte eine BPO im Vertrag nur an
+`runs == -1`. ESI liefert Originale aber ohne Kopie-Kennzeichen und ohne Runs,
+mit ME/TE; im Index des Eigentümers hatte keine Blaupausen-Zeile `-1`
+(126.928 BPC-Zeilen mit Kennzeichen, 18.733 Zeilen ohne, davon 16.535 mit
+ME/TE). Der Eigentümer hat die Korrektur beauftragt.
+
+Eigentümerentscheid per Rückfrage: Eine Vertrags-BPO, die der Planer jetzt
+erkennt und für die kein BPC-Vertrag die Runs bewertet, zählt einmal mit
+ihrem vollen Vertragspreis, wie die Markt-BPO seit 09.11.2026. Damit ist die
+Regel vom 30.10.2026, nach der sie ungeklärt blieb, abgelöst.
+
+Von Claude festgelegt: `PublicContractSearchResult.isBlueprintOriginal` gilt
+bei `runs == -1` oder bei fehlendem Kopie-Kennzeichen, fehlenden Runs und
+vorhandenem ME und TE; ohne ME/TE bleibt die Zeile ungeklärt. Diese Erkennung
+nutzen `isAttributableBlueprintOffer`, die Planer-Bewertung (Anzahl und Art der
+Vertragsoptionen; vorher wurde eine solche Zeile dort als Kopie eingestuft),
+die BPO zum Vergleich in den Hub-Chancen und das BPO/BPC-Kennzeichen der
+Vertragsansicht. Der volle Preis ist der Preis des konkret gewählten Vertrags
+(`capitalPurchaseCost` der Versorgung), ohne ihn der günstigste zuordenbare
+BPO-Vertrag am Main Hub. Die Reihenfolge der Planer-Quellen bleibt; eine
+Vertrags-BPO am Main Hub geht damit einer Markt-BPO vor.

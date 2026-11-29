@@ -257,6 +257,75 @@ struct PublicContractTests {
   }
 
   @Test
+  func blueprintOriginalIsRecognizedFromTheFieldsESIActuallySends()
+    async throws
+  {
+    // ESI marks only copies with `is_blueprint_copy` and runs; an original
+    // arrives without both and keeps ME/TE (index of 29.11.2026: no single
+    // Blueprint line had `runs == -1`).
+    let fixture = try ContractStoreFixture()
+    let now = Date(timeIntervalSince1970: 5_000)
+    try await fixture.store.upsertRegions([(10_000_002, "The Forge")])
+    try await fixture.store.recordRegionSuccess(
+      regionID: 10_000_002,
+      contracts: [
+        contract(id: 80, now: now), contract(id: 81, now: now),
+        contract(id: 82, now: now), contract(id: 83, now: now),
+      ],
+      fetchedAt: now,
+      nextAllowedAt: now.addingTimeInterval(1_800)
+    )
+    let blueprint = metadata(
+      typeID: 9_002,
+      name: "Fixture Original Blueprint",
+      groupID: 9,
+      group: "Blueprint",
+      categoryID: 9,
+      category: "Blueprint"
+    )
+    let lines: [(Int64, ESIPublicContractItemDTO)] = [
+      (80, item(recordID: 800, typeID: 9_002, materialEfficiency: 10, timeEfficiency: 20)),
+      (81, item(recordID: 810, typeID: 9_002, runs: -1)),
+      (82, item(recordID: 820, typeID: 9_002)),
+      (
+        83,
+        item(
+          recordID: 830, typeID: 9_002, isBlueprintCopy: true,
+          materialEfficiency: 10, runs: 5, timeEfficiency: 20
+        )
+      ),
+    ]
+    for (contractID, line) in lines {
+      try await fixture.store.storeItems(
+        contractID: contractID,
+        items: [line],
+        metadata: [9_002: blueprint],
+        fetchedAt: now
+      )
+    }
+    let offers =
+      try await fixture.store.includedOffers(typeIDs: [9_002], now: now)[9_002] ?? []
+    func offer(_ contractID: Int64) throws -> PublicContractSearchResult {
+      try #require(offers.first { $0.contractID == contractID })
+    }
+    let original = try offer(80)
+    #expect(original.isBlueprintCopy == nil)
+    #expect(original.runs == nil)
+    #expect(original.isBlueprintOriginal)
+    #expect(original.isAttributableBlueprintOffer)
+    // The documented `runs == -1` still counts.
+    #expect(try offer(81).isBlueprintOriginal)
+    #expect(try offer(81).isAttributableBlueprintOffer)
+    // Without ME/TE the kind stays unresolved, never an original by guess.
+    #expect(try !offer(82).isBlueprintOriginal)
+    #expect(try !offer(82).isAttributableBlueprintOffer)
+    // A copy is never an original.
+    #expect(try !offer(83).isBlueprintOriginal)
+    #expect(try offer(83).isAttributableBlueprintOffer)
+    await fixture.cleanup()
+  }
+
+  @Test
   func itemGroupAndCategoryDistinguishArkFromArkonor() async throws {
     let fixture = try ContractStoreFixture()
     let store = fixture.store
