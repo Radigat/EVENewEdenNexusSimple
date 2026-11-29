@@ -98,6 +98,17 @@ enum EVENexusMigrationPlan: SchemaMigrationPlan {
   }
 }
 
+/// Stored Planner purchase locations; `nil` without a stored row, which means
+/// the Main Hub only.
+enum PlannerPurchaseLocationSetting {
+  static func decode(_ stored: String?) -> Set<UUID>? {
+    guard let stored,
+      let values = try? JSONDecoder().decode([String].self, from: Data(stored.utf8))
+    else { return nil }
+    return Set(values.compactMap(UUID.init(uuidString:)))
+  }
+}
+
 @MainActor
 enum AppPersistence {
   static let schemaVersion = 3

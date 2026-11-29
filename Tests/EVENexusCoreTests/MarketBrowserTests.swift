@@ -981,9 +981,14 @@ struct MarketBrowserTests {
         ]
       )
     )
-    // Reactions have no Blueprint cost, even with a formula contract.
+    // A BPC contract is no formula purchase: without an own formula and a
+    // formula offer the row is calculated without a formula share and
+    // marked red (owner decision 29.11.2026).
     #expect(costs.blueprintAllocation == 0)
-    #expect(costs.blueprintAcquisition?.state == .notRequired)
+    #expect(costs.blueprintAcquisition?.state == .costMissing)
+    #expect(costs.blueprintAcquisition?.isReaction == true)
+    #expect(costs.blueprintAcquisition?.signal == .missing)
+    #expect(costs.blueprintAcquisition?.efficiencyParts.isEmpty == true)
     #expect(abs((costs.totalCost ?? 0) - 582) < 0.000_001)
   }
 
@@ -1601,60 +1606,36 @@ struct MarketBrowserTests {
   }
 
   @Test
-  func opportunityEfficiencyDefaultsDistinguishT1ModulesAndLoyaltyStoreBPCs() {
-    let researchedT1Module = ManufacturingOpportunityEfficiencyDefaults.resolve(
-      blueprintTypeID: 101,
-      categoryName: "Module",
-      groupName: "Armor Repair Unit",
-      metaGroupID: 1,
-      techLevel: 1,
-      fallbackMaterialEfficiency: 0,
-      fallbackTimeEfficiency: 0,
-      loyaltyStoreBlueprintTypeIDs: []
-    )
-    #expect(
-      researchedT1Module
-        == ManufacturingOpportunityEfficiencyAssumption(
-          materialEfficiency: 10,
-          timeEfficiency: 20
-        )
-    )
-
-    let loyaltyStoreCopy = ManufacturingOpportunityEfficiencyDefaults.resolve(
-      blueprintTypeID: 101,
-      categoryName: "Module",
-      groupName: "Armor Repair Unit",
-      metaGroupID: 1,
-      techLevel: 1,
-      fallbackMaterialEfficiency: 10,
-      fallbackTimeEfficiency: 20,
-      loyaltyStoreBlueprintTypeIDs: [101]
-    )
-    #expect(
-      loyaltyStoreCopy
-        == ManufacturingOpportunityEfficiencyAssumption(
-          materialEfficiency: 0,
-          timeEfficiency: 0
-        )
-    )
-
-    let t1Ship = ManufacturingOpportunityEfficiencyDefaults.resolve(
-      blueprintTypeID: 102,
-      categoryName: "Ship",
-      groupName: "Frigate",
-      metaGroupID: 1,
-      techLevel: 1,
-      fallbackMaterialEfficiency: 4,
-      fallbackTimeEfficiency: 8,
-      loyaltyStoreBlueprintTypeIDs: []
-    )
-    #expect(
-      t1Ship
-        == ManufacturingOpportunityEfficiencyAssumption(
-          materialEfficiency: 4,
-          timeEfficiency: 8
-        )
-    )
+  func opportunityEfficiencyDefaultsFollowThePlannerPresets() {
+    // Owner decision 29.11.2026: the Planner presets apply wherever no own
+    // or bought Blueprint states ME/TE; Loyalty Store BPCs stay at 0/0.
+    func resolve(
+      metaGroupID: Int64?,
+      techLevel: Int?,
+      activity: BlueprintActivityDefinition.Kind = .manufacturing,
+      loyaltyStore: Set<Int64> = []
+    ) -> ManufacturingOpportunityEfficiencyAssumption {
+      ManufacturingOpportunityEfficiencyDefaults.resolve(
+        blueprintTypeID: 101,
+        activityKind: activity,
+        metaGroupID: metaGroupID,
+        techLevel: techLevel,
+        loyaltyStoreBlueprintTypeIDs: loyaltyStore
+      )
+    }
+    func assumption(_ me: Int, _ te: Int) -> ManufacturingOpportunityEfficiencyAssumption {
+      ManufacturingOpportunityEfficiencyAssumption(materialEfficiency: me, timeEfficiency: te)
+    }
+    // Every Tech I product, not only modules (e.g. charges and ships).
+    #expect(resolve(metaGroupID: 1, techLevel: 1) == assumption(10, 20))
+    // Without meta group and tech level (components, fuel blocks).
+    #expect(resolve(metaGroupID: nil, techLevel: nil) == assumption(10, 20))
+    #expect(resolve(metaGroupID: 2, techLevel: 2) == assumption(3, 2))
+    #expect(resolve(metaGroupID: 14, techLevel: 3) == assumption(3, 2))
+    #expect(resolve(metaGroupID: 4, techLevel: 1) == assumption(0, 0))
+    #expect(resolve(metaGroupID: 3, techLevel: 1) == assumption(0, 0))
+    #expect(resolve(metaGroupID: 1, techLevel: 1, loyaltyStore: [101]) == assumption(0, 0))
+    #expect(resolve(metaGroupID: nil, techLevel: nil, activity: .reaction) == assumption(0, 0))
   }
 
   @Test
@@ -2769,7 +2750,9 @@ struct MarketBrowserTests {
     contractID: Int64,
     blueprintTypeID: Int64,
     runs: Int,
-    price: Double
+    price: Double,
+    materialEfficiency: Int = 0,
+    timeEfficiency: Int = 0
   ) -> PublicContractSearchResult {
     PublicContractSearchResult(
       contractID: contractID,
@@ -2785,8 +2768,8 @@ struct MarketBrowserTests {
       isIncluded: true,
       quantity: 1,
       isBlueprintCopy: true,
-      materialEfficiency: 0,
-      timeEfficiency: 0,
+      materialEfficiency: materialEfficiency,
+      timeEfficiency: timeEfficiency,
       runs: runs,
       offeredLineCount: 1,
       requestedLineCount: 0
@@ -2848,7 +2831,8 @@ struct MarketBrowserTests {
     #expect(missing.totalCost == nil)
     #expect(missing.profit == nil)
 
-    // Own BPC runs at the production location make the purchase free.
+    // Own BPC runs at the production location need no purchase; without a
+    // contract, Loyalty Store or invention value they stay unvalued and red.
     let ownBPC = ManufacturingOpportunityScenarioProjector.costs(
       for: loyaltyRow,
       sheet: ManufacturingOpportunityCostSheet(),
@@ -2865,6 +2849,9 @@ struct MarketBrowserTests {
     )
     #expect(ownBPC.blueprintAcquisition?.state == .owned)
     #expect(ownBPC.blueprintAcquisition?.ownedRuns == 2)
+    #expect(ownBPC.blueprintAcquisition?.ownedCopyRunsWithoutValue == 2)
+    #expect(ownBPC.blueprintAcquisition?.isCostMissing == true)
+    #expect(ownBPC.blueprintAcquisition?.signal == .missing)
     #expect(ownBPC.profit == 20)
 
     // Faction products need a BPC even without Loyalty Store catalog data.
@@ -3200,12 +3187,34 @@ struct MarketBrowserTests {
     )
     #expect(index.hasProductionLocation)
     #expect(index.owned(blueprintTypeID: 500).originalCount == 1)
+    #expect(
+      index.owned(blueprintTypeID: 500).bestOriginal
+        == ManufacturingOpportunityBlueprintEfficiency(materialEfficiency: 10, timeEfficiency: 20)
+    )
     #expect(index.owned(blueprintTypeID: 600).copyCount == 1)
     #expect(index.owned(blueprintTypeID: 600).copyRuns == 6)
+    #expect(index.owned(blueprintTypeID: 600).copies.map(\.runs) == [6])
     #expect(index.owned(blueprintTypeID: 700).originalCount == 0)
     #expect(index.owned(blueprintTypeID: 700).elsewhereCount == 1)
     #expect(index.owned(blueprintTypeID: 800) == .empty)
     #expect(index.owned(blueprintTypeID: 999) == .empty)
+    #expect(!index.hasReactionLocation)
+    #expect(index.ownedFormula(blueprintTypeID: 700) == .empty)
+    // Reaction formulas count at the reaction locations only.
+    let withReactions = try #require(
+      ManufacturingOpportunityBlueprintOwnershipIndex.build(
+        snapshots: [first],
+        rootLocationIDByItemID: [2: factory],
+        productionLocationIDs: [factory],
+        reactionLocationIDs: [2_000],
+        reservations: []
+      )
+    )
+    #expect(withReactions.hasReactionLocation)
+    #expect(withReactions.ownedFormula(blueprintTypeID: 700).originalCount == 1)
+    #expect(withReactions.owned(blueprintTypeID: 700).elsewhereCount == 1)
+    #expect(withReactions.ownedFormula(blueprintTypeID: 500).originalCount == 0)
+    #expect(withReactions.ownedFormula(blueprintTypeID: 500).elsewhereCount == 1)
     // Without any Blueprint snapshot nothing is known about own Blueprints.
     #expect(
       ManufacturingOpportunityBlueprintOwnershipIndex.build(
@@ -3260,22 +3269,38 @@ struct MarketBrowserTests {
       )
     }
 
-    // Own BPO at the production location: no Blueprint cost.
+    // Own BPO at the production location: no Blueprint cost, green.
     let original = costs(owned: ManufacturingOpportunityOwnedBlueprint(originalCount: 1))
     #expect(original.blueprintAcquisition?.state == .owned)
     #expect(original.blueprintAcquisition?.ownedRuns == 2)
+    #expect(original.blueprintAcquisition?.signal == .available)
     #expect(original.blueprintAllocation == 0)
     #expect(original.profit == 20)
 
-    // Own BPC covers one run; the other run is bought by contract.
+    // Own BPCs cover both runs: no purchase, but their replacement value of
+    // 20 ISK per run counts (owner decision 29.11.2026), green.
+    let ownCopies = costs(
+      owned: ManufacturingOpportunityOwnedBlueprint(copyCount: 1, copyRuns: 2)
+    )
+    #expect(ownCopies.blueprintAcquisition?.state == .owned)
+    #expect(ownCopies.blueprintAcquisition?.ownedCopyValue == 40)
+    #expect(ownCopies.blueprintAcquisition?.ownedCopyValueBases == [.contract])
+    #expect(ownCopies.blueprintAcquisition?.signal == .available)
+    #expect(ownCopies.blueprintAllocation == 40)
+    #expect(ownCopies.profit == -20)
+
+    // Own BPC covers one run at its value; the other run is bought by
+    // contract, yellow.
     let partial = costs(
       owned: ManufacturingOpportunityOwnedBlueprint(copyCount: 1, copyRuns: 1)
     )
     #expect(partial.blueprintAcquisition?.state == .contract)
     #expect(partial.blueprintAcquisition?.ownedRuns == 1)
     #expect(partial.blueprintAcquisition?.requiredRuns == 1)
-    #expect(partial.blueprintAllocation == 20)
-    #expect(partial.profit == 0)
+    #expect(partial.blueprintAcquisition?.ownedCopyValue == 20)
+    #expect(partial.blueprintAcquisition?.signal == .acquire)
+    #expect(partial.blueprintAllocation == 40)
+    #expect(partial.profit == -20)
 
     // A Blueprint only at another location does not count.
     let elsewhere = costs(
@@ -3293,10 +3318,11 @@ struct MarketBrowserTests {
     #expect(unknown.blueprintAcquisition?.state == .contract)
     #expect(unknown.blueprintAllocation == 40)
 
-    // No covering contract: calculated without a share and marked.
+    // No covering contract: calculated without a share and marked red.
     let missing = costs(owned: .empty, offers: [:])
     #expect(missing.blueprintAcquisition?.state == .costMissing)
     #expect(missing.blueprintAcquisition?.isCostMissing == true)
+    #expect(missing.blueprintAcquisition?.signal == .missing)
     #expect(missing.blueprintAllocation == 0)
     #expect(missing.totalCost == 1)
     #expect(missing.profit == 20)
@@ -3313,6 +3339,790 @@ struct MarketBrowserTests {
       costs(owned: .empty, references: incomplete).blueprintAcquisition?.isProvisional
         == true
     )
+  }
+
+  /// Two runs of 100 units per run at 10 ISK, facility multiplier 1, so ME
+  /// changes the material quantity exactly.
+  private func efficiencyRow(
+    blueprintTypeID: Int64 = 700,
+    metaGroupID: Int64? = 1,
+    techLevel: Int? = 1
+  ) -> ManufacturingOpportunityRow {
+    let source = SourceIdentity(provider: "Fixture", version: "1")
+    return ManufacturingOpportunityRow(
+      blueprintTypeID: blueprintTypeID,
+      productTypeID: 701,
+      productName: "Efficiency item",
+      categoryName: "Charge",
+      groupName: "Mining Crystal",
+      metaGroupID: metaGroupID,
+      techLevel: techLevel,
+      facilityName: "Home Factory",
+      facilityMaterialMultiplier: 1,
+      facilityTimeMultiplier: 1,
+      activityDurationSecondsPerRun: 100,
+      runs: 2,
+      outputPerRun: 1,
+      producedQuantity: 2,
+      materialEfficiency: 0,
+      timeEfficiency: 0,
+      durationSeconds: 200,
+      observedDailyDemand: 1,
+      activeBuyDemand: 1,
+      activeSellSupply: 1,
+      materials: [
+        ManufacturingOpportunityMaterial(
+          typeID: 38,
+          name: "Nocxium",
+          baseQuantityPerRun: 100,
+          quantity: 200,
+          quote: PriceQuote(
+            id: UUID(),
+            typeID: 38,
+            quantity: 200,
+            scenario: .materialBuy,
+            total: 2_000,
+            weightedUnitPrice: 10,
+            filledQuantity: 200,
+            capturedAt: .now,
+            source: source,
+            warnings: []
+          ),
+          packagedVolumePerUnit: 0.01
+        )
+      ],
+      materialCost: 2_000,
+      installationCost: 0,
+      productionCostBeforeBlueprintAndLogistics: 2_000,
+      grossRevenue: 5_000,
+      salesTax: 0,
+      brokerFee: 0,
+      netRevenue: 5_000,
+      contributionProfit: 3_000,
+      returnOnInvestment: 1.5,
+      iskPerHour: nil,
+      iskPerCubicMeter: nil,
+      packagedVolumePerUnit: 1,
+      warnings: []
+    )
+  }
+
+  @Test
+  func ownBPCRunsCountAtTheirReplacementValueAsInThePlanner() throws {
+    let logistics = ManufacturingOpportunityLogisticsProjection(
+      cost: 0,
+      legs: [],
+      warnings: []
+    )
+    // Two runs of a Faction BPC; an own copy with ME 10 / TE 20 covers both.
+    let row = sortableOpportunityRow(
+      name: "Navy ship",
+      value: 2,
+      demand: 1,
+      blueprintTypeID: 900,
+      metaGroupID: 4
+    )
+    let ownCopy = ManufacturingOpportunityOwnedBlueprint(
+      copyCount: 1,
+      copyRuns: 2,
+      copies: [
+        ManufacturingOpportunityOwnedCopy(
+          runs: 2,
+          efficiency: ManufacturingOpportunityBlueprintEfficiency(
+            materialEfficiency: 10,
+            timeEfficiency: 20
+          )
+        )
+      ]
+    )
+    func acquisition(
+      offers: [PublicContractSearchResult],
+      loyalty: [LoyaltyStoreBlueprintOffer] = [],
+      invention: ManufacturingOpportunityInventionEstimate? = nil,
+      owned: ManufacturingOpportunityOwnedBlueprint? = nil
+    ) -> ManufacturingOpportunityBlueprintAcquisition? {
+      ManufacturingOpportunityScenarioProjector.costs(
+        for: row,
+        sheet: ManufacturingOpportunityCostSheet(),
+        logistics: logistics,
+        contract: ManufacturingOpportunityContractContext(
+          references: nil,
+          contractFeeRate: 0,
+          blueprintOffers: [900: offers],
+          loyaltyStoreBlueprintTypeIDs: [900],
+          loyaltyStoreBlueprintOffers: [900: loyalty],
+          inventionEstimates: invention.map { [900: $0] } ?? [:],
+          ownedBlueprints: ManufacturingOpportunityBlueprintOwnershipIndex(
+            blueprints: [900: owned ?? ownCopy],
+            hasProductionLocation: true
+          )
+        )
+      ).blueprintAcquisition
+    }
+
+    // Only contracts with at least the copy's ME and TE count: the cheaper
+    // ME 0 offer is skipped, 5 runs for 500 ISK give 100 ISK per run.
+    let valued = try #require(
+      acquisition(offers: [
+        bpcOffer(contractID: 1, blueprintTypeID: 900, runs: 10, price: 100),
+        bpcOffer(
+          contractID: 2,
+          blueprintTypeID: 900,
+          runs: 5,
+          price: 500,
+          materialEfficiency: 10,
+          timeEfficiency: 20
+        ),
+      ])
+    )
+    #expect(valued.state == .owned)
+    #expect(valued.ownedCopyValue == 200)
+    #expect(valued.cost == 200)
+    #expect(valued.ownedCopyValueBases == [.contract])
+    #expect(valued.signal == .available)
+
+    // Without such a contract the cheaper of Loyalty Store value and
+    // invention cost per run counts: (100 ISK + 50 ISK items + 1,000 LP ×
+    // 1 ISK) / 1 run = 1,150 ISK per run.
+    let loyaltyOffer = LoyaltyStoreBlueprintOffer(
+      corporationID: 1,
+      corporationName: "Navy",
+      blueprintTypeID: 900,
+      lpCost: 1_000,
+      iskCost: 100,
+      quantity: 1,
+      requiredItemsValue: 50,
+      iskPerLP: 1,
+      bestCharacterName: nil,
+      availableLP: 0,
+      availableISK: nil
+    )
+    let loyalty = try #require(acquisition(offers: [], loyalty: [loyaltyOffer]))
+    #expect(loyalty.ownedCopyValue == 2_300)
+    #expect(loyalty.ownedCopyValueBases == [.loyaltyStore])
+    #expect(loyalty.signal == .available)
+
+    // No value at all: the runs stay unvalued and the row is red.
+    let unvalued = try #require(acquisition(offers: []))
+    #expect(unvalued.state == .owned)
+    #expect(unvalued.ownedCopyRunsWithoutValue == 2)
+    #expect(unvalued.cost == 0)
+    #expect(unvalued.isCostMissing)
+    #expect(unvalued.signal == .missing)
+
+    // Own copy runs without a recorded copy count with ME 0 / TE 0.
+    let unrecorded = try #require(
+      acquisition(
+        offers: [bpcOffer(contractID: 1, blueprintTypeID: 900, runs: 10, price: 100)],
+        owned: ManufacturingOpportunityOwnedBlueprint(copyCount: 1, copyRuns: 2)
+      )
+    )
+    #expect(unrecorded.ownedCopyValue == 20)
+
+    // Tech II: without a contract the expected invention cost per run counts.
+    let techII = sortableOpportunityRow(
+      name: "Tech II module",
+      value: 2,
+      demand: 1,
+      blueprintTypeID: 901,
+      metaGroupID: 2,
+      techLevel: 2
+    )
+    let invented = ManufacturingOpportunityScenarioProjector.costs(
+      for: techII,
+      sheet: ManufacturingOpportunityCostSheet(),
+      logistics: logistics,
+      contract: ManufacturingOpportunityContractContext(
+        references: nil,
+        contractFeeRate: 0,
+        inventionEstimates: [
+          901: ManufacturingOpportunityInventionEstimate(
+            costPerRun: 30,
+            attemptCost: 100,
+            successProbability: 0.5,
+            outputRuns: 10
+          )
+        ],
+        ownedBlueprints: ManufacturingOpportunityBlueprintOwnershipIndex(
+          blueprints: [901: ManufacturingOpportunityOwnedBlueprint(copyCount: 1, copyRuns: 2)],
+          hasProductionLocation: true
+        )
+      )
+    ).blueprintAcquisition
+    #expect(invented?.ownedCopyValue == 60)
+    #expect(invented?.ownedCopyValueBases == [.invention])
+  }
+
+  @Test
+  func buyingABPOIsARouteAtItsFullPrice() throws {
+    let logistics = ManufacturingOpportunityLogisticsProjection(
+      cost: 0,
+      legs: [],
+      warnings: []
+    )
+    // Two runs of an ordinary Tech I Blueprint.
+    let row = sortableOpportunityRow(
+      name: "Tech I",
+      value: 2,
+      demand: 1,
+      blueprintTypeID: 500,
+      metaGroupID: 1
+    )
+    func costs(
+      offers: [PublicContractSearchResult] = [],
+      price: ManufacturingOpportunityBlueprintOriginalPrice?,
+      owned: ManufacturingOpportunityOwnedBlueprint? = nil
+    ) -> ManufacturingOpportunityCostProjection {
+      ManufacturingOpportunityScenarioProjector.costs(
+        for: row,
+        sheet: ManufacturingOpportunityCostSheet(),
+        logistics: logistics,
+        contract: ManufacturingOpportunityContractContext(
+          references: nil,
+          contractFeeRate: 0,
+          blueprintOffers: [500: offers],
+          ownedBlueprints: owned.map {
+            ManufacturingOpportunityBlueprintOwnershipIndex(
+              blueprints: [500: $0],
+              hasProductionLocation: true
+            )
+          },
+          originalPrices: price.map { [500: $0] } ?? [:]
+        )
+      )
+    }
+
+    // No BPC contract: the market BPO counts at its full price with
+    // ME 0 / TE 0, yellow.
+    let market = costs(
+      price: ManufacturingOpportunityBlueprintOriginalPrice(
+        marketPrice: 1_000,
+        contractPrice: nil
+      )
+    )
+    let marketAcquisition = try #require(market.blueprintAcquisition)
+    #expect(marketAcquisition.state == .originalPurchase)
+    #expect(marketAcquisition.cost == 1_000)
+    #expect(marketAcquisition.originalOffer?.source == .market)
+    #expect(marketAcquisition.signal == .acquire)
+    #expect(market.blueprintAllocation == 1_000)
+    #expect(
+      marketAcquisition.efficiencyParts == [
+        ManufacturingOpportunityEfficiencyPart(
+          runs: 2,
+          efficiency: ManufacturingOpportunityBlueprintEfficiency(
+            materialEfficiency: 0,
+            timeEfficiency: 0
+          ),
+          source: .purchasedOriginal
+        )
+      ]
+    )
+
+    // A cheaper researched contract BPO brings its ME/TE.
+    let contract = try #require(
+      costs(
+        price: ManufacturingOpportunityBlueprintOriginalPrice(
+          marketPrice: 1_000,
+          contractPrice: 800,
+          contractEfficiency: ManufacturingOpportunityBlueprintEfficiency(
+            materialEfficiency: 10,
+            timeEfficiency: 20
+          )
+        )
+      ).blueprintAcquisition
+    )
+    #expect(contract.originalOffer?.source == .contract)
+    #expect(contract.cost == 800)
+    #expect(contract.efficiencyParts.first?.efficiency.materialEfficiency == 10)
+
+    // A cheaper BPC route wins; the BPO stays as comparison.
+    let bpc = try #require(
+      costs(
+        offers: [bpcOffer(contractID: 1, blueprintTypeID: 500, runs: 5, price: 100)],
+        price: ManufacturingOpportunityBlueprintOriginalPrice(
+          marketPrice: 1_000,
+          contractPrice: nil
+        )
+      ).blueprintAcquisition
+    )
+    #expect(bpc.state == .contract)
+    #expect(bpc.cost == 40)
+    #expect(bpc.originalOffer?.price == 1_000)
+
+    // An own BPO needs no purchase.
+    let ownBPO = try #require(
+      costs(
+        price: ManufacturingOpportunityBlueprintOriginalPrice(
+          marketPrice: 1_000,
+          contractPrice: nil
+        ),
+        owned: ManufacturingOpportunityOwnedBlueprint(originalCount: 1)
+      ).blueprintAcquisition
+    )
+    #expect(ownBPO.state == .owned)
+    #expect(ownBPO.cost == 0)
+
+    // Equal prices keep the market BPO.
+    #expect(
+      ManufacturingOpportunityBlueprintOriginalPrice(
+        marketPrice: 500,
+        contractPrice: 500
+      ).cheapestPurchase?.source == .market
+    )
+  }
+
+  @Test
+  func lowestContractBPOKeepsItsMEAndTE() {
+    // ESI form of an original: no copy flag and no runs, but ME/TE.
+    let original = PublicContractSearchResult(
+      contractID: 7,
+      recordID: 7,
+      regionID: 10_000_002,
+      regionName: "The Forge",
+      contractType: "item_exchange",
+      price: 300,
+      dateIssued: Date(timeIntervalSince1970: 1_800_000_000),
+      dateExpired: Date(timeIntervalSince1970: 1_800_086_400),
+      startLocationID: 60_003_760,
+      typeID: 500,
+      isIncluded: true,
+      quantity: 1,
+      isBlueprintCopy: nil,
+      materialEfficiency: 8,
+      timeEfficiency: 16,
+      runs: nil,
+      offeredLineCount: 1,
+      requestedLineCount: 0
+    )
+    let copy = bpcOffer(contractID: 8, blueprintTypeID: 500, runs: 1, price: 10)
+    let price = ManufacturingOpportunityBlueprintOriginalPrice.lowestContract(
+      offers: [copy, original]
+    )
+    #expect(price?.contractPrice == 300)
+    #expect(
+      price?.contractEfficiency
+        == ManufacturingOpportunityBlueprintEfficiency(materialEfficiency: 8, timeEfficiency: 16)
+    )
+    #expect(
+      ManufacturingOpportunityBlueprintOriginalPrice.lowestContract(offers: [copy]) == nil
+    )
+  }
+
+  @Test
+  func reactionFormulasCountLikeBPOs() throws {
+    var row = sortableOpportunityRow(
+      name: "Reaction",
+      value: 2,
+      demand: 1,
+      blueprintTypeID: 46_000
+    )
+    row.activityKind = .reaction
+    func acquisition(
+      owned: ManufacturingOpportunityOwnedBlueprint?,
+      price: ManufacturingOpportunityBlueprintOriginalPrice?
+    ) throws -> ManufacturingOpportunityBlueprintAcquisition {
+      try #require(
+        ManufacturingOpportunityScenarioProjector.costs(
+          for: row,
+          sheet: ManufacturingOpportunityCostSheet(),
+          logistics: ManufacturingOpportunityLogisticsProjection(
+            cost: 0,
+            legs: [],
+            warnings: []
+          ),
+          contract: ManufacturingOpportunityContractContext(
+            references: nil,
+            contractFeeRate: 0,
+            ownedBlueprints: ManufacturingOpportunityBlueprintOwnershipIndex(
+              blueprints: [:],
+              formulas: owned.map { [46_000: $0] } ?? [:],
+              hasProductionLocation: true,
+              hasReactionLocation: true
+            ),
+            originalPrices: price.map { [46_000: $0] } ?? [:]
+          )
+        ).blueprintAcquisition
+      )
+    }
+    let offer = ManufacturingOpportunityBlueprintOriginalPrice(
+      marketPrice: 25_000_000,
+      contractPrice: nil
+    )
+    // Own formula at a reaction location: free and green.
+    let owned = try acquisition(
+      owned: ManufacturingOpportunityOwnedBlueprint(originalCount: 1),
+      price: offer
+    )
+    #expect(owned.state == .owned)
+    #expect(owned.cost == 0)
+    #expect(owned.isReaction)
+    #expect(owned.signal == .available)
+    // Otherwise the formula is bought at its full price: yellow.
+    let bought = try acquisition(owned: nil, price: offer)
+    #expect(bought.state == .originalPurchase)
+    #expect(bought.cost == 25_000_000)
+    #expect(bought.requiredRuns == 2)
+    #expect(bought.signal == .acquire)
+    #expect(bought.efficiencyParts.isEmpty)
+    // Without an offer: calculated without a share and red.
+    let missing = try acquisition(owned: nil, price: nil)
+    #expect(missing.state == .costMissing)
+    #expect(missing.cost == 0)
+    #expect(missing.signal == .missing)
+  }
+
+  @Test
+  func scenarioTakesMEAndTEFromTheBlueprintSource() throws {
+    let references = try contractReferences(unitPricesByType: [:], complete: true)
+    func scenario(
+      owned: ManufacturingOpportunityOwnedBlueprint? = .empty,
+      offers: [PublicContractSearchResult] = [],
+      materialEfficiency: Int? = nil,
+      row: ManufacturingOpportunityRow? = nil
+    ) throws -> ManufacturingOpportunityScenario {
+      try #require(
+        ManufacturingOpportunityScenarioProjector.scenario(
+          for: row ?? efficiencyRow(),
+          materialEfficiency: materialEfficiency,
+          contract: ManufacturingOpportunityContractContext(
+            references: references,
+            contractFeeRate: 0,
+            blueprintOffers: [700: offers],
+            ownedBlueprints: owned.map {
+              ManufacturingOpportunityBlueprintOwnershipIndex(
+                blueprints: [700: $0],
+                hasProductionLocation: true
+              )
+            }
+          )
+        )
+      )
+    }
+
+    // Own BPO: its ME/TE for every run.
+    let original = try scenario(
+      owned: ManufacturingOpportunityOwnedBlueprint(
+        originalCount: 1,
+        bestOriginal: ManufacturingOpportunityBlueprintEfficiency(
+          materialEfficiency: 8,
+          timeEfficiency: 16
+        )
+      )
+    )
+    #expect(original.row.materialEfficiency == 8)
+    #expect(original.row.timeEfficiency == 16)
+    #expect(original.row.materials.first?.quantity == 184)
+    #expect(original.acquisition?.efficiencyParts.map(\.source) == [.ownOriginal])
+
+    // No Blueprint source: the Tech I Planner preset 10/20.
+    let preset = try scenario()
+    #expect(preset.acquisition?.state == .costMissing)
+    #expect(preset.row.materialEfficiency == 10)
+    #expect(preset.row.timeEfficiency == 20)
+    #expect(preset.row.materials.first?.quantity == 180)
+    #expect(preset.row.materialCost == 1_800)
+
+    // Own BPC for one run (ME 10), the other run from a Contract BPC (ME 0):
+    // the materials of both parts add up.
+    let mixed = try scenario(
+      owned: ManufacturingOpportunityOwnedBlueprint(
+        copyCount: 1,
+        copyRuns: 1,
+        copies: [
+          ManufacturingOpportunityOwnedCopy(
+            runs: 1,
+            efficiency: ManufacturingOpportunityBlueprintEfficiency(
+              materialEfficiency: 10,
+              timeEfficiency: 20
+            )
+          )
+        ]
+      ),
+      offers: [bpcOffer(contractID: 1, blueprintTypeID: 700, runs: 5, price: 50)]
+    )
+    #expect(mixed.acquisition?.state == .contract)
+    #expect(mixed.acquisition?.efficiencyParts.map(\.source) == [.ownCopy, .contract])
+    #expect(mixed.row.runs == 2)
+    #expect(mixed.row.materials.first?.quantity == 190)
+    #expect(mixed.row.materialCost == 1_900)
+    #expect(mixed.row.materialEfficiency == 10)
+    // 100 s at TE 20 plus 100 s at TE 0.
+    #expect(mixed.row.durationSeconds == 180)
+
+    // An entered ME wins over the Blueprint source.
+    let entered = try scenario(
+      owned: ManufacturingOpportunityOwnedBlueprint(
+        originalCount: 1,
+        bestOriginal: ManufacturingOpportunityBlueprintEfficiency(
+          materialEfficiency: 8,
+          timeEfficiency: 16
+        )
+      ),
+      materialEfficiency: 5
+    )
+    #expect(entered.row.materialEfficiency == 5)
+    #expect(entered.row.materials.first?.quantity == 190)
+
+    // Without a contract context the preset applies and no source is known.
+    let noContext = try #require(
+      ManufacturingOpportunityScenarioProjector.scenario(
+        for: efficiencyRow(),
+        contract: nil
+      )
+    )
+    #expect(noContext.acquisition == nil)
+    #expect(noContext.row.materialEfficiency == 10)
+  }
+
+  @Test
+  func bpcContractsAreChosenByPricePlusMaterialsAsInThePlanner() throws {
+    let references = try contractReferences(unitPricesByType: [:], complete: true)
+    // ME 0 for 10 ISK costs 2,000 ISK of materials; ME 10 for 100 ISK saves
+    // 200 ISK of materials and wins although its price is higher.
+    let offers = [
+      bpcOffer(contractID: 1, blueprintTypeID: 700, runs: 2, price: 10),
+      bpcOffer(
+        contractID: 2, blueprintTypeID: 700, runs: 2, price: 100,
+        materialEfficiency: 10, timeEfficiency: 20
+      ),
+    ]
+    let result = try #require(
+      ManufacturingOpportunityScenarioProjector.scenario(
+        for: efficiencyRow(),
+        contract: ManufacturingOpportunityContractContext(
+          references: references,
+          contractFeeRate: 0,
+          blueprintOffers: [700: offers],
+          ownedBlueprints: ManufacturingOpportunityBlueprintOwnershipIndex(
+            blueprints: [:],
+            hasProductionLocation: true
+          )
+        )
+      )
+    )
+    #expect(result.acquisition?.state == .contract)
+    #expect(result.acquisition?.cost == 100)
+    #expect(result.row.materialEfficiency == 10)
+    #expect(result.row.materialCost == 1_800)
+    let costs = ManufacturingOpportunityScenarioProjector.costs(
+      for: result.row,
+      sheet: ManufacturingOpportunityCostSheet(),
+      logistics: ManufacturingOpportunityLogisticsProjection(cost: 0, legs: [], warnings: []),
+      contract: ManufacturingOpportunityContractContext(
+        references: references,
+        contractFeeRate: 0,
+        blueprintOffers: [700: offers]
+      ),
+      acquisition: result.acquisition
+    )
+    #expect(costs.blueprintAllocation == 100)
+    #expect(costs.totalCost == 1_900)
+  }
+
+  private let homeHubLocation = ProcurementLocation(
+    id: "structure:1046664001931",
+    name: "UALX-3 - Mothership Bellicose",
+    locationID: 1_046_664_001_931,
+    kind: .playerStructure,
+    solarSystemID: 30_004_807,
+    regionID: 10_000_060
+  )
+
+  @Test
+  func scanPricesMaterialsAtThePlannerPurchaseLocations() throws {
+    let source = SourceIdentity(provider: "Fixture", version: "1")
+    let definition = BlueprintDefinition(
+      blueprintTypeID: 200,
+      productTypeID: 100,
+      maxProductionLimit: 100,
+      activity: BlueprintActivityDefinition(
+        kind: .manufacturing,
+        durationSeconds: 3_600,
+        materials: [BlueprintMaterial(typeID: 34, quantity: 10)],
+        products: [BlueprintProduct(typeID: 100, quantity: 1, probability: nil)]
+      ),
+      source: source
+    )
+    let main = MarketOrderSnapshot(
+      id: UUID(),
+      regionID: 10_000_002,
+      locationID: 60_003_760,
+      capturedAt: .now,
+      state: .fresh,
+      ordersByType: [
+        34: [marketOrder(id: 1, typeID: 34, side: .sell, price: 10, volume: 100)],
+        100: [marketOrder(id: 2, typeID: 100, side: .sell, price: 500, volume: 10)],
+      ],
+      source: source
+    )
+    // The Home Hub sells only 5 units, cheaper than Jita.
+    let home = MarketOrderSnapshot(
+      id: UUID(),
+      regionID: 10_000_060,
+      locationID: homeHubLocation.locationID ?? 0,
+      capturedAt: .now,
+      state: .fresh,
+      ordersByType: [
+        34: [
+          MarketOrder(
+            id: 3,
+            typeID: 34,
+            locationID: homeHubLocation.locationID ?? 0,
+            systemID: 30_004_807,
+            side: .sell,
+            price: 7,
+            volumeRemaining: 5,
+            minimumVolume: 1,
+            issued: .now
+          )
+        ]
+      ],
+      source: source
+    )
+    let facility = ManufacturingOpportunityFacilityContext(
+      name: "Home Factory",
+      materialMultiplier: 1,
+      timeMultiplier: 1,
+      jobCostMultiplier: 1,
+      facilityTaxRate: 0,
+      systemCostIndex: 0.1,
+      sccSurchargeRate: 0,
+      alphaSurchargeRate: 0
+    )
+    func analyze(_ markets: [PlannerPurchaseMarket]?) throws -> ManufacturingOpportunitySnapshot {
+      try ManufacturingOpportunityAnalyzer.analyze(
+        definitions: [definition],
+        typeNames: [34: "Tritanium", 100: "Fixture Product"],
+        classifications: [
+          100: IndustryItemClassification(
+            categoryName: "Module",
+            groupName: "Fixture Group",
+            manufacturingCategory: .module,
+            metaGroupID: 1,
+            techLevel: 1
+          )
+        ],
+        packagedVolumes: [34: 0.01, 100: 5],
+        settings: ManufacturingOpportunitySettings(
+          targetQuantity: 1,
+          requestedRuns: nil,
+          materialEfficiency: 0,
+          timeEfficiency: 0
+        ),
+        mainHub: .jita,
+        productionWarehouseScope: ProductionWarehouseScope(locations: []),
+        market: main,
+        adjustedPrices: [34: AdjustedPrice(typeID: 34, adjustedPrice: 2, averagePrice: nil)],
+        facilities: [.module: facility],
+        salesTaxRate: 0,
+        brokerFeeRate: 0,
+        purchaseMarkets: markets
+      )
+    }
+    let both = try analyze([
+      PlannerPurchaseMarket(location: .jita, snapshot: main, route: .hub(.mainToHome)),
+      PlannerPurchaseMarket(location: homeHubLocation, snapshot: home, route: nil),
+    ])
+    let material = try #require(both.rows.first?.materials.first)
+    // 5 units at the Home Hub for 7 ISK, the other 5 at Jita for 10 ISK.
+    #expect(material.quote.total == 85)
+    #expect(material.purchaseAllocations?.map(\.quantity) == [5, 5])
+    #expect(material.purchaseAllocations?.map(\.total) == [50, 35])
+    #expect(both.purchaseSources?.count == 2)
+    #expect(both.purchaseSources?.last?.route == nil)
+    #expect(both.purchaseSources?.first?.route == .hub(.mainToHome))
+    let bothRow = try #require(both.rows.first)
+    let line = try #require(ManufacturingOpportunityMaterialCostLine.lines(for: bothRow).first)
+    // Equal shares: sorted by name.
+    #expect(line.purchaseLocationNames == [ProcurementLocation.jita.name, homeHubLocation.name].sorted())
+
+    // The Main Hub alone keeps the previous path without locations.
+    let mainOnly = try analyze([
+      PlannerPurchaseMarket(location: .jita, snapshot: main, route: .hub(.mainToHome))
+    ])
+    #expect(mainOnly.rows.first?.materials.first?.quote.total == 100)
+    #expect(mainOnly.rows.first?.materials.first?.purchaseAllocations == nil)
+    #expect(mainOnly.purchaseSources == nil)
+  }
+
+  @Test
+  func inboundLogisticsLeaveHomeHubPurchasesWithoutTransport() throws {
+    var row = sortableOpportunityRow(
+      name: "Product",
+      value: 18,
+      demand: 1,
+      materialQuantity: 18,
+      materialUnitPrice: 10,
+      materialVolume: 5
+    )
+    let base = row
+    func withAllocations(_ allocations: [PurchaseLocationAllocation]) -> ManufacturingOpportunityRow {
+      var copy = base
+      var material = copy.materials[0]
+      material.purchaseAllocations = allocations
+      copy.materials = [material]
+      return copy
+    }
+    let configuration = LogisticsConfiguration(
+      isEnabled: true,
+      includeInboundMaterials: true,
+      includeOutboundProducts: false,
+      productionLocationName: "Home Factory",
+      homeTradeHub: .legacy(name: "Home Factory"),
+      iskPerCubicMeter: 100
+    )
+    let sources = [
+      ManufacturingOpportunityPurchaseSource(location: .jita, route: .hub(.mainToHome)),
+      ManufacturingOpportunityPurchaseSource(location: homeHubLocation, route: nil),
+    ]
+    func logistics(_ row: ManufacturingOpportunityRow) -> ManufacturingOpportunityLogisticsProjection {
+      ManufacturingOpportunityScenarioProjector.logistics(
+        for: row,
+        procurement: ManufacturingOpportunityScenarioProjector.procurement(
+          for: row,
+          factualWarehouseQuantities: [:],
+          protectedQuantities: [:],
+          reservedQuantities: [:]
+        ),
+        configuration: configuration,
+        mainHub: .jita,
+        warehouseIsAvailable: true,
+        purchaseSources: sources
+      )
+    }
+    // Everything at the Home Hub: only the outbound product leg remains.
+    row = withAllocations([
+      PurchaseLocationAllocation(location: homeHubLocation, quantity: 18, total: 126)
+    ])
+    let homeOnly = logistics(row)
+    #expect(homeOnly.legs.map(\.kind) == [.outboundProducts])
+    #expect(homeOnly.cost == 1_000_000)
+    // A split purchase hauls only the Jita share from the Main Hub.
+    row = withAllocations([
+      PurchaseLocationAllocation(location: .jita, quantity: 6, total: 60),
+      PurchaseLocationAllocation(location: homeHubLocation, quantity: 12, total: 84),
+    ])
+    let split = logistics(row)
+    #expect(split.legs.map(\.kind) == [.inboundMaterials, .outboundProducts])
+    #expect(split.legs.first?.cargoVolumeM3 == 30)
+    #expect(split.legs.first?.collateral == 60)
+  }
+
+  @Test
+  func purchaseAllocationsScaleInTheirScannedProportions() {
+    let allocations = [
+      PurchaseLocationAllocation(location: .jita, quantity: 5, total: 50),
+      PurchaseLocationAllocation(location: homeHubLocation, quantity: 5, total: 35),
+    ]
+    let scaled = PurchaseAllocationScaling.scaled(allocations, to: 7)
+    #expect(scaled.map(\.quantity).reduce(0, +) == 7)
+    #expect(scaled.map(\.quantity) == [4, 3])
+    #expect(scaled.first?.total == 40)
+    #expect(scaled.last?.total == 21)
+    #expect(PurchaseAllocationScaling.scaled(allocations, to: 10) == allocations)
+    #expect(PurchaseAllocationScaling.scaled(allocations, to: 0).isEmpty)
+    #expect(PurchaseAllocationScaling.scaled([], to: 5).isEmpty)
   }
 
   @Test

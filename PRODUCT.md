@@ -1513,12 +1513,13 @@ und Eigentümerentscheide: [Lagerverkauf-Plan](Documentation/LAGERVERKAUF_PLAN.m
   Einstellungsschlüssel `stock-sale.items.v1`; keine Schemaänderung. **Liste
   leeren** fragt vorher nach.
 - **Neuproduktion:** Hub-Chancen-Rechnung des Hubs, umgerechnet auf die
-  eingefügte Menge (ganze Läufe) und auf ME/TE. Es gelten die gespeicherten
-  Hub-Chancen-Schalter (Zwischenprodukte selbst bauen, eigene BPCs,
-  Blueprint-Anteil) und deren ME/TE-Standards; ME/TE sind je Zeile änderbar.
-  Alle Materialien werden am Main Hub neu beschafft, vorhandenes Material wird
-  nicht angerechnet. Enthalten sind Material, Installation, Blueprint-Anteil
-  bzw. -Erwerb und die Logistik bis zum gewählten Hub.
+  eingefügte Menge (ganze Läufe) und auf ME/TE. Es gelten die Hub-Chancen-Regeln
+  (Zwischenprodukte selbst bauen, Blaupausenkosten aus eigenem Besitz oder
+  günstigster Beschaffung, ME/TE aus der Blaupausenquelle bzw. Planer-Vorgabe);
+  ME/TE sind je Zeile änderbar. Alle Materialien werden an den Einkaufsorten
+  des Planers neu beschafft, vorhandenes Material wird nicht angerechnet.
+  Enthalten sind Material, Installation, Blueprint-Anteil bzw. -Erwerb und die
+  Logistik bis zum gewählten Hub.
 - **Preise:** Mindestpreis Sell-Order = Kosten je Stück ÷ (1 − Steuer −
   Makler), Mindestpreis Direktverkauf = Kosten ÷ (1 − Steuer). Die eigene Order
   liegt einen Preisschritt unter dem besten Sell. Gewinn je Stück und gesamt
@@ -1670,9 +1671,10 @@ Planer-Änderung mitgepflegt (Regel in `AGENTS.md`).
   Materialzeile nennt die Orte. Gespeicherte ältere Pläne behalten ihren Ort.
 - **Nur Einkauf:** Vergleichsmärkte sind keine Verkaufswege und bewerten keinen
   Lagerbestand.
-- **Unverändert am Main Hub:** BPC- und BPO-Verträge, Markt-BPOs, Verkaufsszenarien
-  und Hub-Chancen. Komprimiertes Erz wird nur am Main Hub gekauft und daher nur
-  geprüft, wenn er gewählt ist. Der Materialwert im BPC-Vertragsvergleich und die
+- **Unverändert am Main Hub:** BPC- und BPO-Verträge, Markt-BPOs und
+  Verkaufsszenarien. Die Hub-Chancen bepreisen Material seit 29.11.2026 an
+  denselben Einkaufsorten (siehe dort). Komprimiertes Erz wird nur am Main Hub
+  gekauft und daher nur geprüft, wenn er gewählt ist. Der Materialwert im BPC-Vertragsvergleich und die
   Bauplan-Auswahl im Baum rechnen weiter mit Main-Hub-Preisen.
 
 **Reaktionen: Kostenanalyse bis zu den Ursprungsmaterialien**
@@ -1844,12 +1846,22 @@ Zustände.
 
 Die **Main Hub Opportunities** führen die Chargenannahmen direkt je
 Kalkulatorzeile. `Produzierte Menge = Runs × SDE-Ausgabe je Run`; Runs, ME und
-TE sind dort editierbar und besitzen sortierbare Spalten. Tech-I-Module starten
-mit der Planungsannahme `ME 10` und `TE 20`. Belegt der gespeicherte öffentliche
-LP-Katalog dagegen den Blueprinttyp als Loyalty-Store-BPC, hat `ME 0` und
-`TE 0` Vorrang. Tech-II-Kandidaten starten weiterhin mit `ME 3` und `TE 2`.
-Alle Werte bleiben innerhalb ME 0 bis 10 und TE 0 bis 20 editierbar. Der
-gespeicherte katalogweite Basisscan bleibt neutral und enthält keine erfundene
+TE sind dort editierbar und besitzen sortierbare Spalten. Ohne eigene Eingabe
+bestimmt die Blaupausenquelle ME und TE (Eigentümerentscheid 29.11.2026): eine
+eigene BPO oder eigene BPC am Produktionsort bringt ihre ME/TE mit, ebenso die
+gekauften BPC-Verträge und eine gekaufte BPO (Markt-BPO 0/0, Vertrags-BPO mit
+ihren ME/TE). Alle übrigen Runs (Erfindung, LP-Store, fehlende
+Blaupausenkosten, unverfügbar) nutzen die Planer-Vorgabe: Tech I 10/20, Tech II/III 3/2,
+Fraktion, Storyline und Sonstige 0/0; LP-Store-BPCs 0/0, weil ESI für sie keine
+ME/TE nennt. Decken eigene BPC-Runs und gekaufte Runs eine Zeile gemeinsam ab
+oder haben mehrere Verträge verschiedene ME/TE, werden Material und Dauer je
+Teil gerechnet und summiert; die Zeile zeigt ME/TE des Teils mit den meisten
+Runs, die Zeilendetails nennen alle Teile. BPC-Verträge werden wie im Planer
+nach Vertragspreis plus Material beim ME des jeweiligen Vertrags gewählt. Eine
+eigene Eingabe ersetzt ME und TE für alle Runs. Dieselbe Bestimmung gilt in der
+Hintergrundprojektion, im Dashboard Top 5, im Doktrin-Bedarf und im
+Lagerverkauf-Abgleich. Alle Werte bleiben innerhalb ME 0 bis 10 und TE 0 bis 20
+editierbar. Der gespeicherte katalogweite Basisscan bleibt neutral und enthält keine erfundene
 konkrete Blaupause. Ein neuer Scan speichert
 zusätzlich die SDE-Grundmengen und Anlagenmultiplikatoren, damit lokale
 ME-/TE-Änderungen dieselbe Material- und Zeitrundung wie der Planner verwenden.
@@ -1865,6 +1877,25 @@ einen abweichenden Produktionsort nicht mehr fälschlich zu einer kostenlosen
 Route machen. Fehlende oder deaktivierte notwendige Logistik hält Gewinn, ROI
 und Raten unverfügbar; nur ein tatsächlich gleicher Produktions- und
 Marktstandort erzeugt null Transportkosten.
+
+**Einkaufsorte** (Eigentümerentscheid 29.11.2026): Die Hub-Chancen bepreisen
+Materialien und gekaufte Zwischenprodukte an den Einkaufsorten des Planers
+(Schritt 1 „Einkaufsorte“; ohne gespeicherte Wahl der Main Hub). Der Scan lädt
+die Märkte dieser Orte, bevor er rechnet: Home und Coalition Hub über ihren
+Strukturmarkt (die Home- und Coalition-Scans verwenden diese Märkte weiter),
+NPC-Vergleichsmärkte über die Regionsseiten, Struktur-Vergleichsmärkte wie im
+Planer. Je Material füllt das Einkaufsbuch des Planers die Menge, günstigste
+Order zuerst einschließlich Transportanteil; reicht ein Ort nicht, wird
+aufgeteilt. Ein nicht ladbarer Ort entfällt mit Scan-Hinweis. Die Zuordnung je
+Ort wird mit dem Scan gespeichert und bei geänderten Runs oder ME anteilig
+übernommen. Der Hintransport läuft je Herkunft: Main Hub über die gewählte
+Main-→-Home-Strecke, Coalition Hub und Vergleichsmärkte über ihre Route der
+Profillogistik, Ware vom Home Hub ohne Transport. Die Kostenaufschlüsselung
+nennt in der Spalte „Bezug“ den Einkaufsort (voller Name im Tooltip). Eine
+geänderte Auswahl wirkt ab dem nächsten Hub-Scan; ältere Scans bleiben beim Main
+Hub. Gekaufte Rohstoffe innerhalb selbst gebauter Zwischenprodukte werden an den
+Einkaufsorten bepreist, ihr Transport aber weiter als Main-Hub-Zulieferung
+gerechnet.
 
 Die Chancenzeile bleibt ein schneller Vergleich des direkten veröffentlichten
 Rezepts mit den gewichteten Preisen des gespeicherten Marktsnapshots. Der
@@ -2534,7 +2565,7 @@ Eine Vertragszeile gilt als BPO, wenn ESI sie nicht als Kopie kennzeichnet,
 keine Runs nennt und ME und TE angibt; ESI liefert Originale in dieser Form.
 Die dokumentierte Angabe `runs = -1` zählt ebenfalls. Eine Blaupausen-Zeile
 ohne Kopie-Kennzeichen, Runs, ME und TE bleibt ungeklärt. Dieselbe Erkennung
-gilt im Planner, in den Hub-Chancen (Blaupausenfilter, BPO zum Vergleich) und
+gilt im Planner, in den Hub-Chancen (Blaupausenfilter, BPO-Kauf) und
 in der Ansicht der öffentlichen Verträge. Fehlt
 bei irgendeinem produzierten Knoten eine Blueprintkostenquelle (zum Beispiel
 gar kein Blueprint vorhanden), bleiben Gesamtkosten und Gewinn unverfügbar.
@@ -2661,20 +2692,29 @@ Blaupausen. Eine eigene BPO an einem Fertigungsstandort des Produktionsprofils
 deckt alle Runs; eigene BPCs dort decken ihre freien Runs, also abzüglich der
 Runs, die aktive Pläne reserviert haben. Blaupausen in Containern zählen über
 die Station oder Struktur, in der der Container liegt. Eigene Blaupausen an
-anderen Orten zählen nicht; die Zeilendetails nennen sie als Hinweis. Gedeckte
-Runs kosten nichts. Nur die übrigen Runs werden beschafft. Grundlage sind die
-Blaupausenstände aller synchronisierten Charaktere; ohne Blaupausenstand wird
-jede Blaupause beschafft und das Detail nennt den Besitz unbekannt.
+anderen Orten zählen nicht; die Zeilendetails nennen sie als Hinweis. Eine
+eigene BPO kostet nichts. Eigene BPC-Runs werden nicht gekauft, zählen aber mit
+ihrem Wiederbeschaffungswert (Eigentümerentscheid 29.11.2026, wie im Planner):
+günstigster öffentlicher BPC-Vertrag je Run mit mindestens gleichem ME und TE
+wie die eigene Kopie; ohne solchen Vertrag der günstigere Wert aus LP-Store je
+Run und erwarteten Erfindungskosten je Run. Ohne jeden Wert bleiben diese Runs
+ohne Anteil und die Zeile wird rot markiert. Nur die übrigen Runs werden
+beschafft. Grundlage sind die Blaupausenstände aller synchronisierten
+Charaktere; ohne Blaupausenstand wird jede Blaupause beschafft und das Detail
+nennt den Besitz unbekannt.
 
 Für die übrigen Runs wird die günstigste nutzbare Route eingepreist. Erste
 Route: Aus dem lokalen Vertragsindex wählt die App die günstigste Abdeckung aus
 zuordenbaren BPC-Verträgen (Item Exchange, genau eine BPC, Runs, ME und TE
 bekannt) in den gewählten **Vertragsregionen**, höchstens 500 je Blaupause. Der
 Kostenanteil ist der Kaufpreis mal genutzte Runs / gekaufte Runs; restliche
-Runs behalten ihren Wert für eine spätere Charge. Eine BPO wird nicht
-eingerechnet: Die günstigste BPO (Verkaufsorder am Main-Hub-Markt bzw.
-zuordenbarer BPO-Vertrag in den Vertragsregionen) steht nur als Vergleich im
-Mouse-Over und in den Zeilendetails.
+Runs behalten ihren Wert für eine spätere Charge. Weitere Route ist der Kauf
+einer BPO zum vollen Preis (Eigentümerentscheid 29.11.2026): die günstigste
+Verkaufsorder am Main-Hub-Markt oder der günstigste zuordenbare BPO-Vertrag in
+den Vertragsregionen, bei gleichem Preis der Markt. Eine Markt-BPO baut mit
+ME 0 / TE 0, eine Vertrags-BPO mit ihren ME/TE. Die BPO zählt, wenn sie
+günstiger ist als die übrigen Routen oder es keine andere gibt; sonst nennen
+Mouse-Over und Zeilendetails sie als teurere Alternative.
 
 Loyalty-Store-, Fraktions- und Storyline-Blaupausen gibt es nur als BPC. Das
 gilt, wenn die Blaupause im zuletzt geladenen LP-Store-Katalog angeboten wird
@@ -2710,17 +2750,31 @@ Die LP-Route zählt nur, wenn ein Charakter bei der Corporation genug LP hat
 Charaktersynchronisierung, gespeichert in
 `market/character-loyalty-points.json`). Unbekannte LP (Scope fehlt oder noch
 nicht synchronisiert) sind kein Guthaben von null. Eingepreist wird die
-günstigste nutzbare Route (Erfindung, Vertrag oder LP-Store).
+günstigste nutzbare Route (Erfindung, Vertrag, LP-Store oder BPO-Kauf); bei
+gleichen Kosten gewinnt eine BPC-Route. Verglichen wird nur der
+Blaupausenanteil, nicht die Materialfolge unterschiedlicher ME.
+
+Reaktionsformeln zählen wie BPOs (Eigentümerentscheid 29.11.2026): Eine eigene
+Formel an einem Reaktionsstandort des Produktionsprofils kostet nichts,
+sonst zählt der Kauf der Formel (Main-Hub-Markt oder Vertrag) mit vollem
+Preis. Ohne Angebot wird die Reaktion ohne Formelanteil gerechnet und rot
+markiert. Reaktionen haben weiterhin kein ME und TE.
 
 Ohne nutzbare Route gilt: Bei Tech-II/III-, LP-Store-, Fraktions- und
 Storyline-Blaupausen bleiben Kosten, Gewinn und davon abhängige Kennzahlen
-unverfügbar. Alle übrigen Blaupausen (vor allem Tech I) werden ohne
-Blueprint-Anteil gerechnet und als **BPC-Kosten fehlen** markiert: Hinweis
-unter den Kosten in der Tabelle, in den Zeilendetails und im Mouse-Over.
-Kosten sind dann zu niedrig, Gewinn, ROI und ISK-Raten zu hoch; diese Zeilen
-können alle Filter passieren. Das gilt auch, solange der Vertragsindex nicht
-bereit ist oder kein Vertrag alle übrigen Runs deckt. Reaktionen haben keine
-Blaupausenkosten.
+unverfügbar. Alle übrigen Blaupausen werden ohne Blueprint-Anteil gerechnet
+und rot markiert. Kosten sind dann zu niedrig, Gewinn, ROI und ISK-Raten zu
+hoch; diese Zeilen können alle Filter passieren. Das gilt auch, solange weder
+Vertragsindex noch Main-Hub-Scan einen Preis liefern.
+
+**Ampel in der Kostenzelle** (Eigentümerentscheid 29.11.2026): Unter dem
+Kostenbetrag steht farbig die Blaupausenquelle. Grün: eigene BPO, Formel oder
+BPC am Produktionsort deckt alle Runs („BPO vorhanden“, „BPC vorhanden“,
+„Formel vorhanden“; eigene BPCs zählen trotzdem mit ihrem Wert). Gelb: alle
+oder ein Teil der Runs werden beschafft („BPC kaufen“, „BPO kaufen“, „Formel
+kaufen“, „BPC über LP-Store“, „BPC erfinden“). Rot: keine Route für die zu
+beschaffenden Runs oder eigene BPC-Runs ohne Wert („Keine Quelle“, „BPC-Wert
+fehlt“); der Betrag ist dann ebenfalls rot.
 
 Einen Schalter für Blaupausenkosten gibt es nicht. Unter Kosten und Budget
 steht der Hinweis **Blaupausenkosten automatisch** mit der Regel im
@@ -2728,17 +2782,19 @@ Mouse-Over; **So wirken die Filter** erklärt sie ebenso.
 
 Die Zeilendetails zeigen die Kennzahl **Blaupausenkosten** und den Abschnitt
 **Blaupausenbeschaffung**: gewählte Route oder eigene Blaupause, Abdeckung
-durch eigene BPO bzw. BPC-Runs am Produktionsort, Hinweis auf eigene
+durch eigene BPO bzw. BPC-Runs am Produktionsort mit dem Wiederbeschaffungswert
+der eigenen BPC-Runs und seiner Grundlage, Hinweis auf eigene
 Blaupausen an anderen Orten, für die übrigen Runs Erfindung mit Kosten je
 Versuch, Erfolgschance, Runs je Erfolg und Gesamtbetrag, Vertragsroute,
 LP-Route mit Corporation, Käufen, Runs, LP, Store-Kosten, Pflichtgegenständen,
 LP-Wert und Gesamtanteil sowie ob der Charakter mit den meisten LP genug LP und
-genug Wallet-ISK für Store-Kosten und Pflichtgegenstände hat, und die BPO zum
-Vergleich. Die LP-Angaben erscheinen nur bei BPC-Blaupausen. Der Mouse-Over
-der Kostenzelle fasst den Blueprint-Anteil zusammen. Bei einem unvollständigen
-Vertragsindex ist der Vertragspreis vorläufig. Doktrin-Bedarf und
-Lagerverkauf-Abgleich nennen in ihrer Einstellungszeile dieselbe Regel; dort
-erscheint **BPC-Kosten fehlen** im Mouse-Over der Baukosten.
+genug Wallet-ISK für Store-Kosten und Pflichtgegenstände hat, und den
+BPO-Kauf mit Preis, Quelle und ME/TE (bei Reaktionen nur den Formelkauf). Die
+LP-Angaben erscheinen nur bei BPC-Blaupausen. Der Mouse-Over der Kostenzelle
+fasst den Blueprint-Anteil zusammen. Bei einem unvollständigen Vertragsindex
+ist ein Vertragspreis vorläufig. Doktrin-Bedarf und Lagerverkauf-Abgleich
+nennen in ihrer Einstellungszeile dieselbe Regel; dort erscheint
+**Blaupausenkosten fehlen** im Mouse-Over der Baukosten.
 
 Jeder Spaltenkopf der Chancentabelle erklärt seine Berechnung im Mouse-Over.
 Der Bruttoerlös ist der niedrigste aktive Verkaufsorderpreis am exakten Main

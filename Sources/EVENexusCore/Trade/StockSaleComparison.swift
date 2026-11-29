@@ -313,31 +313,27 @@ public struct StockSaleProductionCost: Equatable, Sendable {
 }
 
 public enum StockSaleProductionCostProjector {
-  /// ME/TE assumed when the row has no own choice, as in Hub Opportunities.
+  /// ME/TE assumed when no Blueprint source states them, as in Hub
+  /// Opportunities (Planner presets, owner decision 29.11.2026).
   public static func defaultEfficiency(
     for row: ManufacturingOpportunityRow,
     loyaltyStoreBlueprintTypeIDs: Set<Int64>
   ) -> ManufacturingOpportunityEfficiencyAssumption {
     ManufacturingOpportunityEfficiencyDefaults.resolve(
-      blueprintTypeID: row.blueprintTypeID,
-      categoryName: row.categoryName,
-      groupName: row.groupName,
-      metaGroupID: row.metaGroupID,
-      techLevel: row.techLevel,
-      fallbackMaterialEfficiency: row.materialEfficiency,
-      fallbackTimeEfficiency: row.timeEfficiency,
+      for: row,
       loyaltyStoreBlueprintTypeIDs: loyaltyStoreBlueprintTypeIDs
     )
   }
 
-  /// Hub Opportunities cost chain for `quantity` units. New production buys
-  /// every material at the Main Hub: material stock is not credited, so
-  /// material replacement and inbound logistics are always complete.
+  /// Hub Opportunities cost chain for `quantity` units. Material stock is not
+  /// credited, so material replacement and inbound logistics are always
+  /// complete. Without an explicit ME or TE the Blueprint source decides, as
+  /// in Hub Opportunities.
   public static func project(
     row scannedRow: ManufacturingOpportunityRow,
     quantity: Int64,
-    materialEfficiency: Int,
-    timeEfficiency: Int,
+    materialEfficiency: Int? = nil,
+    timeEfficiency: Int? = nil,
     buildsIntermediates: Bool,
     sheet: ManufacturingOpportunityCostSheet,
     contract: ManufacturingOpportunityContractContext,
@@ -353,14 +349,16 @@ public enum StockSaleProductionCostProjector {
       outputPerRun: applied.outputPerRun
     )
     guard runs > 0,
-      let row = ManufacturingOpportunityRunProjector.project(
-        applied,
+      let scenario = ManufacturingOpportunityScenarioProjector.scenario(
+        for: applied,
         requestedRuns: runs,
         materialEfficiency: materialEfficiency,
-        timeEfficiency: timeEfficiency
+        timeEfficiency: timeEfficiency,
+        contract: contract
       ),
-      row.producedQuantity > 0
+      scenario.row.producedQuantity > 0
     else { return nil }
+    let row = scenario.row
     let procurement = ManufacturingOpportunityScenarioProjector.procurement(
       for: row,
       factualWarehouseQuantities: [:],
@@ -373,13 +371,15 @@ public enum StockSaleProductionCostProjector {
       configuration: snapshot.logisticsConfiguration,
       mainHub: snapshot.mainHub,
       warehouseIsAvailable: true,
-      route: snapshot.saleRoute(for: row)
+      route: snapshot.saleRoute(for: row),
+      purchaseSources: snapshot.purchaseSources
     )
     let costs = ManufacturingOpportunityScenarioProjector.costs(
       for: row,
       sheet: sheet,
       logistics: logistics,
-      contract: contract
+      contract: contract,
+      acquisition: scenario.acquisition
     )
     let produced = Double(row.producedQuantity)
     func perUnit(_ value: Double?) -> Double? {

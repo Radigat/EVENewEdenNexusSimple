@@ -85,7 +85,7 @@ enum OpportunityFilterGuide {
     id: "costs",
     title: "Costs and budget",
     summary:
-      "Market material replacement value, installation, Profile logistics, sales tax and broker fee are applied automatically from the saved scan and Profile. The Blueprint cost is automatic: own Blueprints at the production location cost nothing, the remaining runs are priced with the cheapest acquisition. Reactions have no Blueprint cost. Maximum material purchases limits only new wallet cash for material shortfalls; Warehouse stock keeps its replacement value but does not consume this limit. Missing market, Warehouse, volume, fee or logistics data remains unavailable and is never replaced by zero.",
+      "Market material replacement value, installation, Profile logistics, sales tax and broker fee are applied automatically from the saved scan and Profile. The Blueprint cost is automatic: an own BPO or reaction formula at the production location costs nothing, own BPC runs count at their replacement value and the remaining runs at the cheapest acquisition. The cost cell marks the source green, yellow or red. Maximum material purchases limits only new wallet cash for material shortfalls; Warehouse stock keeps its replacement value but does not consume this limit. Missing market, Warehouse, volume, fee or logistics data remains unavailable and is never replaced by zero.",
     details: [
       Entry(
         label: "Automatic calculation",
@@ -97,9 +97,19 @@ enum OpportunityFilterGuide {
         text: OpportunityBlueprintCostText.rule
       ),
       Entry(
+        label: "Purchase locations",
+        text:
+          "Materials and bought intermediates are priced at the Planner's purchase locations, cheapest order first including its transport share, as in the Planner. Goods from the Home Hub need no transport; the Main Hub, the Coalition Hub and comparison markets use their Profile logistics route. A changed selection applies from the next scan."
+      ),
+      Entry(
+        label: "ME/TE",
+        text:
+          "Without entered values ME and TE come from the Blueprint source: an own BPO or BPC at the production location, the bought BPC Contracts or a bought BPO. Every other run uses the Planner preset (Tech I 10/20, Tech II/III 3/2, Faction, Storyline and others 0/0; Loyalty Store BPCs 0/0). Entered values replace both for every run."
+      ),
+      Entry(
         label: "Build intermediates yourself",
         text:
-          "Components, reaction products and other buildable inputs are costed from their materials down to bought raw materials, including the exact installation or reaction cost of each intermediate job. Each intermediate uses the cheaper of building and buying at the Main Hub. Intermediates use the Planner's default intermediate ME; reactions have no ME or TE. This remains an estimate: the Planner stays authoritative."
+          "Components, reaction products and other buildable inputs are costed from their materials down to bought raw materials, including the exact installation or reaction cost of each intermediate job. Each intermediate uses the cheaper of building and buying at the Planner's purchase locations. Intermediates use the Planner's default intermediate ME; reactions have no ME or TE. This remains an estimate: the Planner stays authoritative."
       ),
       Entry(
         label: "Maximum material purchases (ISK)",

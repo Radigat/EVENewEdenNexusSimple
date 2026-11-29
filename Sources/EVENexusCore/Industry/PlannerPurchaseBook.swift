@@ -104,7 +104,25 @@ struct PlannerPurchaseBook: Sendable {
         packagedVolumes: [:]
       )
     }
-    let logistics = context.productionBasis?.logistics
+    let typeIDs = Set(markets.flatMap { $0.snapshot.ordersByType.keys })
+    return make(
+      markets: markets,
+      logistics: context.productionBasis?.logistics,
+      fallbackSnapshot: context.market,
+      packagedVolumes:
+        markets.count > 1
+        ? try await context.catalog.packagedVolumes(typeIDs: typeIDs) : [:]
+    )
+  }
+
+  /// The same book for callers that already hold the packaged volumes, such
+  /// as the Hub opportunity scan (owner decision 29.11.2026).
+  static func make(
+    markets: [PlannerPurchaseMarket],
+    logistics: LogisticsConfiguration?,
+    fallbackSnapshot: MarketOrderSnapshot,
+    packagedVolumes: [Int64: Double]
+  ) -> PlannerPurchaseBook {
     let chargesInbound =
       logistics?.isEnabled == true && logistics?.includeInboundMaterials == true
     let sources = markets.map { market -> Source in
@@ -135,13 +153,10 @@ struct PlannerPurchaseBook: Sendable {
         transport: transport
       )
     }
-    let typeIDs = Set(markets.flatMap { $0.snapshot.ordersByType.keys })
     return PlannerPurchaseBook(
       sources: sources,
-      fallbackSnapshot: context.market,
-      packagedVolumes:
-        sources.count > 1
-        ? try await context.catalog.packagedVolumes(typeIDs: typeIDs) : [:]
+      fallbackSnapshot: fallbackSnapshot,
+      packagedVolumes: sources.count > 1 ? packagedVolumes : [:]
     )
   }
 

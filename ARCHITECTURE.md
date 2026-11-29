@@ -1369,8 +1369,10 @@ bounded batches, reuses an identical type set for five minutes and never
 contacts ESI. Sort columns `.contractPrice` and `.contractProfit` use the typed
 values, with unavailable values last.
 The same load keeps the attributable BPC offers of every manufacturing
-Blueprint in `opportunityBlueprintOffers` and the cheapest BPO contract price in
-`opportunityBlueprintOriginalContractPrices` (reference only).
+Blueprint in `opportunityBlueprintOffers` and the cheapest BPO or reaction
+formula contract with its ME/TE in `opportunityBlueprintOriginalContracts`;
+`OpportunityAcquisitionInputs.originalPrices` adds the Main-Hub market sell
+price into `ManufacturingOpportunityContractContext.originalPrices`.
 `OpportunityAcquisitionInputs.loadContractReferences` builds the type sets for
 the Hub opportunities, the Dashboard Top 5, the Doctrine demand and the stock
 sale comparison, so all four share one runtime cache. They also share
@@ -1378,15 +1380,33 @@ sale comparison, so all four share one runtime cache. They also share
 `ManufacturingOpportunityBlueprintOwnershipIndex` that
 `OpportunityBlueprintOwnershipInputs.load` builds off the main thread from the
 characters' Blueprint snapshots, the shared asset-warehouse projection (root
-location of Blueprints in containers), the manufacturing locations of the
-Production Profile and the BPC run reservations of active plans (owner decision
-2026-11-29). `ManufacturingOpportunityBlueprintAcquisitionProjector.project`
-covers a manufacturing row's runs with an own BPO or free own BPC runs at a
-manufacturing location (`owned`) and prices only the remaining runs with the
-cheapest route (`contract`, `loyaltyStore`, `invention`). Without a route a
-BPC-only Blueprint is `unavailable` (cost `nil`) and any other Blueprint is
-`costMissing` (calculated without a Blueprint share and marked); reactions are
-`notRequired`. The cost sheet has no Blueprint switch.
+location of Blueprints in containers), the manufacturing and reaction
+locations of the Production Profile (`blueprints`, `formulas`) and the BPC run
+reservations of active plans (owner decision 2026-11-29).
+`ManufacturingOpportunityBlueprintAcquisitionProjector.project` covers a
+manufacturing row's runs with an own BPO or free own BPC runs at a
+manufacturing location (`owned`); own BPC runs carry their replacement value
+(`ownedCopyValuation`: cheapest equal-or-better BPC Contract per run, otherwise
+Loyalty Store or invention per run). The remaining runs get the cheapest route
+(`contract`, `loyaltyStore`, `invention`, `originalPurchase` at the full BPO
+price). Without a route a BPC-only Blueprint is `unavailable` (cost `nil`) and
+any other Blueprint is `costMissing` (calculated without a Blueprint share and
+marked). Reactions use `reactionFormula`: own formula `owned`, otherwise
+`originalPurchase` or `costMissing`. `signal` derives the traffic light of the
+cost cell (`available`, `acquire`, `missing`). The cost sheet has no Blueprint
+switch.
+`ManufacturingOpportunityScenarioProjector.scenario` applies Runs, the
+Blueprint source and ME/TE to a scanned row for every consumer: the acquisition
+chooses BPC Contracts by price plus materials (`materialCostOfRuns`) and
+returns `efficiencyParts`; `ManufacturingOpportunityRunProjector.project(_:parts:)`
+sums materials and duration of parts with different ME/TE. Without a Blueprint
+source the Planner presets apply (`ManufacturingOpportunityEfficiencyDefaults`,
+based on `PlannerBuildEfficiencyPreset`). Hub scans price materials with the
+Planner's `PlannerPurchaseBook` over `PlannerPurchaseMarket`s of the Planner's
+purchase locations, which `RuntimeState.plannerPurchaseLocationIDs` mirrors;
+materials keep `purchaseAllocations`, the snapshot keeps `purchaseSources`, and
+the logistics projection splits inbound cargo per origin
+(`inboundCargoByLocation`).
 `ManufacturingOpportunityVisibilityFilter` also applies
 `ManufacturingOpportunityMinimumResultFilter` (minimum ROI percent, ISK per
 hour and profit or daily profit potential; zero disables, a positive value

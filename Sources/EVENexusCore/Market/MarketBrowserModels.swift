@@ -167,46 +167,47 @@ public struct ManufacturingOpportunityEfficiencyAssumption: Equatable, Sendable 
   }
 }
 
+/// ME/TE a manufacturing row uses when no own or bought Blueprint states its
+/// values (owner decision 29.11.2026): the Planner presets (Tech I 10/20,
+/// Tech II/III 3/2, Faction, Storyline and others 0/0). Loyalty Store BPCs
+/// keep 0/0 because ESI states no ME/TE for them; reactions use neither.
 public enum ManufacturingOpportunityEfficiencyDefaults {
   public static func resolve(
     blueprintTypeID: Int64,
-    categoryName: String,
-    groupName: String,
+    activityKind: BlueprintActivityDefinition.Kind = .manufacturing,
     metaGroupID: Int64?,
     techLevel: Int?,
-    fallbackMaterialEfficiency: Int,
-    fallbackTimeEfficiency: Int,
     loyaltyStoreBlueprintTypeIDs: Set<Int64>
   ) -> ManufacturingOpportunityEfficiencyAssumption {
-    if loyaltyStoreBlueprintTypeIDs.contains(blueprintTypeID) {
+    if activityKind == .reaction
+      || loyaltyStoreBlueprintTypeIDs.contains(blueprintTypeID)
+    {
       return ManufacturingOpportunityEfficiencyAssumption(
         materialEfficiency: 0,
         timeEfficiency: 0
       )
     }
-    let productFamily = ManufacturingOpportunityProductFamily.classify(
-      categoryName: categoryName,
-      groupName: groupName
-    )
-    let productionClass = ManufacturingOpportunityProductionClass.classify(
+    let preset = PlannerBuildEfficiencyPreset.resolve(
+      activity: activityKind,
       metaGroupID: metaGroupID,
       techLevel: techLevel
     )
-    if productFamily == .modules, productionClass == .techI {
-      return ManufacturingOpportunityEfficiencyAssumption(
-        materialEfficiency: 10,
-        timeEfficiency: 20
-      )
-    }
-    if productionClass == .techII {
-      return ManufacturingOpportunityEfficiencyAssumption(
-        materialEfficiency: 3,
-        timeEfficiency: 2
-      )
-    }
     return ManufacturingOpportunityEfficiencyAssumption(
-      materialEfficiency: fallbackMaterialEfficiency,
-      timeEfficiency: fallbackTimeEfficiency
+      materialEfficiency: preset.materialEfficiency,
+      timeEfficiency: preset.timeEfficiency
+    )
+  }
+
+  public static func resolve(
+    for row: ManufacturingOpportunityRow,
+    loyaltyStoreBlueprintTypeIDs: Set<Int64>
+  ) -> ManufacturingOpportunityEfficiencyAssumption {
+    resolve(
+      blueprintTypeID: row.blueprintTypeID,
+      activityKind: row.effectiveActivityKind,
+      metaGroupID: row.metaGroupID,
+      techLevel: row.techLevel,
+      loyaltyStoreBlueprintTypeIDs: loyaltyStoreBlueprintTypeIDs
     )
   }
 }
@@ -260,6 +261,36 @@ public struct ManufacturingOpportunityCostSheet: Codable, Equatable, Sendable {
   }
 }
 
+/// ME/TE of one Blueprint.
+public struct ManufacturingOpportunityBlueprintEfficiency: Equatable, Sendable {
+  public let materialEfficiency: Int
+  public let timeEfficiency: Int
+
+  public init(materialEfficiency: Int, timeEfficiency: Int) {
+    self.materialEfficiency = min(10, max(0, materialEfficiency))
+    self.timeEfficiency = min(20, max(0, timeEfficiency))
+  }
+
+  /// Better ME first, then better TE, as the Planner draws runs.
+  public static func isBetter(_ lhs: Self, than rhs: Self) -> Bool {
+    if lhs.materialEfficiency != rhs.materialEfficiency {
+      return lhs.materialEfficiency > rhs.materialEfficiency
+    }
+    return lhs.timeEfficiency > rhs.timeEfficiency
+  }
+}
+
+/// Unreserved runs of one own BPC at a manufacturing location.
+public struct ManufacturingOpportunityOwnedCopy: Equatable, Sendable {
+  public let runs: Int
+  public let efficiency: ManufacturingOpportunityBlueprintEfficiency
+
+  public init(runs: Int, efficiency: ManufacturingOpportunityBlueprintEfficiency) {
+    self.runs = max(0, runs)
+    self.efficiency = efficiency
+  }
+}
+
 /// Own Blueprints of one type, counted for the opportunity costs
 /// (owner decision 29.11.2026).
 public struct ManufacturingOpportunityOwnedBlueprint: Equatable, Sendable {
@@ -271,43 +302,64 @@ public struct ManufacturingOpportunityOwnedBlueprint: Equatable, Sendable {
   public var copyRuns = 0
   /// Own BPOs or BPCs at any other location; they do not count.
   public var elsewhereCount = 0
+  /// ME/TE of the best own BPO at a manufacturing location.
+  public var bestOriginal: ManufacturingOpportunityBlueprintEfficiency? = nil
+  /// Own BPCs at a manufacturing location, best ME/TE first.
+  public var copies: [ManufacturingOpportunityOwnedCopy] = []
 
   public init(
     originalCount: Int = 0,
     copyCount: Int = 0,
     copyRuns: Int = 0,
-    elsewhereCount: Int = 0
+    elsewhereCount: Int = 0,
+    bestOriginal: ManufacturingOpportunityBlueprintEfficiency? = nil,
+    copies: [ManufacturingOpportunityOwnedCopy] = []
   ) {
     self.originalCount = originalCount
     self.copyCount = copyCount
     self.copyRuns = copyRuns
     self.elsewhereCount = elsewhereCount
+    self.bestOriginal = bestOriginal
+    self.copies = copies
   }
 
   public static let empty = Self()
 }
 
 /// Own BPOs and BPCs per Blueprint type at the manufacturing locations of the
-/// Production Profile. Only a Blueprint there makes the row's Blueprint free;
-/// one at another location is reported but never counted
-/// (owner decision 29.11.2026).
+/// Production Profile, and own reaction formulas at its reaction locations.
+/// Only a Blueprint there counts; one at another location is reported but
+/// never counted (owner decision 29.11.2026).
 public struct ManufacturingOpportunityBlueprintOwnershipIndex: Equatable,
   Sendable
 {
   public let blueprints: [Int64: ManufacturingOpportunityOwnedBlueprint]
+  /// Own Blueprints counted at the reaction locations, for reaction formulas.
+  public let formulas: [Int64: ManufacturingOpportunityOwnedBlueprint]
   /// The Production Profile names at least one manufacturing location.
   public let hasProductionLocation: Bool
+  /// The Production Profile names at least one reaction location.
+  public let hasReactionLocation: Bool
 
   public init(
     blueprints: [Int64: ManufacturingOpportunityOwnedBlueprint],
-    hasProductionLocation: Bool
+    formulas: [Int64: ManufacturingOpportunityOwnedBlueprint] = [:],
+    hasProductionLocation: Bool,
+    hasReactionLocation: Bool = false
   ) {
     self.blueprints = blueprints
+    self.formulas = formulas
     self.hasProductionLocation = hasProductionLocation
+    self.hasReactionLocation = hasReactionLocation
   }
 
   public func owned(blueprintTypeID: Int64) -> ManufacturingOpportunityOwnedBlueprint {
     blueprints[blueprintTypeID] ?? .empty
+  }
+
+  /// Own reaction formula of this type at a reaction location.
+  public func ownedFormula(blueprintTypeID: Int64) -> ManufacturingOpportunityOwnedBlueprint {
+    formulas[blueprintTypeID] ?? .empty
   }
 
   /// `nil` without any Blueprint snapshot, because then nothing is known
@@ -319,6 +371,7 @@ public struct ManufacturingOpportunityBlueprintOwnershipIndex: Equatable,
     snapshots: [[OwnedBlueprintInstance]],
     rootLocationIDByItemID: [Int64: Int64],
     productionLocationIDs: Set<Int64>,
+    reactionLocationIDs: Set<Int64> = [],
     reservations: [BlueprintRunReservation]
   ) -> Self? {
     guard !snapshots.isEmpty else { return nil }
@@ -330,40 +383,106 @@ public struct ManufacturingOpportunityBlueprintOwnershipIndex: Equatable,
       }
     )
     var blueprints: [Int64: ManufacturingOpportunityOwnedBlueprint] = [:]
+    var formulas: [Int64: ManufacturingOpportunityOwnedBlueprint] = [:]
     var seenItemIDs = Set<Int64>()
     for instance in snapshots.joined() where seenItemIDs.insert(instance.id).inserted {
       let locationID = rootLocationIDByItemID[instance.id] ?? instance.locationID
-      let atProduction = productionLocationIDs.contains(locationID)
-      var owned = blueprints[instance.blueprintTypeID] ?? .empty
-      switch (instance.kind, atProduction) {
-      case (.original, true):
-        owned.originalCount += 1
-      case (.copy, true):
-        let runs = max(
-          0,
-          instance.runs - max(0, reservedRunsByItemID[instance.id, default: 0])
+      record(
+        instance,
+        atLocation: productionLocationIDs.contains(locationID),
+        reservedRunsByItemID: reservedRunsByItemID,
+        into: &blueprints
+      )
+      if !reactionLocationIDs.isEmpty {
+        record(
+          instance,
+          atLocation: reactionLocationIDs.contains(locationID),
+          reservedRunsByItemID: reservedRunsByItemID,
+          into: &formulas
         )
-        guard runs > 0 else { continue }
-        owned.copyCount += 1
-        let total = owned.copyRuns.addingReportingOverflow(runs)
-        owned.copyRuns = total.overflow ? .max : total.partialValue
-      case (.original, false), (.copy, false):
-        owned.elsewhereCount += 1
-      case (.unknown, _):
-        continue
       }
-      blueprints[instance.blueprintTypeID] = owned
     }
     return Self(
       blueprints: blueprints,
-      hasProductionLocation: !productionLocationIDs.isEmpty
+      formulas: formulas,
+      hasProductionLocation: !productionLocationIDs.isEmpty,
+      hasReactionLocation: !reactionLocationIDs.isEmpty
     )
+  }
+
+  private static func record(
+    _ instance: OwnedBlueprintInstance,
+    atLocation atProduction: Bool,
+    reservedRunsByItemID: [Int64: Int],
+    into blueprints: inout [Int64: ManufacturingOpportunityOwnedBlueprint]
+  ) {
+    var owned = blueprints[instance.blueprintTypeID] ?? .empty
+    let efficiency = ManufacturingOpportunityBlueprintEfficiency(
+      materialEfficiency: instance.materialEfficiency,
+      timeEfficiency: instance.timeEfficiency
+    )
+    switch (instance.kind, atProduction) {
+    case (.original, true):
+      owned.originalCount += 1
+      if owned.bestOriginal.map({
+        ManufacturingOpportunityBlueprintEfficiency.isBetter(efficiency, than: $0)
+      }) ?? true {
+        owned.bestOriginal = efficiency
+      }
+    case (.copy, true):
+      let runs = max(
+        0,
+        instance.runs - max(0, reservedRunsByItemID[instance.id, default: 0])
+      )
+      guard runs > 0 else { return }
+      owned.copyCount += 1
+      let total = owned.copyRuns.addingReportingOverflow(runs)
+      owned.copyRuns = total.overflow ? .max : total.partialValue
+      owned.copies.append(
+        ManufacturingOpportunityOwnedCopy(runs: runs, efficiency: efficiency)
+      )
+      owned.copies.sort {
+        ManufacturingOpportunityBlueprintEfficiency.isBetter($0.efficiency, than: $1.efficiency)
+      }
+    case (.original, false), (.copy, false):
+      owned.elsewhereCount += 1
+    case (.unknown, _):
+      return
+    }
+    blueprints[instance.blueprintTypeID] = owned
   }
 }
 
-/// Cheapest BPO offers of one Blueprint type. Shown for reference only; a
-/// BPO purchase is never charged to an opportunity (owner decision
-/// 29.11.2026).
+/// One BPO (or reaction formula) purchase with the ME/TE it brings.
+public struct ManufacturingOpportunityBlueprintOriginalPurchase: Equatable,
+  Sendable
+{
+  public enum Source: Equatable, Sendable {
+    /// Sell order at the Main-Hub market.
+    case market
+    /// Attributable public contract in the selected contract regions.
+    case contract
+  }
+
+  public let source: Source
+  /// Full purchase price.
+  public let price: Double
+  public let efficiency: ManufacturingOpportunityBlueprintEfficiency
+
+  public init(
+    source: Source,
+    price: Double,
+    efficiency: ManufacturingOpportunityBlueprintEfficiency
+  ) {
+    self.source = source
+    self.price = price
+    self.efficiency = efficiency
+  }
+}
+
+/// Cheapest BPO offers of one Blueprint type or reaction formula. Buying one
+/// is a route at its full price whenever no own BPO lies at the production
+/// location (owner decision 29.11.2026, replacing "shown only").
 public struct ManufacturingOpportunityBlueprintOriginalPrice: Equatable,
   Sendable
 {
@@ -371,14 +490,71 @@ public struct ManufacturingOpportunityBlueprintOriginalPrice: Equatable,
   public let marketPrice: Double?
   /// Lowest attributable BPO contract in the selected contract regions.
   public let contractPrice: Double?
+  /// ME/TE of that contract BPO; `nil` while unknown.
+  public let contractEfficiency: ManufacturingOpportunityBlueprintEfficiency?
 
-  public init(marketPrice: Double?, contractPrice: Double?) {
+  public init(
+    marketPrice: Double?,
+    contractPrice: Double?,
+    contractEfficiency: ManufacturingOpportunityBlueprintEfficiency? = nil
+  ) {
     self.marketPrice = marketPrice
     self.contractPrice = contractPrice
+    self.contractEfficiency = contractEfficiency
   }
 
   public var lowestPrice: Double? {
     [marketPrice, contractPrice].compactMap { $0 }.min()
+  }
+
+  /// The cheaper purchase, the market on equal price. Market BPOs are always
+  /// unresearched (ME 0 / TE 0); a contract BPO keeps its ME/TE and counts as
+  /// ME 0 / TE 0 while they are unknown.
+  public var cheapestPurchase: ManufacturingOpportunityBlueprintOriginalPurchase? {
+    let unresearched = ManufacturingOpportunityBlueprintEfficiency(
+      materialEfficiency: 0,
+      timeEfficiency: 0
+    )
+    let market = marketPrice.flatMap { price in
+      price.isFinite && price >= 0
+        ? ManufacturingOpportunityBlueprintOriginalPurchase(
+          source: .market,
+          price: price,
+          efficiency: unresearched
+        ) : nil
+    }
+    let contract = contractPrice.flatMap { price in
+      price.isFinite && price >= 0
+        ? ManufacturingOpportunityBlueprintOriginalPurchase(
+          source: .contract,
+          price: price,
+          efficiency: contractEfficiency ?? unresearched
+        ) : nil
+    }
+    return [market, contract].compactMap { $0 }.min { $0.price < $1.price }
+  }
+
+  /// Cheapest attributable BPO contract with its ME/TE; `nil` without one.
+  public static func lowestContract(
+    offers: [PublicContractSearchResult]
+  ) -> Self? {
+    let cheapest = offers.filter { offer in
+      offer.isAttributableBlueprintOffer && offer.isBlueprintOriginal
+        && offer.effectiveContractPrice != nil
+    }.min { lhs, rhs in
+      let lhsPrice = lhs.effectiveContractPrice ?? .infinity
+      let rhsPrice = rhs.effectiveContractPrice ?? .infinity
+      return lhsPrice != rhsPrice ? lhsPrice < rhsPrice : lhs.recordID < rhs.recordID
+    }
+    guard let cheapest, let price = cheapest.effectiveContractPrice else { return nil }
+    let efficiency: ManufacturingOpportunityBlueprintEfficiency? =
+      if let me = cheapest.materialEfficiency, let te = cheapest.timeEfficiency {
+        ManufacturingOpportunityBlueprintEfficiency(
+          materialEfficiency: me,
+          timeEfficiency: te
+        )
+      } else { nil }
+    return Self(marketPrice: nil, contractPrice: price, contractEfficiency: efficiency)
   }
 
   /// Lowest price of the attributable BPO contracts; `nil` without one.
@@ -391,6 +567,21 @@ public struct ManufacturingOpportunityBlueprintOriginalPrice: Equatable,
       else { return nil }
       return price
     }.min()
+  }
+}
+
+/// One row after Runs, Blueprint source and ME/TE are applied.
+public struct ManufacturingOpportunityScenario: Sendable {
+  public let row: ManufacturingOpportunityRow
+  /// `nil` without a contract context.
+  public let acquisition: ManufacturingOpportunityBlueprintAcquisition?
+
+  public init(
+    row: ManufacturingOpportunityRow,
+    acquisition: ManufacturingOpportunityBlueprintAcquisition?
+  ) {
+    self.row = row
+    self.acquisition = acquisition
   }
 }
 
@@ -441,6 +632,8 @@ public struct ManufacturingOpportunityContractContext: Sendable {
   /// Own Blueprints at the manufacturing locations; `nil` while no Blueprint
   /// snapshot is known, so every Blueprint is acquired.
   public let ownedBlueprints: ManufacturingOpportunityBlueprintOwnershipIndex?
+  /// Cheapest BPO and reaction formula offers per type.
+  public let originalPrices: [Int64: ManufacturingOpportunityBlueprintOriginalPrice]
 
   public init(
     references: PublicContractReferenceSnapshot?,
@@ -449,7 +642,8 @@ public struct ManufacturingOpportunityContractContext: Sendable {
     loyaltyStoreBlueprintTypeIDs: Set<Int64> = [],
     loyaltyStoreBlueprintOffers: [Int64: [LoyaltyStoreBlueprintOffer]] = [:],
     inventionEstimates: [Int64: ManufacturingOpportunityInventionEstimate] = [:],
-    ownedBlueprints: ManufacturingOpportunityBlueprintOwnershipIndex? = nil
+    ownedBlueprints: ManufacturingOpportunityBlueprintOwnershipIndex? = nil,
+    originalPrices: [Int64: ManufacturingOpportunityBlueprintOriginalPrice] = [:]
   ) {
     self.references = references
     self.contractFeeRate = contractFeeRate
@@ -458,6 +652,7 @@ public struct ManufacturingOpportunityContractContext: Sendable {
     self.loyaltyStoreBlueprintOffers = loyaltyStoreBlueprintOffers
     self.inventionEstimates = inventionEstimates
     self.ownedBlueprints = ownedBlueprints
+    self.originalPrices = originalPrices
   }
 }
 
@@ -530,18 +725,61 @@ public struct ManufacturingOpportunityLoyaltyStoreRoute: Equatable, Sendable {
   }
 }
 
-/// How a manufacturing row obtains its Blueprint (owner decision 29.11.2026):
-/// an own BPO or own BPC runs at a manufacturing location of the Production
-/// Profile cost nothing; the remaining runs are priced with the cheapest
-/// available route (BPC contracts, Loyalty Store with own LP, invention). A
-/// BPO purchase is shown for reference only and never charged.
+/// Runs of a manufacturing row built with one ME/TE. A row uses several parts
+/// when own BPC runs and bought runs, or several Contracts, differ in ME/TE
+/// (owner decision 29.11.2026).
+public struct ManufacturingOpportunityEfficiencyPart: Equatable, Sendable {
+  public enum Source: Equatable, Sendable {
+    /// Own BPO at the production location.
+    case ownOriginal
+    /// Own BPC at the production location.
+    case ownCopy
+    /// Bought BPC Contract.
+    case contract
+    /// Bought BPO (Main-Hub market or contract).
+    case purchasedOriginal
+    /// Planner preset: invention, Loyalty Store, missing or unavailable route.
+    case preset
+  }
+
+  public let runs: Int
+  public let efficiency: ManufacturingOpportunityBlueprintEfficiency
+  public let source: Source
+
+  public init(
+    runs: Int,
+    efficiency: ManufacturingOpportunityBlueprintEfficiency,
+    source: Source
+  ) {
+    self.runs = max(0, runs)
+    self.efficiency = efficiency
+    self.source = source
+  }
+}
+
+/// What the replacement value of own BPC runs is based on.
+public enum ManufacturingOpportunityOwnedCopyValueBasis: Hashable, Sendable {
+  /// Cheapest public BPC contract per run with at least the copy's ME/TE.
+  case contract
+  /// Loyalty Store purchase value per run.
+  case loyaltyStore
+  /// Expected invention cost per run.
+  case invention
+}
+
+/// How a row obtains its Blueprint (owner decisions 29.11.2026): an own BPO
+/// or reaction formula at the production location costs nothing; own BPC
+/// runs there count at their replacement value; the remaining runs are priced
+/// with the cheapest available route (BPC contracts, Loyalty Store with own
+/// LP, invention, buying a BPO or formula at its full price).
 public struct ManufacturingOpportunityBlueprintAcquisition: Equatable,
   Sendable
 {
   public enum State: Equatable, Sendable {
-    /// Reaction: no Blueprint to acquire.
+    /// No Blueprint to acquire.
     case notRequired
-    /// Own BPO or enough own BPC runs at the production location.
+    /// Own BPO, own formula or enough own BPC runs at the production
+    /// location.
     case owned
     /// Remaining runs priced from attributable BPC contracts.
     case contract
@@ -549,17 +787,31 @@ public struct ManufacturingOpportunityBlueprintAcquisition: Equatable,
     case loyaltyStore
     /// Remaining runs priced by the expected invention cost.
     case invention
-    /// Ordinary Blueprint without own copy and without a covering BPC
-    /// contract: calculated without a Blueprint share and marked.
+    /// A BPO or reaction formula is bought at its full price.
+    case originalPurchase
+    /// Ordinary Blueprint or reaction formula without own copy and without
+    /// any purchase: calculated without a Blueprint share and marked.
     case costMissing
     /// BPC-only Blueprint (Tech II/III, Loyalty Store, Faction, Storyline)
     /// without a usable route: cost and profit stay unavailable.
     case unavailable
   }
 
+  /// Traffic light of the Blueprint source (owner decision 29.11.2026).
+  public enum Signal: Equatable, Sendable {
+    /// Own Blueprints at the production location cover every run.
+    case available
+    /// At least part of the runs is acquired through a priced route.
+    case acquire
+    /// No route for the runs to acquire, or own BPC runs without a
+    /// replacement value.
+    case missing
+  }
+
   public let state: State
-  /// Allocated ISK for the acquired runs; `0` for `notRequired`, `owned`
-  /// and `costMissing`, `nil` while unavailable.
+  /// Blueprint ISK of the row: the route cost of the acquired runs plus the
+  /// replacement value of the own BPC runs; `0` for `notRequired`, `nil`
+  /// while unavailable.
   public let cost: Double?
   /// Runs still to acquire after the own BPC runs at the production location.
   public let requiredRuns: Int
@@ -590,9 +842,34 @@ public struct ManufacturingOpportunityBlueprintAcquisition: Equatable,
   public var ownedRuns = 0
   /// Own Blueprints of this type; `nil` while no Blueprint snapshot is known.
   public var owned: ManufacturingOpportunityOwnedBlueprint? = nil
+  /// ME/TE of the runs by Blueprint source, own Blueprints first; empty for
+  /// reactions.
+  public var efficiencyParts: [ManufacturingOpportunityEfficiencyPart] = []
+  /// Cheapest BPO or formula purchase, whether chosen or not.
+  public var originalOffer: ManufacturingOpportunityBlueprintOriginalPurchase? = nil
+  /// Replacement value of the own BPC runs used, included in `cost`.
+  public var ownedCopyValue: Double = 0
+  /// Own BPC runs without a contract, Loyalty Store or invention value.
+  public var ownedCopyRunsWithoutValue = 0
+  public var ownedCopyValueBases: Set<ManufacturingOpportunityOwnedCopyValueBasis> = []
+  /// The row is a reaction; its formula counts like a BPO.
+  public var isReaction = false
 
   public var isRequired: Bool { state != .notRequired }
-  public var isCostMissing: Bool { state == .costMissing }
+  /// A part of the Blueprint cost is unknown and left out.
+  public var isCostMissing: Bool {
+    state == .costMissing || ownedCopyRunsWithoutValue > 0
+  }
+
+  public var signal: Signal? {
+    switch state {
+    case .notRequired: nil
+    case .costMissing, .unavailable: .missing
+    case .owned: ownedCopyRunsWithoutValue > 0 ? .missing : .available
+    case .contract, .loyaltyStore, .invention, .originalPurchase:
+      ownedCopyRunsWithoutValue > 0 ? .missing : .acquire
+    }
+  }
 }
 
 public enum ManufacturingOpportunityBlueprintAcquisitionProjector {
@@ -644,12 +921,30 @@ public enum ManufacturingOpportunityBlueprintAcquisitionProjector {
     }?.key ?? 1
   }
 
+  /// `materialCost` values the materials of a run count at an ME; with it,
+  /// BPC Contracts are chosen by Contract price plus materials, as in the
+  /// Planner (owner decision 29.11.2026).
   public static func project(
     row: ManufacturingOpportunityRow,
-    context: ManufacturingOpportunityContractContext
+    context: ManufacturingOpportunityContractContext,
+    materialCost: ((_ runs: Int, _ materialEfficiency: Int) -> Double?)? = nil
   ) -> ManufacturingOpportunityBlueprintAcquisition {
     let totalRuns = max(0, row.runs)
-    guard row.effectiveActivityKind == .manufacturing else {
+    let isProvisional =
+      !(context.references?.hasCompleteSearchCoverage ?? false)
+    let originalOffer = context.originalPrices[row.blueprintTypeID]?.cheapestPurchase
+    switch row.effectiveActivityKind {
+    case .manufacturing:
+      break
+    case .reaction:
+      return reactionFormula(
+        row: row,
+        totalRuns: totalRuns,
+        context: context,
+        offer: originalOffer,
+        isProvisional: isProvisional
+      )
+    case .copying, .invention, .materialResearch, .timeResearch:
       return ManufacturingOpportunityBlueprintAcquisition(
         state: .notRequired,
         cost: 0,
@@ -662,8 +957,6 @@ public enum ManufacturingOpportunityBlueprintAcquisitionProjector {
         loyaltyStore: nil
       )
     }
-    let isProvisional =
-      !(context.references?.hasCompleteSearchCoverage ?? false)
     let estimate = context.inventionEstimates[row.blueprintTypeID]
     let needsInvention =
       requiresInvention(row: row) && estimate?.isInvented != false
@@ -685,7 +978,8 @@ public enum ManufacturingOpportunityBlueprintAcquisitionProjector {
       requiredRuns > 0
       ? ProductionTreeBPCContractSelector.select(
         requiredRuns: requiredRuns,
-        from: contractOffers
+        from: contractOffers,
+        materialCost: materialCost
       ).flatMap { selection in
         selection.coveredRuns >= requiredRuns && selection.coveredRuns > 0
           && selection.totalPrice.isFinite && selection.totalPrice >= 0
@@ -710,19 +1004,34 @@ public enum ManufacturingOpportunityBlueprintAcquisitionProjector {
         let value = perRun * Double(requiredRuns)
         return value.isFinite && value >= 0 ? value : nil
       } : nil
+    // Own BPC runs count at their replacement value, as in the Planner
+    // (owner decision 29.11.2026).
+    let copyValuation = ownedCopyValuation(
+      owned: owned,
+      ownedRuns: ownedRuns,
+      contractOffers: contractOffers,
+      loyaltyStoreOffers: context.loyaltyStoreBlueprintOffers[row.blueprintTypeID] ?? [],
+      runsPerCopy: runsPerBlueprintCopy(offers: contractOffers),
+      inventionCostPerRun: needsInvention ? estimate?.costPerRun : nil
+    )
     func result(
       _ state: ManufacturingOpportunityBlueprintAcquisition.State,
       cost: Double?
     ) -> ManufacturingOpportunityBlueprintAcquisition {
       var acquisition = ManufacturingOpportunityBlueprintAcquisition(
         state: state,
-        cost: cost,
+        cost: cost.flatMap { routeCost -> Double? in
+          let total = routeCost + copyValuation.value
+          return total.isFinite ? total : nil
+        },
         requiredRuns: requiredRuns,
         coveredRuns: selection?.coveredRuns ?? 0,
         contractCount: selection?.contractCount ?? 0,
         purchasePrice: selection?.totalPrice,
         contractCost: contractCost,
-        isProvisional: contractCost != nil && isProvisional,
+        isProvisional: isProvisional
+          && (contractCost != nil
+            || (state == .originalPurchase && originalOffer?.source == .contract)),
         loyaltyStore: loyaltyStore
       )
       acquisition.invention = needsInvention ? estimate : nil
@@ -732,13 +1041,30 @@ public enum ManufacturingOpportunityBlueprintAcquisitionProjector {
       acquisition.totalRuns = totalRuns
       acquisition.ownedRuns = ownedRuns
       acquisition.owned = owned
+      acquisition.originalOffer = originalOffer
+      acquisition.ownedCopyValue = copyValuation.value
+      acquisition.ownedCopyRunsWithoutValue = copyValuation.runsWithoutValue
+      acquisition.ownedCopyValueBases = copyValuation.bases
+      acquisition.efficiencyParts = efficiencyParts(
+        state: state,
+        totalRuns: totalRuns,
+        owned: owned,
+        ownedRuns: ownedRuns,
+        selection: selection,
+        original: originalOffer,
+        preset: ManufacturingOpportunityEfficiencyDefaults.resolve(
+          for: row,
+          loyaltyStoreBlueprintTypeIDs: context.loyaltyStoreBlueprintTypeIDs
+        )
+      )
       return acquisition
     }
     guard requiredRuns > 0 else {
       return result(ownedRuns > 0 ? .owned : .notRequired, cost: 0)
     }
-    // The LP route counts only with enough LP of a known character. The
-    // cheapest available route is priced.
+    // The LP route counts only with enough LP of a known character. A BPO
+    // counts at its full price. The cheapest available route is priced; on
+    // equal cost a BPC route wins.
     let loyaltyCost: Double? =
       loyaltyStore?.hasEnoughLP == true ? loyaltyStore?.allocatedCost : nil
     let routes: [(ManufacturingOpportunityBlueprintAcquisition.State, Double)] =
@@ -746,6 +1072,7 @@ public enum ManufacturingOpportunityBlueprintAcquisitionProjector {
         inventionCost.map { (.invention, $0) },
         contractCost.map { (.contract, $0) },
         loyaltyCost.map { (.loyaltyStore, $0) },
+        originalOffer.map { (.originalPurchase, $0.price) },
       ].compactMap { $0 }
     guard let cheapest = routes.min(by: { $0.1 < $1.1 }) else {
       // A BPC-only Blueprint is never free; an ordinary one is calculated
@@ -754,6 +1081,201 @@ public enum ManufacturingOpportunityBlueprintAcquisitionProjector {
         ? result(.unavailable, cost: nil) : result(.costMissing, cost: 0)
     }
     return result(cheapest.0, cost: cheapest.1)
+  }
+
+  /// A reaction formula counts like a BPO (owner decision 29.11.2026): an
+  /// own formula at a reaction location is free, otherwise the cheapest
+  /// formula purchase is charged at its full price; without one the row is
+  /// calculated without a formula share and marked. Reactions have no ME/TE.
+  static func reactionFormula(
+    row: ManufacturingOpportunityRow,
+    totalRuns: Int,
+    context: ManufacturingOpportunityContractContext,
+    offer: ManufacturingOpportunityBlueprintOriginalPurchase?,
+    isProvisional: Bool
+  ) -> ManufacturingOpportunityBlueprintAcquisition {
+    let owned = context.ownedBlueprints?.ownedFormula(blueprintTypeID: row.blueprintTypeID)
+    let isOwned = (owned?.originalCount ?? 0) > 0
+    let state: ManufacturingOpportunityBlueprintAcquisition.State =
+      isOwned ? .owned : offer == nil ? .costMissing : .originalPurchase
+    var acquisition = ManufacturingOpportunityBlueprintAcquisition(
+      state: state,
+      cost: state == .originalPurchase ? offer?.price : 0,
+      requiredRuns: isOwned ? 0 : totalRuns,
+      coveredRuns: 0,
+      contractCount: 0,
+      purchasePrice: nil,
+      contractCost: nil,
+      isProvisional: !isOwned && offer?.source != .market && isProvisional,
+      loyaltyStore: nil
+    )
+    acquisition.totalRuns = totalRuns
+    acquisition.ownedRuns = isOwned ? totalRuns : 0
+    acquisition.owned = owned
+    acquisition.originalOffer = offer
+    acquisition.isReaction = true
+    return acquisition
+  }
+
+  /// Replacement value of the own BPC runs a row uses, as in the Planner
+  /// (owner decision 20.10.2026, applied to the opportunities 29.11.2026):
+  /// the cheapest public BPC contract per run with at least the copy's ME and
+  /// TE; without one the cheaper of the Loyalty Store value and the expected
+  /// invention cost per run; otherwise the runs stay without a value. Own BPC
+  /// runs without a recorded copy count with ME 0 / TE 0.
+  static func ownedCopyValuation(
+    owned: ManufacturingOpportunityOwnedBlueprint?,
+    ownedRuns: Int,
+    contractOffers: [PublicContractSearchResult],
+    loyaltyStoreOffers: [LoyaltyStoreBlueprintOffer],
+    runsPerCopy: Int,
+    inventionCostPerRun: Double?
+  ) -> (
+    value: Double,
+    runsWithoutValue: Int,
+    bases: Set<ManufacturingOpportunityOwnedCopyValueBasis>
+  ) {
+    guard let owned, owned.originalCount == 0, ownedRuns > 0 else {
+      return (0, 0, [])
+    }
+    var uses: [(runs: Int, efficiency: ManufacturingOpportunityBlueprintEfficiency)] = []
+    var left = ownedRuns
+    for copy in owned.copies where left > 0 {
+      let runs = min(left, copy.runs)
+      guard runs > 0 else { continue }
+      uses.append((runs, copy.efficiency))
+      left -= runs
+    }
+    if left > 0 {
+      uses.append(
+        (left, ManufacturingOpportunityBlueprintEfficiency(materialEfficiency: 0, timeEfficiency: 0))
+      )
+    }
+    let loyaltyPerRun = loyaltyStoreOffers.compactMap { offer -> Double? in
+      guard let items = offer.requiredItemsValue, let iskPerLP = offer.iskPerLP
+      else { return nil }
+      let runsPerPurchase = max(1, offer.quantity) * max(1, runsPerCopy)
+      let value =
+        (offer.iskCost + items + iskPerLP * Double(offer.lpCost))
+        / Double(runsPerPurchase)
+      return value.isFinite && value >= 0 ? value : nil
+    }.min()
+    let fallback: (perRun: Double, basis: ManufacturingOpportunityOwnedCopyValueBasis)? = [
+      loyaltyPerRun.map { ($0, ManufacturingOpportunityOwnedCopyValueBasis.loyaltyStore) },
+      inventionCostPerRun.flatMap {
+        $0.isFinite && $0 >= 0 ? ($0, ManufacturingOpportunityOwnedCopyValueBasis.invention) : nil
+      },
+    ].compactMap { $0 }.min { $0.perRun < $1.perRun }
+    var value = 0.0
+    var runsWithoutValue = 0
+    var bases = Set<ManufacturingOpportunityOwnedCopyValueBasis>()
+    for use in uses {
+      let contractPerRun = contractOffers.compactMap { offer -> Double? in
+        guard offer.isBlueprintCopy == true,
+          let runs = offer.runs, runs > 0,
+          let me = offer.materialEfficiency, me >= use.efficiency.materialEfficiency,
+          let te = offer.timeEfficiency, te >= use.efficiency.timeEfficiency,
+          let price = offer.effectiveContractPrice
+        else { return nil }
+        return price / Double(runs)
+      }.min()
+      if let contractPerRun {
+        value += contractPerRun * Double(use.runs)
+        bases.insert(.contract)
+      } else if let fallback {
+        value += fallback.perRun * Double(use.runs)
+        bases.insert(fallback.basis)
+      } else {
+        runsWithoutValue += use.runs
+      }
+    }
+    return (value.isFinite ? value : 0, runsWithoutValue, bases)
+  }
+
+  /// Own BPO: every run at its ME/TE. Own BPCs: their runs, best ME/TE
+  /// first. Bought Contracts: their runs in the selection's draw order. A
+  /// bought BPO: every remaining run at its ME/TE. Every other run uses the
+  /// preset.
+  static func efficiencyParts(
+    state: ManufacturingOpportunityBlueprintAcquisition.State,
+    totalRuns: Int,
+    owned: ManufacturingOpportunityOwnedBlueprint?,
+    ownedRuns: Int,
+    selection: ProductionTreeBPCContractSelection?,
+    original: ManufacturingOpportunityBlueprintOriginalPurchase? = nil,
+    preset: ManufacturingOpportunityEfficiencyAssumption
+  ) -> [ManufacturingOpportunityEfficiencyPart] {
+    guard totalRuns > 0, state != .notRequired || ownedRuns > 0 else { return [] }
+    let presetEfficiency = ManufacturingOpportunityBlueprintEfficiency(
+      materialEfficiency: preset.materialEfficiency,
+      timeEfficiency: preset.timeEfficiency
+    )
+    if let owned, owned.originalCount > 0 {
+      return [
+        ManufacturingOpportunityEfficiencyPart(
+          runs: totalRuns,
+          efficiency: owned.bestOriginal ?? presetEfficiency,
+          source: .ownOriginal
+        )
+      ]
+    }
+    var parts: [ManufacturingOpportunityEfficiencyPart] = []
+    var ownedLeft = ownedRuns
+    for copy in owned?.copies ?? [] where ownedLeft > 0 {
+      let runs = min(ownedLeft, copy.runs)
+      guard runs > 0 else { continue }
+      parts.append(
+        ManufacturingOpportunityEfficiencyPart(
+          runs: runs,
+          efficiency: copy.efficiency,
+          source: .ownCopy
+        )
+      )
+      ownedLeft -= runs
+    }
+    var remaining = totalRuns - parts.reduce(0) { $0 + $1.runs }
+    if state == .contract, let selection, remaining > 0 {
+      let order =
+        selection.allocationRecordIDs.isEmpty
+        ? selection.offers.map(\.recordID) : selection.allocationRecordIDs
+      for recordID in order where remaining > 0 {
+        guard let offer = selection.offers.first(where: { $0.recordID == recordID }),
+          let offerRuns = offer.runs, offerRuns > 0
+        else { continue }
+        let runs = min(remaining, offerRuns)
+        parts.append(
+          ManufacturingOpportunityEfficiencyPart(
+            runs: runs,
+            efficiency: ManufacturingOpportunityBlueprintEfficiency(
+              materialEfficiency: offer.materialEfficiency ?? preset.materialEfficiency,
+              timeEfficiency: offer.timeEfficiency ?? preset.timeEfficiency
+            ),
+            source: .contract
+          )
+        )
+        remaining -= runs
+      }
+    }
+    if state == .originalPurchase, let original, remaining > 0 {
+      parts.append(
+        ManufacturingOpportunityEfficiencyPart(
+          runs: remaining,
+          efficiency: original.efficiency,
+          source: .purchasedOriginal
+        )
+      )
+      remaining = 0
+    }
+    if remaining > 0 {
+      parts.append(
+        ManufacturingOpportunityEfficiencyPart(
+          runs: remaining,
+          efficiency: presetEfficiency,
+          source: .preset
+        )
+      )
+    }
+    return parts
   }
 
   static func cheapestLoyaltyStoreRoute(
@@ -1235,6 +1757,40 @@ public struct ManufacturingOpportunityMaterial: Identifiable, Codable,
   /// of buying it; `nil` when it has no buildable recipe or a required value
   /// is unavailable, and on scans saved before this estimate existed.
   public var componentBuild: ManufacturingOpportunityComponentBuild? = nil
+  /// Where the scan bought this input when several purchase locations were
+  /// selected (owner decision 29.11.2026); `nil` for one location, a built
+  /// input and older scans.
+  public var purchaseAllocations: [PurchaseLocationAllocation]? = nil
+}
+
+/// A market the Hub opportunity scan buys from, with its route to the Home
+/// Hub as in the Planner (owner decision 29.11.2026). `leg` and `marketID`
+/// are both `nil` for the Home Hub itself, which needs no transport.
+public struct ManufacturingOpportunityPurchaseSource: Codable, Equatable, Sendable {
+  public let location: ProcurementLocation
+  public let leg: HubTransportLeg?
+  public let marketID: UUID?
+
+  public init(location: ProcurementLocation, route: PlannerPurchaseRoute?) {
+    self.location = location
+    switch route {
+    case .hub(let leg)?:
+      self.leg = leg
+      self.marketID = nil
+    case .market(let id)?:
+      self.leg = nil
+      self.marketID = id
+    case nil:
+      self.leg = nil
+      self.marketID = nil
+    }
+  }
+
+  public var route: PlannerPurchaseRoute? {
+    if let leg { return .hub(leg) }
+    if let marketID { return .market(id: marketID) }
+    return nil
+  }
 }
 
 /// Self-build estimate of one direct input, resolved recursively down to
@@ -2371,6 +2927,9 @@ public struct ManufacturingOpportunitySnapshot: Identifiable, Codable,
   /// SDE group of every direct input and bought raw material, stored once
   /// per scan so the shopping list can be grouped. `nil` on older scans.
   public var materialGroupNames: [Int64: String]? = nil
+  /// Purchase locations of the Planner the scan priced materials at (owner
+  /// decision 29.11.2026); `nil` when only the Main Hub was used.
+  public var purchaseSources: [ManufacturingOpportunityPurchaseSource]? = nil
 
   public init(
     id: UUID = UUID(),
@@ -2541,7 +3100,7 @@ public enum ManufacturingOpportunityAnalyzer {
   /// Current wording of the Blueprint cost scope; saved scans keep their
   /// old message, so the view shows this text for the code instead.
   public static let blueprintCostScopeMessage =
-    "Blueprint cost follows own Blueprints: an own BPO or own BPC runs at a manufacturing location of the Production Profile cost nothing; the remaining runs are priced with the cheapest route (BPC contracts in the selected contract regions, Loyalty Store with own LP or invention). A BPO is shown for reference only. Without a route, Tech II/III, Loyalty Store, Faction and Storyline Blueprints keep cost and profit unavailable; other Blueprints are marked as BPC cost missing. Reactions have no Blueprint cost. Logistics, installation, sales tax and broker fee use the saved Profile configuration automatically."
+    "Blueprint cost follows own Blueprints: an own BPO or reaction formula at a production location of the Production Profile costs nothing, own BPC runs there count at their replacement value; the remaining runs are priced with the cheapest route (BPC contracts in the selected contract regions, Loyalty Store with own LP, invention or a BPO or formula at its full price). Without a route, Tech II/III, Loyalty Store, Faction and Storyline Blueprints keep cost and profit unavailable; other rows are marked red. Logistics, installation, sales tax and broker fee use the saved Profile configuration automatically."
 
   public static func analyze(
     definitions: [BlueprintDefinition],
@@ -2564,7 +3123,9 @@ public enum ManufacturingOpportunityAnalyzer {
     saleMarket: MarketOrderSnapshot? = nil,
     coalitionTransport: OpportunityCoalitionTransportBasis? = nil,
     intermediateMaterialEfficiency: Int = 10,
-    productionBlacklist: ProductionBlacklistConfiguration = .init()
+    productionBlacklist: ProductionBlacklistConfiguration = .init(),
+    purchaseMarkets: [PlannerPurchaseMarket]? = nil,
+    purchaseWarnings: [DomainWarning] = []
   ) throws -> ManufacturingOpportunitySnapshot {
     let requestedRunsAreValid =
       settings.requestedRuns.map {
@@ -2611,6 +3172,16 @@ public enum ManufacturingOpportunityAnalyzer {
     guard let sdeSource = (manufacturing.first ?? reactions.first)?.source else {
       throw ManufacturingOpportunityError.noManufacturingDefinitions
     }
+    // Materials and bought intermediates come from the Planner's purchase
+    // locations, cheapest unit first including its transport share (owner
+    // decision 29.11.2026). The Main Hub alone keeps the previous path.
+    let purchaseBook = purchaseBook(
+      markets: purchaseMarkets,
+      mainHub: mainHub,
+      logistics: logisticsConfiguration,
+      fallback: market,
+      packagedVolumes: packagedVolumes
+    )
     let componentCosts = ComponentCostResolver(
       manufacturing: manufacturing,
       reactions: reactions,
@@ -2622,7 +3193,8 @@ public enum ManufacturingOpportunityAnalyzer {
       facilities: facilities,
       reactionFacility: reactionFacility,
       intermediateMaterialEfficiency: min(10, max(0, intermediateMaterialEfficiency)),
-      blacklist: productionBlacklist
+      blacklist: productionBlacklist,
+      purchaseBook: purchaseBook
     )
 
     var rows: [ManufacturingOpportunityRow] = []
@@ -2648,7 +3220,8 @@ public enum ManufacturingOpportunityAnalyzer {
         ],
         salesTaxRate: salesTaxRate,
         brokerFeeRate: brokerFeeRate,
-        componentCosts: componentCosts
+        componentCosts: componentCosts,
+        purchaseBook: purchaseBook
       ) {
         rows.append(candidate)
       }
@@ -2671,7 +3244,8 @@ public enum ManufacturingOpportunityAnalyzer {
         facility: reactionFacility,
         salesTaxRate: salesTaxRate,
         brokerFeeRate: brokerFeeRate,
-        componentCosts: componentCosts
+        componentCosts: componentCosts,
+        purchaseBook: purchaseBook
       ) {
         rows.append(candidate)
       }
@@ -2687,7 +3261,7 @@ public enum ManufacturingOpportunityAnalyzer {
         severity: .warning,
         source: sdeSource
       )
-    ]
+    ] + purchaseWarnings
     if logisticsConfiguration == nil {
       warnings.append(
         DomainWarning(
@@ -2788,7 +3362,33 @@ public enum ManufacturingOpportunityAnalyzer {
       }
     }
     snapshot.materialGroupNames = materialGroupNames
+    if purchaseBook != nil, let purchaseMarkets {
+      snapshot.purchaseSources = purchaseMarkets.map {
+        ManufacturingOpportunityPurchaseSource(location: $0.location, route: $0.route)
+      }
+    }
     return snapshot
+  }
+
+  /// `nil` when only the Main Hub is selected, so the previous single-market
+  /// path and its exact quotes stay unchanged.
+  static func purchaseBook(
+    markets: [PlannerPurchaseMarket]?,
+    mainHub: ProcurementLocation,
+    logistics: LogisticsConfiguration?,
+    fallback: MarketOrderSnapshot,
+    packagedVolumes: [Int64: Double]
+  ) -> PlannerPurchaseBook? {
+    guard let markets, !markets.isEmpty,
+      markets.count > 1
+        || !markets[0].location.representsSameLocation(as: mainHub)
+    else { return nil }
+    return PlannerPurchaseBook.make(
+      markets: markets,
+      logistics: logistics,
+      fallbackSnapshot: fallback,
+      packagedVolumes: packagedVolumes
+    )
   }
 
   private static func row(
@@ -2805,7 +3405,8 @@ public enum ManufacturingOpportunityAnalyzer {
     facility: ManufacturingOpportunityFacilityContext?,
     salesTaxRate: Double?,
     brokerFeeRate: Double?,
-    componentCosts: ComponentCostResolver
+    componentCosts: ComponentCostResolver,
+    purchaseBook: PlannerPurchaseBook? = nil
   ) -> ManufacturingOpportunityRow? {
     let productOrders = (productMarket.ordersByType[definition.productTypeID] ?? [])
       .filter {
@@ -2854,14 +3455,20 @@ public enum ManufacturingOpportunityAnalyzer {
         facilityMultiplier: multiplier
       )
       guard quantity > 0, quantity < Int64.max else { return nil }
-      let quote = MarketPriceEngine.quote(
-        typeID: material.typeID,
-        quantity: quantity,
-        scenario: .materialBuy,
-        snapshot: market
-      )
+      let quote =
+        purchaseBook?.quote(
+          typeID: material.typeID,
+          quantity: quantity,
+          scenario: .materialBuy
+        )
+        ?? MarketPriceEngine.quote(
+          typeID: material.typeID,
+          quantity: quantity,
+          scenario: .materialBuy,
+          snapshot: market
+        )
       warnings.append(contentsOf: quote.warnings)
-      return ManufacturingOpportunityMaterial(
+      var input = ManufacturingOpportunityMaterial(
         typeID: material.typeID,
         name: typeNames[material.typeID] ?? "Type \(material.typeID)",
         baseQuantityPerRun: material.quantity,
@@ -2874,6 +3481,10 @@ public enum ManufacturingOpportunityAnalyzer {
           consumerTypeID: definition.productTypeID
         )
       )
+      input.purchaseAllocations = purchaseBook.map {
+        $0.allocations(typeID: material.typeID, quantity: quantity)
+      }
+      return input
     }
     guard materials.count == definition.activity.materials.count else {
       return nil
@@ -2990,7 +3601,8 @@ public enum ManufacturingOpportunityAnalyzer {
     facility: ReactionFacilityCostContext?,
     salesTaxRate: Double?,
     brokerFeeRate: Double?,
-    componentCosts: ComponentCostResolver
+    componentCosts: ComponentCostResolver,
+    purchaseBook: PlannerPurchaseBook? = nil
   ) throws -> ManufacturingOpportunityRow? {
     guard
       let product = definition.activity.products.first(where: {
@@ -3047,12 +3659,16 @@ public enum ManufacturingOpportunityAnalyzer {
           $0.typeID == input.typeID
         })
       else { return nil }
-      return ManufacturingOpportunityMaterial(
+      var material = ManufacturingOpportunityMaterial(
         typeID: input.typeID,
         name: input.name,
         baseQuantityPerRun: base.quantity,
         quantity: input.quantity,
-        quote: input.quote,
+        quote: purchaseBook?.quote(
+          typeID: input.typeID,
+          quantity: input.quantity,
+          scenario: .materialBuy
+        ) ?? input.quote,
         packagedVolumePerUnit: packagedVolumes[input.typeID],
         componentBuild: componentCosts.build(
           typeID: input.typeID,
@@ -3060,11 +3676,18 @@ public enum ManufacturingOpportunityAnalyzer {
           consumerTypeID: definition.productTypeID
         )
       )
+      material.purchaseAllocations = purchaseBook.map {
+        $0.allocations(typeID: input.typeID, quantity: input.quantity)
+      }
+      return material
     }
     guard materials.count == definition.activity.materials.count else {
       return nil
     }
-    let operatingCost = pairSum(reaction.materialCost, reaction.installationCost)
+    // Purchase locations re-price the reaction inputs.
+    let materialCost =
+      purchaseBook == nil ? reaction.materialCost : sum(materials.map(\.quote.total))
+    let operatingCost = pairSum(materialCost, reaction.installationCost)
     let bestSell = productOrders.filter { $0.side == .sell }.map(\.price).min()
     let grossRevenue = bestSell.flatMap { safeProduct($0, Double(produced)) }
     let salesTax = fee(grossRevenue, rate: salesTaxRate)
@@ -3120,7 +3743,7 @@ public enum ManufacturingOpportunityAnalyzer {
       activeBuyDemand: saturatedVolume(productOrders, side: .buy),
       activeSellSupply: saturatedVolume(productOrders, side: .sell),
       materials: materials,
-      materialCost: reaction.materialCost,
+      materialCost: materialCost,
       installationCost: reaction.installationCost,
       productionCostBeforeBlueprintAndLogistics: operatingCost,
       grossRevenue: grossRevenue,
@@ -3298,6 +3921,8 @@ extension ManufacturingOpportunityAnalyzer {
     private let blacklist: ProductionBlacklistConfiguration
     private let strategy: Strategy
     private let purchaseSurcharge: ((Int64, Int64, Double) -> Double)?
+    /// Planner purchase locations; `nil` buys at the Main Hub.
+    private let purchaseBook: PlannerPurchaseBook?
     private var sortedSellOrders: [Int64: [MarketOrder]] = [:]
     private var purchases: [Key: Supply?] = [:]
     private var builds: [Key: Supply?] = [:]
@@ -3315,7 +3940,8 @@ extension ManufacturingOpportunityAnalyzer {
       intermediateMaterialEfficiency: Int,
       blacklist: ProductionBlacklistConfiguration,
       strategy: Strategy = .cheapest,
-      purchaseSurcharge: ((Int64, Int64, Double) -> Double)? = nil
+      purchaseSurcharge: ((Int64, Int64, Double) -> Double)? = nil,
+      purchaseBook: PlannerPurchaseBook? = nil
     ) {
       // One recipe per product, the lowest Blueprint ID first, so repeated
       // scans resolve the same recipe.
@@ -3342,6 +3968,7 @@ extension ManufacturingOpportunityAnalyzer {
       self.blacklist = blacklist
       self.strategy = strategy
       self.purchaseSurcharge = purchaseSurcharge
+      self.purchaseBook = purchaseBook
     }
 
     /// Supply of one direct input of `consumerTypeID` under this strategy.
@@ -3432,6 +4059,20 @@ extension ManufacturingOpportunityAnalyzer {
     private func purchase(typeID: Int64, quantity: Int64) -> Supply? {
       let key = Key(typeID: typeID, quantity: quantity)
       if let cached = purchases[key] { return cached }
+      let quote: PriceQuote
+      if let purchaseBook {
+        quote = purchaseBook.quote(
+          typeID: typeID,
+          quantity: quantity,
+          scenario: .materialBuy
+        )
+      } else {
+        quote = mainHubQuote(typeID: typeID, quantity: quantity)
+      }
+      return purchaseSupply(key: key, typeID: typeID, quantity: quantity, quote: quote)
+    }
+
+    private func mainHubQuote(typeID: Int64, quantity: Int64) -> PriceQuote {
       let orders: [MarketOrder]
       if let cached = sortedSellOrders[typeID] {
         orders = cached
@@ -3443,7 +4084,7 @@ extension ManufacturingOpportunityAnalyzer {
         )
         sortedSellOrders[typeID] = orders
       }
-      let quote = MarketPriceEngine.quote(
+      return MarketPriceEngine.quote(
         typeID: typeID,
         quantity: quantity,
         scenario: .materialBuy,
@@ -3452,6 +4093,14 @@ extension ManufacturingOpportunityAnalyzer {
         salesTaxRate: nil,
         brokerFeeRate: nil
       )
+    }
+
+    private func purchaseSupply(
+      key: Key,
+      typeID: Int64,
+      quantity: Int64,
+      quote: PriceQuote
+    ) -> Supply? {
       var supply: Supply?
       if quote.isComplete, let total = quote.total, total.isFinite, total >= 0 {
         let surcharge = purchaseSurcharge?(typeID, quantity, total) ?? 0
@@ -3661,6 +4310,41 @@ extension ManufacturingOpportunityAnalyzer {
   }
 }
 
+/// Spreads a quantity over the purchase locations of a scan in their scanned
+/// proportions; the largest remainders get the rounding units, so the parts
+/// always add up (owner decision 29.11.2026).
+public enum PurchaseAllocationScaling {
+  public static func scaled(
+    _ allocations: [PurchaseLocationAllocation],
+    to quantity: Int64
+  ) -> [PurchaseLocationAllocation] {
+    let usable = allocations.filter { $0.quantity > 0 }
+    let scanned = usable.reduce(Int64(0)) { $0 + $1.quantity }
+    guard quantity > 0, scanned > 0 else { return [] }
+    if scanned == quantity { return usable }
+    let exact = usable.map { Double($0.quantity) * Double(quantity) / Double(scanned) }
+    var parts = exact.map { Int64($0.rounded(.down)) }
+    var missing = quantity - parts.reduce(0, +)
+    for index in exact.indices.sorted(by: {
+      let lhs = exact[$0] - exact[$0].rounded(.down)
+      let rhs = exact[$1] - exact[$1].rounded(.down)
+      return lhs != rhs ? lhs > rhs : $0 < $1
+    }) where missing > 0 {
+      parts[index] += 1
+      missing -= 1
+    }
+    return zip(usable, parts).compactMap { allocation, part in
+      guard part > 0 else { return nil }
+      let unitPrice = allocation.total / Double(allocation.quantity)
+      return PurchaseLocationAllocation(
+        location: allocation.location,
+        quantity: part,
+        total: unitPrice * Double(part)
+      )
+    }
+  }
+}
+
 /// Applies the "build intermediates yourself" switch to one scanned row: an
 /// input with a complete self-build estimate uses it when it is cheaper than
 /// buying or when buying is incomplete. The row's costs are then recomputed by
@@ -3709,6 +4393,7 @@ public enum ManufacturingOpportunityComponentBuildPolicy {
           )
         ]
       )
+      // A built input is not bought, so it has no purchase location.
       return ManufacturingOpportunityMaterial(
         typeID: material.typeID,
         name: material.name,
@@ -3761,6 +4446,9 @@ public struct ManufacturingOpportunityMaterialCostLine: Identifiable, Equatable,
   public let total: Double?
   /// Costed from its materials instead of bought at the Main Hub.
   public let isBuilt: Bool
+  /// Purchase locations of a bought input, largest share first; empty when
+  /// the scan bought at the Main Hub alone (owner decision 29.11.2026).
+  public var purchaseLocationNames: [String] = []
 
   public init(
     typeID: Int64,
@@ -3783,7 +4471,7 @@ public struct ManufacturingOpportunityMaterialCostLine: Identifiable, Equatable,
   ) -> [ManufacturingOpportunityMaterialCostLine] {
     row.materials.map { material in
       let complete = material.quote.isComplete
-      return ManufacturingOpportunityMaterialCostLine(
+      var line = ManufacturingOpportunityMaterialCostLine(
         typeID: material.typeID,
         name: material.name,
         quantity: material.quantity,
@@ -3793,6 +4481,15 @@ public struct ManufacturingOpportunityMaterialCostLine: Identifiable, Equatable,
           $0.code == ManufacturingOpportunityComponentBuildPolicy.builtWarningCode
         }
       )
+      var names: [String] = []
+      for allocation in (material.purchaseAllocations ?? []).sorted(by: {
+        $0.quantity != $1.quantity
+          ? $0.quantity > $1.quantity : $0.location.name < $1.location.name
+      }) where allocation.quantity > 0 && !names.contains(allocation.location.name) {
+        names.append(allocation.location.name)
+      }
+      line.purchaseLocationNames = line.isBuilt ? [] : names
+      return line
     }
   }
 }
@@ -4169,6 +4866,139 @@ public enum ManufacturingOpportunityRunProjector {
     )
   }
 
+  /// Runs with different ME/TE: materials and duration are the sums of the
+  /// parts; revenue, installation and the displayed ME/TE follow the part
+  /// with the most runs (owner decision 29.11.2026).
+  public static func project(
+    _ row: ManufacturingOpportunityRow,
+    parts: [ManufacturingOpportunityEfficiencyPart]
+  ) -> ManufacturingOpportunityRow? {
+    let usable = parts.filter { $0.runs > 0 }
+    guard
+      let main = usable.enumerated().max(by: {
+        $0.element.runs != $1.element.runs
+          ? $0.element.runs < $1.element.runs : $0.offset > $1.offset
+      })?.element
+    else { return nil }
+    let totalRuns = usable.reduce(0) { $0 + $1.runs }
+    guard
+      let full = project(
+        row,
+        requestedRuns: totalRuns,
+        materialEfficiency: main.efficiency.materialEfficiency,
+        timeEfficiency: main.efficiency.timeEfficiency
+      )
+    else { return nil }
+    guard usable.count > 1, row.supportsBlueprintEfficiency else { return full }
+    let partRows = usable.compactMap {
+      project(
+        row,
+        requestedRuns: $0.runs,
+        materialEfficiency: $0.efficiency.materialEfficiency,
+        timeEfficiency: $0.efficiency.timeEfficiency
+      )
+    }
+    guard partRows.count == usable.count,
+      partRows.allSatisfy({ $0.materials.count == full.materials.count })
+    else { return nil }
+    let materials = full.materials.enumerated().map { index, material in
+      let pieces = partRows.map { $0.materials[index] }
+      let quantity = pieces.reduce(Int64(0)) { $0 + $1.quantity }
+      let totals = pieces.map(\.quote.total)
+      let total = totals.contains(where: { $0 == nil })
+        ? nil : finiteProjected(totals.compactMap { $0 }.reduce(0, +))
+      let quote = PriceQuote(
+        id: UUID(),
+        typeID: material.quote.typeID,
+        quantity: quantity,
+        scenario: material.quote.scenario,
+        total: total,
+        weightedUnitPrice: material.quote.weightedUnitPrice,
+        filledQuantity: total == nil ? 0 : quantity,
+        capturedAt: material.quote.capturedAt,
+        source: material.quote.source,
+        warnings: material.quote.warnings
+      )
+      var merged = ManufacturingOpportunityMaterial(
+        typeID: material.typeID,
+        name: material.name,
+        baseQuantityPerRun: material.baseQuantityPerRun,
+        quantity: quantity,
+        quote: quote,
+        packagedVolumePerUnit: material.packagedVolumePerUnit,
+        componentBuild: material.componentBuild
+      )
+      merged.purchaseAllocations = material.purchaseAllocations.map {
+        PurchaseAllocationScaling.scaled($0, to: quantity)
+      }
+      return merged
+    }
+    let durations = partRows.map(\.durationSeconds)
+    let duration = durations.reduce(Int64(0)) {
+      let sum = $0.addingReportingOverflow($1)
+      return sum.overflow ? .max : sum.partialValue
+    }
+    let materialCost = sumProjected(materials.map(\.quote.total))
+    let productionCost = sumProjected([materialCost, full.installationCost])
+    let contribution = differenceProjected(full.netRevenue, productionCost)
+    let roi: Double? =
+      if let contribution, let productionCost, productionCost > 0 {
+        finiteProjected(contribution / productionCost)
+      } else {
+        nil
+      }
+    let iskPerHour = contribution.flatMap {
+      duration > 0 ? finiteProjected($0 / (Double(duration) / 3_600)) : nil
+    }
+    let totalVolume = full.packagedVolumePerUnit.flatMap {
+      finiteProjected($0 * Double(full.producedQuantity))
+    }
+    let iskPerCubicMeter = contribution.flatMap { profit in
+      totalVolume.flatMap { $0 > 0 ? finiteProjected(profit / $0) : nil }
+    }
+    return ManufacturingOpportunityRow(
+      blueprintTypeID: full.blueprintTypeID,
+      productTypeID: full.productTypeID,
+      productName: full.productName,
+      categoryName: full.categoryName,
+      groupName: full.groupName,
+      activityKind: full.activityKind,
+      metaGroupID: full.metaGroupID,
+      techLevel: full.techLevel,
+      facilityName: full.facilityName,
+      facilityMaterialMultiplier: full.facilityMaterialMultiplier,
+      facilityTimeMultiplier: full.facilityTimeMultiplier,
+      activityDurationSecondsPerRun: full.activityDurationSecondsPerRun,
+      runs: full.runs,
+      outputPerRun: full.outputPerRun,
+      producedQuantity: full.producedQuantity,
+      materialEfficiency: full.materialEfficiency,
+      timeEfficiency: full.timeEfficiency,
+      durationSeconds: duration,
+      observedDailyDemand: full.observedDailyDemand,
+      previousDayDemand: full.previousDayDemand,
+      averageDailyDemand: full.averageDailyDemand,
+      recordedDemandDayCount: full.recordedDemandDayCount,
+      demandChangeFromPreviousDayPercent: full.demandChangeFromPreviousDayPercent,
+      activeBuyDemand: full.activeBuyDemand,
+      activeSellSupply: full.activeSellSupply,
+      materials: materials,
+      materialCost: materialCost,
+      installationCost: full.installationCost,
+      productionCostBeforeBlueprintAndLogistics: productionCost,
+      grossRevenue: full.grossRevenue,
+      salesTax: full.salesTax,
+      brokerFee: full.brokerFee,
+      netRevenue: full.netRevenue,
+      contributionProfit: contribution,
+      returnOnInvestment: roi,
+      iskPerHour: iskPerHour,
+      iskPerCubicMeter: iskPerCubicMeter,
+      packagedVolumePerUnit: full.packagedVolumePerUnit,
+      warnings: full.warnings
+    )
+  }
+
   private static func projectedMaterial(
     _ material: ManufacturingOpportunityMaterial,
     row: ManufacturingOpportunityRow,
@@ -4274,7 +5104,7 @@ public enum ManufacturingOpportunityRunProjector {
       source: material.quote.source,
       warnings: warnings
     )
-    return ManufacturingOpportunityMaterial(
+    var projected = ManufacturingOpportunityMaterial(
       typeID: material.typeID,
       name: material.name,
       baseQuantityPerRun: material.baseQuantityPerRun,
@@ -4283,6 +5113,10 @@ public enum ManufacturingOpportunityRunProjector {
       packagedVolumePerUnit: material.packagedVolumePerUnit,
       componentBuild: material.componentBuild
     )
+    projected.purchaseAllocations = material.purchaseAllocations.map {
+      PurchaseAllocationScaling.scaled($0, to: quantity)
+    }
+    return projected
   }
 
   private static func projectedDuration(
@@ -4449,15 +5283,103 @@ public enum ManufacturingOpportunityScenarioProjector {
     return projection
   }
 
+  /// Runs, Blueprint source and ME/TE of one scanned row (owner decision
+  /// 29.11.2026). Without an explicit ME or TE the Blueprint source decides:
+  /// own Blueprints at the production location and bought BPC Contracts bring
+  /// their ME/TE, every other run uses the Planner preset. BPC Contracts are
+  /// chosen by price plus materials. An explicit ME or TE overrides both
+  /// values for every run.
+  public static func scenario(
+    for scannedRow: ManufacturingOpportunityRow,
+    requestedRuns: Int? = nil,
+    materialEfficiency requestedME: Int? = nil,
+    timeEfficiency requestedTE: Int? = nil,
+    contract: ManufacturingOpportunityContractContext?
+  ) -> ManufacturingOpportunityScenario? {
+    let runs = requestedRuns ?? scannedRow.runs
+    guard scannedRow.supportsBlueprintEfficiency else {
+      guard
+        let row = runs == scannedRow.runs
+          ? scannedRow
+          : ManufacturingOpportunityRunProjector.project(
+            scannedRow,
+            requestedRuns: runs
+          )
+      else { return nil }
+      return ManufacturingOpportunityScenario(
+        row: row,
+        acquisition: contract.map {
+          ManufacturingOpportunityBlueprintAcquisitionProjector.project(
+            row: row,
+            context: $0
+          )
+        }
+      )
+    }
+    let preset = ManufacturingOpportunityEfficiencyDefaults.resolve(
+      for: scannedRow,
+      loyaltyStoreBlueprintTypeIDs: contract?.loyaltyStoreBlueprintTypeIDs ?? []
+    )
+    let materialEfficiency = requestedME ?? preset.materialEfficiency
+    let timeEfficiency = requestedTE ?? preset.timeEfficiency
+    guard
+      let base = ManufacturingOpportunityRunProjector.project(
+        scannedRow,
+        requestedRuns: runs,
+        materialEfficiency: materialEfficiency,
+        timeEfficiency: timeEfficiency
+      )
+    else { return nil }
+    guard let contract else {
+      return ManufacturingOpportunityScenario(row: base, acquisition: nil)
+    }
+    let acquisition = ManufacturingOpportunityBlueprintAcquisitionProjector.project(
+      row: base,
+      context: contract,
+      materialCost: materialCostOfRuns(base)
+    )
+    guard requestedME == nil, requestedTE == nil,
+      !acquisition.efficiencyParts.isEmpty,
+      let row = ManufacturingOpportunityRunProjector.project(
+        scannedRow,
+        parts: acquisition.efficiencyParts
+      )
+    else {
+      return ManufacturingOpportunityScenario(row: base, acquisition: acquisition)
+    }
+    return ManufacturingOpportunityScenario(row: row, acquisition: acquisition)
+  }
+
+  /// Materials of `runs` runs of `row` at an ME, from its captured unit
+  /// prices; used to choose BPC Contracts as the Planner does.
+  public static func materialCostOfRuns(
+    _ row: ManufacturingOpportunityRow
+  ) -> (_ runs: Int, _ materialEfficiency: Int) -> Double? {
+    { runs, materialEfficiency in
+      ManufacturingOpportunityRunProjector.project(
+        row,
+        requestedRuns: runs,
+        materialEfficiency: materialEfficiency,
+        timeEfficiency: row.timeEfficiency
+      )?.materialCost
+    }
+  }
+
   /// Market costs plus the public-contract sale of the same scenario.
   public static func costs(
     for row: ManufacturingOpportunityRow,
     sheet: ManufacturingOpportunityCostSheet,
     logistics: ManufacturingOpportunityLogisticsProjection,
-    contract: ManufacturingOpportunityContractContext
+    contract: ManufacturingOpportunityContractContext,
+    acquisition precomputed: ManufacturingOpportunityBlueprintAcquisition? = nil
   ) -> ManufacturingOpportunityCostProjection {
-    let acquisition = ManufacturingOpportunityBlueprintAcquisitionProjector
-      .project(row: row, context: contract)
+    let acquisition =
+      precomputed
+      ?? ManufacturingOpportunityBlueprintAcquisitionProjector.project(
+        row: row,
+        context: contract,
+        materialCost: row.supportsBlueprintEfficiency ? materialCostOfRuns(row) : nil
+      )
     var projection = costs(
       for: row,
       sheet: sheet,
@@ -4480,7 +5402,8 @@ public enum ManufacturingOpportunityScenarioProjector {
     configuration: LogisticsConfiguration?,
     mainHub: ProcurementLocation,
     warehouseIsAvailable: Bool,
-    route: ManufacturingOpportunitySaleRoute = .mainHubRoundTrip
+    route: ManufacturingOpportunitySaleRoute = .mainHubRoundTrip,
+    purchaseSources: [ManufacturingOpportunityPurchaseSource]? = nil
   ) -> ManufacturingOpportunityLogisticsProjection {
     guard let configuration else {
       return ManufacturingOpportunityLogisticsProjection(
@@ -4503,7 +5426,8 @@ public enum ManufacturingOpportunityScenarioProjector {
         configuration: configuration,
         mainHub: mainHub,
         warehouseIsAvailable: warehouseIsAvailable,
-        route: route
+        route: route,
+        purchaseSources: purchaseSources
       )
     }
     let homeHub = configuration.homeTradeHub
@@ -4555,34 +5479,21 @@ public enum ManufacturingOpportunityScenarioProjector {
           "The production warehouse snapshot is unavailable, so the quantity that must be hauled from the Main Hub cannot be determined."
       )
     }
-    let sourcingByTypeID = procurement.lines.reduce(
-      into: [Int64: ManufacturingOpportunitySourcingLine]()
-    ) { result, line in
-      result[line.typeID] = line
+    switch inboundLegs(
+      for: row,
+      procurement: procurement,
+      configuration: configuration,
+      mainHub: mainHub,
+      mainHubPricing: inboundPricing,
+      productionLocation: productionLocation,
+      purchaseSources: purchaseSources
+    ) {
+    case .success(let inbound):
+      legs.append(contentsOf: inbound.legs)
+      warnings.append(contentsOf: inbound.warnings)
+    case .failure(let failure):
+      return failure.projection
     }
-    let cargo = row.materials.compactMap {
-      material -> LogisticsCargoItem? in
-      guard let sourcing = sourcingByTypeID[material.typeID],
-        sourcing.toBuy > 0
-      else {
-        return nil
-      }
-      return LogisticsCargoItem(
-        typeID: material.typeID,
-        quantity: sourcing.toBuy,
-        collateral: sourcing.purchaseCashRequirement,
-        packagedVolumePerUnit: material.packagedVolumePerUnit
-      )
-    }
-    let inbound = LogisticsCostCalculator.calculateLegs(
-      kind: .inboundMaterials,
-      origin: mainHub.name,
-      destination: productionLocation,
-      cargo: cargo,
-      pricing: inboundPricing
-    )
-    legs.append(contentsOf: inbound.legs)
-    warnings.append(contentsOf: inbound.warnings)
     let outbound = LogisticsCostCalculator.calculateLegs(
       kind: .outboundProducts,
       origin: productionLocation,
@@ -4632,7 +5543,8 @@ public enum ManufacturingOpportunityScenarioProjector {
     configuration: LogisticsConfiguration,
     mainHub: ProcurementLocation,
     warehouseIsAvailable: Bool,
-    route: ManufacturingOpportunitySaleRoute
+    route: ManufacturingOpportunitySaleRoute,
+    purchaseSources: [ManufacturingOpportunityPurchaseSource]? = nil
   ) -> ManufacturingOpportunityLogisticsProjection {
     let homeHub: ProcurementLocation
     let onwardTransportCost: Double?
@@ -4722,15 +5634,21 @@ public enum ManufacturingOpportunityScenarioProjector {
     var legs: [LogisticsCostLeg] = []
     var warnings: [DomainWarning] = []
     if let inboundPricing {
-      let inbound = LogisticsCostCalculator.calculateLegs(
-        kind: .inboundMaterials,
-        origin: mainHub.name,
-        destination: productionLocation,
-        cargo: inboundCargo(for: row, procurement: procurement),
-        pricing: inboundPricing
-      )
-      legs.append(contentsOf: inbound.legs)
-      warnings.append(contentsOf: inbound.warnings)
+      switch inboundLegs(
+        for: row,
+        procurement: procurement,
+        configuration: configuration,
+        mainHub: mainHub,
+        mainHubPricing: inboundPricing,
+        productionLocation: productionLocation,
+        purchaseSources: purchaseSources
+      ) {
+      case .success(let inbound):
+        legs.append(contentsOf: inbound.legs)
+        warnings.append(contentsOf: inbound.warnings)
+      case .failure(let failure):
+        return failure.projection
+      }
     }
     if let homeHopPricing {
       let toHomeHub = LogisticsCostCalculator.calculateLegs(
@@ -4810,26 +5728,121 @@ public enum ManufacturingOpportunityScenarioProjector {
       == .orderedSame
   }
 
-  private static func inboundCargo(
+  /// Units still to buy per purchase location, in the scan's proportions of
+  /// each material (owner decision 29.11.2026). A material without recorded
+  /// locations comes from the Main Hub, as before.
+  static func inboundCargoByLocation(
     for row: ManufacturingOpportunityRow,
-    procurement: ManufacturingOpportunityProcurementProjection
-  ) -> [LogisticsCargoItem] {
+    procurement: ManufacturingOpportunityProcurementProjection,
+    mainHub: ProcurementLocation
+  ) -> [(location: ProcurementLocation, cargo: [LogisticsCargoItem])] {
     let sourcingByTypeID = procurement.lines.reduce(
       into: [Int64: ManufacturingOpportunitySourcingLine]()
     ) { result, line in
       result[line.typeID] = line
     }
-    return row.materials.compactMap { material -> LogisticsCargoItem? in
-      guard let sourcing = sourcingByTypeID[material.typeID],
-        sourcing.toBuy > 0
-      else { return nil }
-      return LogisticsCargoItem(
-        typeID: material.typeID,
-        quantity: sourcing.toBuy,
-        collateral: sourcing.purchaseCashRequirement,
-        packagedVolumePerUnit: material.packagedVolumePerUnit
-      )
+    var order: [ProcurementLocation] = []
+    var cargoByLocation: [ProcurementLocation: [LogisticsCargoItem]] = [:]
+    func add(_ item: LogisticsCargoItem, at location: ProcurementLocation) {
+      let key = order.first { $0.representsSameLocation(as: location) } ?? location
+      if cargoByLocation[key] == nil { order.append(key) }
+      cargoByLocation[key, default: []].append(item)
     }
+    for material in row.materials {
+      guard let sourcing = sourcingByTypeID[material.typeID], sourcing.toBuy > 0
+      else { continue }
+      let allocations = PurchaseAllocationScaling.scaled(
+        material.purchaseAllocations ?? [],
+        to: sourcing.toBuy
+      )
+      guard !allocations.isEmpty else {
+        add(
+          LogisticsCargoItem(
+            typeID: material.typeID,
+            quantity: sourcing.toBuy,
+            collateral: sourcing.purchaseCashRequirement,
+            packagedVolumePerUnit: material.packagedVolumePerUnit
+          ),
+          at: mainHub
+        )
+        continue
+      }
+      for allocation in allocations {
+        add(
+          LogisticsCargoItem(
+            typeID: material.typeID,
+            quantity: allocation.quantity,
+            collateral: allocation.total,
+            packagedVolumePerUnit: material.packagedVolumePerUnit
+          ),
+          at: allocation.location
+        )
+      }
+    }
+    return order.map { ($0, cargoByLocation[$0] ?? []) }
+  }
+
+  /// Inbound legs from every purchase location to the production location,
+  /// priced like the Planner: the Main Hub by its leg choice, the Home Hub
+  /// without transport, the Coalition Hub and comparison markets by their
+  /// routes.
+  private static func inboundLegs(
+    for row: ManufacturingOpportunityRow,
+    procurement: ManufacturingOpportunityProcurementProjection,
+    configuration: LogisticsConfiguration,
+    mainHub: ProcurementLocation,
+    mainHubPricing: LogisticsContractPricing,
+    productionLocation: String,
+    purchaseSources: [ManufacturingOpportunityPurchaseSource]?
+  ) -> Result<(legs: [LogisticsCostLeg], warnings: [DomainWarning]), LegPricingFailure> {
+    var legs: [LogisticsCostLeg] = []
+    var warnings: [DomainWarning] = []
+    for (location, cargo) in inboundCargoByLocation(
+      for: row,
+      procurement: procurement,
+      mainHub: mainHub
+    ) where !cargo.isEmpty {
+      let pricing: LogisticsContractPricing
+      if location.representsSameLocation(as: mainHub) {
+        pricing = mainHubPricing
+      } else if let source = purchaseSources?.first(where: {
+        $0.location.representsSameLocation(as: location)
+      }) {
+        guard let route = source.route else { continue }
+        switch configuration.pricing(for: route) {
+        case .contract(let routePricing):
+          pricing = routePricing
+        case .unavailable(let warning):
+          return .failure(
+            LegPricingFailure(
+              projection: unavailableLogistics(code: warning.code, message: warning.message)
+            )
+          )
+        case .selfJump:
+          return .failure(
+            LegPricingFailure(
+              projection: unavailableLogistics(
+                code: "logistics.self-jump-not-contract",
+                message:
+                  "This leg is carried by an own Jump Freighter and has no courier contracts."
+              )
+            )
+          )
+        }
+      } else {
+        pricing = mainHubPricing
+      }
+      let inbound = LogisticsCostCalculator.calculateLegs(
+        kind: .inboundMaterials,
+        origin: location.name,
+        destination: productionLocation,
+        cargo: cargo,
+        pricing: pricing
+      )
+      legs.append(contentsOf: inbound.legs)
+      warnings.append(contentsOf: inbound.warnings)
+    }
+    return .success((legs, warnings))
   }
 
   private static func costs(
@@ -4842,15 +5855,16 @@ public enum ManufacturingOpportunityScenarioProjector {
       sheet.includesInstallation,
       value: row.installationCost
     )
-    // The acquired runs are charged; an unavailable BPC-only route keeps the
-    // total unavailable. Own Blueprints and a missing BPC cost add nothing;
-    // the acquisition marks the missing cost.
+    // The acquired runs and the replacement value of own BPC runs are
+    // charged; an unavailable BPC-only route keeps the total unavailable. A
+    // missing part adds nothing; the acquisition marks it.
     let blueprintAllocation: Double? =
       switch blueprintAcquisition?.state {
-      case .contract?, .loyaltyStore?, .invention?, .unavailable?:
-        blueprintAcquisition?.cost
-      case .notRequired?, .owned?, .costMissing?, nil:
+      case .notRequired?, nil:
         0
+      case .owned?, .contract?, .loyaltyStore?, .invention?, .originalPurchase?,
+        .costMissing?, .unavailable?:
+        blueprintAcquisition?.cost
       }
     let totalCost = sum([
       row.materialCost,

@@ -1109,7 +1109,7 @@ struct ManufacturingOpportunitiesView: View {
           .help(
             Text(
               AppLocalization.text(
-                "Components, reaction products and other buildable inputs are costed from their materials down to bought raw materials, including the exact installation or reaction cost of each intermediate job. Each intermediate uses the cheaper of building and buying at the Main Hub. Intermediates use the Planner's default intermediate ME; reactions have no ME or TE. This remains an estimate: the Planner stays authoritative."
+                "Components, reaction products and other buildable inputs are costed from their materials down to bought raw materials, including the exact installation or reaction cost of each intermediate job. Each intermediate uses the cheaper of building and buying at the Planner's purchase locations. Intermediates use the Planner's default intermediate ME; reactions have no ME or TE. This remains an estimate: the Planner stays authoritative."
               )
             )
           )
@@ -1628,21 +1628,26 @@ struct ManufacturingOpportunitiesView: View {
       requestedEfficiencyCell(row, kind: .time, fieldOrder: fieldOrder)
       textCell(formatDuration(row.durationSeconds), width: 80)
       ExplainedTableCell(title: "Cost", width: 100, alignment: .trailing) {
-        let missingBPCCost = costs.blueprintAcquisition?.isCostMissing == true
+        let signal = costs.blueprintAcquisition.flatMap(blueprintSignal)
         VStack(alignment: .trailing, spacing: 0) {
           Text(verbatim: formatISK(costs.totalCost))
             .appFont(.caption.monospacedDigit())
             .lineLimit(1)
             .foregroundStyle(
-              costs.blueprintAcquisition?.state == .unavailable || missingBPCCost
-                ? DesignTokens.caution : DesignTokens.textPrimary
+              costs.blueprintAcquisition?.signal == .missing
+                ? DesignTokens.negative : DesignTokens.textPrimary
             )
-          if missingBPCCost {
-            Text("BPC cost missing")
-              .appFont(.caption2)
-              .lineLimit(1)
-              .minimumScaleFactor(0.8)
-              .foregroundStyle(DesignTokens.caution)
+          if let signal {
+            HStack(spacing: 3) {
+              Circle()
+                .fill(signal.color)
+                .frame(width: 6, height: 6)
+              Text(verbatim: signal.text)
+                .appFont(.caption2)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .foregroundStyle(signal.color)
+            }
           }
         }
       } detail: {
@@ -1787,12 +1792,12 @@ struct ManufacturingOpportunitiesView: View {
     }
     if hubRole == .coalition, column == .cost {
       return AppLocalization.text(
-        "Total cost: material replacement value plus installation, the Blueprint share (free with an own Blueprint at the production location, otherwise the cheapest acquisition of the remaining runs), the inbound Profile logistics from the Main Hub and the Home → Coalition transport. No return leg to the Main Hub is included. Warehouse stock keeps its replacement value; only the shortfall consumes purchase cash. Click to sort."
+        "Total cost: material replacement value plus installation, the Blueprint share (an own BPO or formula at the production location is free, own BPC runs count at their replacement value, the remaining runs at the cheapest acquisition), the inbound Profile logistics from the purchase locations and the Home → Coalition transport. No return leg to the Main Hub is included. Warehouse stock keeps its replacement value; only the shortfall consumes purchase cash. Click to sort."
       )
     }
     if hubRole != .main, column == .cost {
       return AppLocalization.text(
-        "Total cost: material replacement value plus installation, the Blueprint share (free with an own Blueprint at the production location, otherwise the cheapest acquisition of the remaining runs) and the required inbound Profile logistics from the Main Hub. Products are sold at this hub, so no return leg to the Main Hub is included. Warehouse stock keeps its replacement value; only the shortfall consumes purchase cash. Click to sort."
+        "Total cost: material replacement value plus installation, the Blueprint share (an own BPO or formula at the production location is free, own BPC runs count at their replacement value, the remaining runs at the cheapest acquisition) and the required inbound Profile logistics from the purchase locations. Products are sold at this hub, so no return leg to the Main Hub is included. Warehouse stock keeps its replacement value; only the shortfall consumes purchase cash. Click to sort."
       )
     }
     switch column {
@@ -1818,7 +1823,7 @@ struct ManufacturingOpportunitiesView: View {
     case .category:
       "Category: SDE item category of the product. Click to sort."
     case .cost:
-      "Total cost: material replacement value plus installation, the Blueprint share and both required Profile logistics legs. An own BPO or own BPC runs at the production location cost nothing; the remaining runs are charged with the cheapest route (BPC contracts in the selected contract regions, the Loyalty Store with own LP or the expected invention cost). A BPO is not charged. Without a route, Tech II/III, Loyalty Store, Faction and Storyline Blueprints keep the cost unavailable; other rows are marked as BPC cost missing. Warehouse stock keeps its replacement value; only the shortfall consumes purchase cash. Click to sort."
+      "Total cost: material replacement value plus installation, the Blueprint share and both required Profile logistics legs. An own BPO or reaction formula at the production location costs nothing; own BPC runs there count at their replacement value. The remaining runs are charged with the cheapest route: BPC contracts in the selected contract regions, the Loyalty Store with own LP, the expected invention cost or a BPO or formula at its full price. The line below shows the Blueprint source: green own, yellow acquired, red no source or no value. Without a route, Tech II/III, Loyalty Store, Faction and Storyline Blueprints keep the cost unavailable. Warehouse stock keeps its replacement value; only the shortfall consumes purchase cash. Click to sort."
     case .revenue:
       "Gross revenue: lowest active sell-order price at the exact Main Hub multiplied by the complete scenario output. No tax or fee has been deducted yet. Click to sort."
     case .salesTax:
@@ -1927,7 +1932,7 @@ struct ManufacturingOpportunitiesView: View {
     let buildText: String
     if !buildsIntermediates {
       buildText = AppLocalization.text(
-        "Build intermediates yourself is off: every input is bought at the Main Hub."
+        "Build intermediates yourself is off: every input is bought at the Planner's purchase locations."
       )
     } else if analysis?.componentBuildsResolved != true {
       buildText = AppLocalization.text(
@@ -2010,11 +2015,18 @@ struct ManufacturingOpportunitiesView: View {
         formatISK(acquisition.cost),
         Int64(acquisition.requiredRuns)
       )
+    case .originalPurchase:
+      route = originalPurchaseText(acquisition)
     case .costMissing:
-      route = AppLocalization.format(
-        "BPC cost missing: no attributable BPC contract in the selected contract regions covers the %lld runs to acquire. The row is calculated without a Blueprint share, so cost is too low and profit, ROI and ISK rates are too high.",
-        Int64(acquisition.requiredRuns)
-      )
+      route =
+        acquisition.isReaction
+        ? AppLocalization.text(
+          "Formula cost missing: no own formula at a reaction location of the Production Profile and no formula at the Main-Hub market or in the selected contract regions. The row is calculated without a formula share, so cost is too low and profit, ROI and ISK rates are too high."
+        )
+        : AppLocalization.format(
+          "Blueprint cost missing: no attributable BPC contract covers the %lld runs to acquire and no BPO is offered at the Main-Hub market or in the selected contract regions. The row is calculated without a Blueprint share, so cost is too low and profit, ROI and ISK rates are too high.",
+          Int64(acquisition.requiredRuns)
+        )
     case .unavailable:
       route = AppLocalization.text(
         acquisition.requiresInvention
@@ -2027,9 +2039,127 @@ struct ManufacturingOpportunitiesView: View {
     return [
       blueprintOwnershipText(acquisition),
       route,
-      acquisition.state == .owned
-        ? nil : blueprintOriginalPriceText(blueprintTypeID: row.blueprintTypeID),
+      blueprintOriginalComparisonText(acquisition),
     ].compactMap { $0 }.joined(separator: " ")
+  }
+
+  /// Traffic light of the Blueprint source (owner decision 29.11.2026):
+  /// green own Blueprint, yellow acquired, red no source or no value.
+  private func blueprintSignal(
+    _ acquisition: ManufacturingOpportunityBlueprintAcquisition
+  ) -> (text: String, color: Color)? {
+    guard let signal = acquisition.signal else { return nil }
+    switch signal {
+    case .available:
+      let key =
+        acquisition.isReaction
+        ? "Formula owned"
+        : (acquisition.owned?.originalCount ?? 0) > 0 ? "BPO owned" : "BPC owned"
+      return (AppLocalization.text(key), DesignTokens.positive)
+    case .acquire:
+      let key: String =
+        switch acquisition.state {
+        case .loyaltyStore: "LP Store BPC"
+        case .invention: "Invent BPC"
+        case .originalPurchase: acquisition.isReaction ? "Buy formula" : "Buy BPO"
+        case .contract, .owned, .notRequired, .costMissing, .unavailable: "Buy BPC"
+        }
+      return (AppLocalization.text(key), DesignTokens.signalYellow)
+    case .missing:
+      let key =
+        acquisition.state == .costMissing || acquisition.state == .unavailable
+        ? "No source" : "BPC value missing"
+      return (AppLocalization.text(key), DesignTokens.negative)
+    }
+  }
+
+  private func originalSourceText(
+    _ offer: ManufacturingOpportunityBlueprintOriginalPurchase
+  ) -> String {
+    switch offer.source {
+    case .market: AppLocalization.text("Main-Hub market")
+    case .contract: AppLocalization.text("public contract")
+    }
+  }
+
+  /// The bought BPO or reaction formula at its full price.
+  private func originalPurchaseText(
+    _ acquisition: ManufacturingOpportunityBlueprintAcquisition
+  ) -> String? {
+    guard let offer = acquisition.originalOffer else { return nil }
+    let text =
+      acquisition.isReaction
+      ? AppLocalization.format(
+        "Includes %@ for buying the reaction formula at its full price (%@).",
+        formatISK(offer.price),
+        originalSourceText(offer)
+      )
+      : AppLocalization.format(
+        "Includes %@ for buying the BPO at its full price (%@, ME %lld / TE %lld); it builds the %lld runs to acquire.",
+        formatISK(offer.price),
+        originalSourceText(offer),
+        Int64(offer.efficiency.materialEfficiency),
+        Int64(offer.efficiency.timeEfficiency),
+        Int64(acquisition.requiredRuns)
+      )
+    return acquisition.isProvisional
+      ? text + " "
+        + AppLocalization.text(
+          "≈ Provisional: the Public Contracts index is still incomplete, so a cheaper offer may exist."
+        )
+      : text
+  }
+
+  /// A BPO that another route undercuts.
+  private func blueprintOriginalComparisonText(
+    _ acquisition: ManufacturingOpportunityBlueprintAcquisition
+  ) -> String? {
+    guard !acquisition.isReaction, acquisition.requiredRuns > 0,
+      acquisition.state != .originalPurchase,
+      let offer = acquisition.originalOffer
+    else { return nil }
+    return AppLocalization.format(
+      "A BPO would cost %@ (%@) and is more expensive than the chosen route.",
+      formatISK(offer.price),
+      originalSourceText(offer)
+    )
+  }
+
+  /// Replacement value of the own BPC runs (owner decision 29.11.2026).
+  private func ownedCopyValueText(
+    _ acquisition: ManufacturingOpportunityBlueprintAcquisition
+  ) -> String? {
+    guard !acquisition.isReaction, acquisition.ownedRuns > 0,
+      (acquisition.owned?.originalCount ?? 0) == 0
+    else { return nil }
+    var parts: [String] = []
+    if acquisition.ownedCopyRunsWithoutValue < acquisition.ownedRuns {
+      let bases = [
+        acquisition.ownedCopyValueBases.contains(.contract)
+          ? AppLocalization.text("cheapest BPC contract per run with at least the same ME/TE")
+          : nil,
+        acquisition.ownedCopyValueBases.contains(.loyaltyStore)
+          ? AppLocalization.text("Loyalty Store value per run") : nil,
+        acquisition.ownedCopyValueBases.contains(.invention)
+          ? AppLocalization.text("expected invention cost per run") : nil,
+      ].compactMap { $0 }
+      parts.append(
+        AppLocalization.format(
+          "Their replacement value %@ is included (%@).",
+          formatISK(acquisition.ownedCopyValue),
+          bases.joined(separator: ", ")
+        )
+      )
+    }
+    if acquisition.ownedCopyRunsWithoutValue > 0 {
+      parts.append(
+        AppLocalization.format(
+          "%lld own BPC runs have no replacement value: no BPC contract with at least the same ME/TE, no Loyalty Store offer and no invention estimate. They are calculated without a Blueprint share, so cost is too low.",
+          Int64(acquisition.ownedCopyRunsWithoutValue)
+        )
+      )
+    }
+    return parts.joined(separator: " ")
   }
 
   /// Own Blueprints at the production location (owner decision 29.11.2026).
@@ -2042,14 +2172,22 @@ struct ManufacturingOpportunitiesView: View {
       )
     }
     var parts: [String] = []
-    if owned.originalCount > 0 {
+    if acquisition.isReaction {
+      if owned.originalCount > 0 {
+        parts.append(
+          AppLocalization.text(
+            "Own reaction formula at a reaction location: no formula cost."
+          )
+        )
+      }
+    } else if owned.originalCount > 0 {
       parts.append(
         AppLocalization.text("Own BPO at the production location: no Blueprint cost.")
       )
     } else if acquisition.ownedRuns > 0, acquisition.requiredRuns == 0 {
       parts.append(
         AppLocalization.format(
-          "Own BPCs at the production location cover all %lld runs: no Blueprint cost.",
+          "Own BPCs at the production location cover all %lld runs.",
           Int64(acquisition.totalRuns)
         )
       )
@@ -2063,6 +2201,9 @@ struct ManufacturingOpportunitiesView: View {
         )
       )
     }
+    if let value = ownedCopyValueText(acquisition) {
+      parts.append(value)
+    }
     if owned.elsewhereCount > 0, acquisition.requiredRuns > 0 {
       parts.append(
         AppLocalization.text(
@@ -2073,18 +2214,32 @@ struct ManufacturingOpportunitiesView: View {
     return parts.isEmpty ? nil : parts.joined(separator: " ")
   }
 
-  /// The cheapest BPO, shown for reference only (owner decision 29.11.2026).
-  private func blueprintOriginalPriceText(blueprintTypeID: Int64) -> String? {
-    guard
-      let price = OpportunityAcquisitionInputs.originalPrice(
-        runtime: runtime,
-        blueprintTypeID: blueprintTypeID
+  /// ME/TE the row's runs use and where they come from (owner decision
+  /// 29.11.2026); an entered ME/TE replaces them for every run.
+  private func efficiencyPartsText(
+    _ acquisition: ManufacturingOpportunityBlueprintAcquisition
+  ) -> String? {
+    guard !acquisition.efficiencyParts.isEmpty else { return nil }
+    let parts = acquisition.efficiencyParts.map { part in
+      let source: String =
+        switch part.source {
+        case .ownOriginal: AppLocalization.text("own BPO")
+        case .ownCopy: AppLocalization.text("own BPC")
+        case .contract: AppLocalization.text("BPC contract")
+        case .purchasedOriginal: AppLocalization.text("bought BPO")
+        case .preset: AppLocalization.text("Planner preset")
+        }
+      return AppLocalization.format(
+        "ME %lld / TE %lld for %lld runs (%@)",
+        Int64(part.efficiency.materialEfficiency),
+        Int64(part.efficiency.timeEfficiency),
+        Int64(part.runs),
+        source
       )
-    else { return nil }
+    }
     return AppLocalization.format(
-      "BPO for reference, not included: Main-Hub market %@ · contract %@.",
-      formatISK(price.marketPrice),
-      formatISK(price.contractPrice)
+      "ME/TE without entered values: %@.",
+      parts.joined(separator: " · ")
     )
   }
 
@@ -2133,20 +2288,19 @@ struct ManufacturingOpportunitiesView: View {
 
   /// Own Blueprints and the acquisition routes side by side, with LP and
   /// wallet coverage of the character who holds the most LP at the offering
-  /// corporation and the BPO for reference.
+  /// corporation and the BPO or formula purchase.
   private func blueprintAcquisitionDetails(
-    _ acquisition: ManufacturingOpportunityBlueprintAcquisition,
-    blueprintTypeID: Int64
+    _ acquisition: ManufacturingOpportunityBlueprintAcquisition
   ) -> some View {
     VStack(alignment: .leading, spacing: 4) {
       Text("Blueprint acquisition")
         .appFont(.caption.bold())
         .foregroundStyle(DesignTokens.textSecondary)
-      Text(verbatim: blueprintAcquisitionStateText(acquisition.state))
+      Text(verbatim: blueprintAcquisitionStateText(acquisition))
         .appFont(.caption)
         .foregroundStyle(
-          acquisition.state == .costMissing || acquisition.state == .unavailable
-            ? DesignTokens.caution : DesignTokens.textPrimary
+          acquisition.signal == .missing
+            ? DesignTokens.negative : DesignTokens.textPrimary
         )
       if let ownership = blueprintOwnershipText(acquisition) {
         Text(verbatim: ownership)
@@ -2155,23 +2309,61 @@ struct ManufacturingOpportunitiesView: View {
             acquisition.owned == nil ? DesignTokens.caution : DesignTokens.textSecondary
           )
       }
-      if acquisition.requiredRuns > 0 {
-        blueprintAcquisitionRoutes(acquisition)
-      }
-      if acquisition.state != .owned,
-        let original = blueprintOriginalPriceText(blueprintTypeID: blueprintTypeID)
-      {
-        Text(verbatim: original)
+      if let efficiency = efficiencyPartsText(acquisition) {
+        Text(verbatim: efficiency)
           .appFont(.caption.monospacedDigit())
           .foregroundStyle(DesignTokens.textSecondary)
+      }
+      if acquisition.requiredRuns > 0 {
+        blueprintAcquisitionRoutes(acquisition)
       }
     }
     .padding(.vertical, 4)
   }
 
-  /// Invention, contract and Loyalty Store routes for the runs to acquire.
+  /// Invention, contract, Loyalty Store and BPO routes for the runs to
+  /// acquire; a reaction formula has only its purchase.
   @ViewBuilder
   private func blueprintAcquisitionRoutes(
+    _ acquisition: ManufacturingOpportunityBlueprintAcquisition
+  ) -> some View {
+    if acquisition.isReaction {
+      Text(verbatim: originalOfferText(acquisition))
+        .appFont(.caption.monospacedDigit())
+    } else {
+      blueprintCopyRoutes(acquisition)
+      Text(verbatim: originalOfferText(acquisition))
+        .appFont(.caption.monospacedDigit())
+    }
+  }
+
+  private func originalOfferText(
+    _ acquisition: ManufacturingOpportunityBlueprintAcquisition
+  ) -> String {
+    guard let offer = acquisition.originalOffer else {
+      return AppLocalization.text(
+        acquisition.isReaction
+          ? "Formula purchase: none at the Main-Hub market or in the selected contract regions."
+          : "BPO purchase: none at the Main-Hub market or in the selected contract regions."
+      )
+    }
+    return acquisition.isReaction
+      ? AppLocalization.format(
+        "Formula purchase: %@ (%@), full price.",
+        formatISK(offer.price),
+        originalSourceText(offer)
+      )
+      : AppLocalization.format(
+        "BPO purchase: %@ (%@, ME %lld / TE %lld), full price.",
+        formatISK(offer.price),
+        originalSourceText(offer),
+        Int64(offer.efficiency.materialEfficiency),
+        Int64(offer.efficiency.timeEfficiency)
+      )
+  }
+
+  @ViewBuilder
+  private func blueprintCopyRoutes(
     _ acquisition: ManufacturingOpportunityBlueprintAcquisition
   ) -> some View {
     if acquisition.requiresInvention {
@@ -2282,15 +2474,27 @@ struct ManufacturingOpportunitiesView: View {
   }
 
   private func blueprintAcquisitionStateText(
-    _ state: ManufacturingOpportunityBlueprintAcquisition.State
+    _ acquisition: ManufacturingOpportunityBlueprintAcquisition
   ) -> String {
-    switch state {
+    switch acquisition.state {
     case .notRequired: ""
     case .owned:
-      AppLocalization.text("Own Blueprint at the production location: no Blueprint cost.")
+      AppLocalization.text(
+        acquisition.isReaction || (acquisition.owned?.originalCount ?? 0) > 0
+          ? "Own Blueprint at the production location: no Blueprint cost."
+          : "Own BPCs at the production location: counted at their replacement value."
+      )
+    case .originalPurchase:
+      AppLocalization.text(
+        acquisition.isReaction
+          ? "Reaction formula bought at its full price."
+          : "Priced with the cheaper available route: buying the BPO at its full price."
+      )
     case .costMissing:
       AppLocalization.text(
-        "BPC cost missing: calculated without a Blueprint share."
+        acquisition.isReaction
+          ? "Formula cost missing: calculated without a formula share."
+          : "Blueprint cost missing: calculated without a Blueprint share."
       )
     case .contract:
       AppLocalization.text("Priced with the cheaper available route: contract.")
@@ -3561,9 +3765,12 @@ struct ManufacturingOpportunitiesView: View {
           detailMetric("Installation", formatISK(costs.installationCost))
           detailMetric(
             "Blueprint cost",
-            costs.blueprintAcquisition?.isCostMissing == true
-              ? AppLocalization.text("BPC cost missing")
-              : formatISK(costs.blueprintAllocation)
+            costs.blueprintAcquisition.flatMap { acquisition in
+              acquisition.isCostMissing
+                ? blueprintSignal(acquisition).map {
+                  "\(formatISK(costs.blueprintAllocation)) · \($0.text)"
+                } : nil
+            } ?? formatISK(costs.blueprintAllocation)
           )
           detailMetric("Logistics", formatISK(costs.logisticsCost))
           detailMetric("Total cost", formatISK(costs.totalCost))
@@ -3626,7 +3833,7 @@ struct ManufacturingOpportunitiesView: View {
           }
         }
         if let acquisition = costs.blueprintAcquisition, acquisition.isRequired {
-          blueprintAcquisitionDetails(acquisition, blueprintTypeID: row.blueprintTypeID)
+          blueprintAcquisitionDetails(acquisition)
         }
         let availability = blueprintSourceIndex.availability(
           blueprintTypeID: row.blueprintTypeID
@@ -3866,7 +4073,8 @@ struct ManufacturingOpportunitiesView: View {
         ?? runtime.productionBasis.mainTradingLocation?.location
         ?? .jita,
       warehouseIsAvailable: warehouseHasSnapshot,
-      route: snapshot?.saleRoute(for: row) ?? .mainHubRoundTrip
+      route: snapshot?.saleRoute(for: row) ?? .mainHubRoundTrip,
+      purchaseSources: snapshot?.purchaseSources
     )
   }
 
@@ -4759,27 +4967,32 @@ struct ManufacturingOpportunitiesView: View {
     shoppingCopyStatus = "Multibuy copied"
   }
 
+  /// Only rows with entered Runs, ME or TE are projected again; every other
+  /// row already carries its scenario from the background projection.
   private func candidateApplyingRequestedParameters(
     _ candidate: ManufacturingOpportunityCandidate
   ) -> ManufacturingOpportunityCandidate {
-    let row = candidate.row
-    let requestedRuns = requestedRunsByTypeID[row.productTypeID] ?? row.runs
-    let requestedME = requestedMEValue(for: row)
-    let requestedTE = requestedTEValue(for: row)
-    guard
-      requestedRuns != row.runs
-        || row.supportsBlueprintEfficiency
-          && (requestedME != row.materialEfficiency
-            || requestedTE != row.timeEfficiency)
-    else { return candidate }
-    guard let snapshot = analysis,
-      let projectedRow = ManufacturingOpportunityRunProjector.project(
-        row,
+    let typeID = candidate.row.productTypeID
+    let requestedRuns = requestedRunsByTypeID[typeID]
+    let requestedME =
+      candidate.row.supportsBlueprintEfficiency ? requestedMEByTypeID[typeID] : nil
+    let requestedTE =
+      candidate.row.supportsBlueprintEfficiency ? requestedTEByTypeID[typeID] : nil
+    guard requestedRuns != nil || requestedME != nil || requestedTE != nil,
+      let snapshot = analysis,
+      let scannedRow = snapshot.rows.first(where: { $0.productTypeID == typeID }),
+      let scenario = ManufacturingOpportunityScenarioProjector.scenario(
+        for: ManufacturingOpportunityComponentBuildPolicy.applying(
+          scannedRow,
+          buildsIntermediates: buildsIntermediates
+        ),
         requestedRuns: requestedRuns,
         materialEfficiency: requestedME,
-        timeEfficiency: requestedTE
+        timeEfficiency: requestedTE,
+        contract: contractContext
       )
     else { return candidate }
+    let projectedRow = scenario.row
     let procurement = ManufacturingOpportunityScenarioProjector.procurement(
       for: projectedRow,
       factualWarehouseQuantities: preparedWarehouse.factualQuantities,
@@ -4792,13 +5005,15 @@ struct ManufacturingOpportunitiesView: View {
       configuration: snapshot.logisticsConfiguration,
       mainHub: snapshot.mainHub,
       warehouseIsAvailable: warehouseHasSnapshot,
-      route: snapshot.saleRoute(for: projectedRow)
+      route: snapshot.saleRoute(for: projectedRow),
+      purchaseSources: snapshot.purchaseSources
     )
     let costs = ManufacturingOpportunityScenarioProjector.costs(
       for: projectedRow,
       sheet: costSheet,
       logistics: logistics,
-      contract: contractContext
+      contract: contractContext,
+      acquisition: scenario.acquisition
     )
     return ManufacturingOpportunityCandidate(
       row: projectedRow,
@@ -4961,31 +5176,16 @@ struct ManufacturingOpportunitiesView: View {
     requestedRunTextsByTypeID[typeID] = String(runs)
   }
 
+  /// The row already carries the ME/TE of its Blueprint source or the
+  /// Planner preset (owner decision 29.11.2026); an entered value wins.
   private func requestedMEValue(for row: ManufacturingOpportunityRow) -> Int {
     guard row.supportsBlueprintEfficiency else { return 0 }
-    return requestedMEByTypeID[row.productTypeID]
-      ?? defaultEfficiencyAssumption(for: row).materialEfficiency
+    return requestedMEByTypeID[row.productTypeID] ?? row.materialEfficiency
   }
 
   private func requestedTEValue(for row: ManufacturingOpportunityRow) -> Int {
     guard row.supportsBlueprintEfficiency else { return 0 }
-    return requestedTEByTypeID[row.productTypeID]
-      ?? defaultEfficiencyAssumption(for: row).timeEfficiency
-  }
-
-  private func defaultEfficiencyAssumption(
-    for row: ManufacturingOpportunityRow
-  ) -> ManufacturingOpportunityEfficiencyAssumption {
-    ManufacturingOpportunityEfficiencyDefaults.resolve(
-      blueprintTypeID: row.blueprintTypeID,
-      categoryName: row.categoryName,
-      groupName: row.groupName,
-      metaGroupID: row.metaGroupID,
-      techLevel: row.techLevel,
-      fallbackMaterialEfficiency: row.materialEfficiency,
-      fallbackTimeEfficiency: row.timeEfficiency,
-      loyaltyStoreBlueprintTypeIDs: runtime.loyaltyStoreOfferedTypeIDSet
-    )
+    return requestedTEByTypeID[row.productTypeID] ?? row.timeEfficiency
   }
 
   private func requestedEfficiencyText(
@@ -5732,9 +5932,28 @@ private struct OpportunityCostBreakdown: View {
                 .frame(width: 110, alignment: .trailing)
               Text(verbatim: formatISK(line.total))
                 .frame(width: 120, alignment: .trailing)
-              Text(line.isBuilt ? "Built" : "Bought")
-                .foregroundStyle(line.isBuilt ? DesignTokens.accent : DesignTokens.textSecondary)
-                .frame(width: 80, alignment: .leading)
+              Group {
+                if line.purchaseLocationNames.isEmpty {
+                  Text(line.isBuilt ? "Built" : "Bought")
+                } else {
+                  // Purchase locations of the Planner (29.11.2026): the
+                  // short name, the full names in the tooltip.
+                  Text(
+                    verbatim: line.purchaseLocationNames
+                      .map(OpportunityPurchaseLocationText.shortName)
+                      .joined(separator: ", ")
+                  )
+                  .help(
+                    AppLocalization.format(
+                      "Bought at %@",
+                      line.purchaseLocationNames.joined(separator: ", ")
+                    )
+                  )
+                }
+              }
+              .lineLimit(1)
+              .foregroundStyle(line.isBuilt ? DesignTokens.accent : DesignTokens.textSecondary)
+              .frame(width: 80, alignment: .leading)
             }
             .appFont(.caption.monospacedDigit())
           }
@@ -6153,12 +6372,18 @@ private enum ManufacturingOpportunityCandidateProjection {
             productionClasses: input.productionClasses
           )
         else { continue }
-        // Self-built inputs replace their purchase quotes before stock,
-        // logistics and costs are projected.
-        let row = ManufacturingOpportunityComponentBuildPolicy.applying(
-          scannedRow,
-          buildsIntermediates: input.buildsIntermediates
-        )
+        // Self-built inputs replace their purchase quotes before the Blueprint
+        // source sets ME/TE and stock, logistics and costs are projected.
+        guard
+          let scenario = ManufacturingOpportunityScenarioProjector.scenario(
+            for: ManufacturingOpportunityComponentBuildPolicy.applying(
+              scannedRow,
+              buildsIntermediates: input.buildsIntermediates
+            ),
+            contract: input.contract
+          )
+        else { continue }
+        let row = scenario.row
         let procurement = ManufacturingOpportunityScenarioProjector.procurement(
           for: row,
           factualWarehouseQuantities: input.factualWarehouseQuantities,
@@ -6171,13 +6396,15 @@ private enum ManufacturingOpportunityCandidateProjection {
           configuration: input.snapshot.logisticsConfiguration,
           mainHub: input.snapshot.mainHub,
           warehouseIsAvailable: input.warehouseIsAvailable,
-          route: input.snapshot.saleRoute(for: row)
+          route: input.snapshot.saleRoute(for: row),
+          purchaseSources: input.snapshot.purchaseSources
         )
         let costs = ManufacturingOpportunityScenarioProjector.costs(
           for: row,
           sheet: input.costSheet,
           logistics: logistics,
-          contract: input.contract
+          contract: input.contract,
+          acquisition: scenario.acquisition
         )
         guard input.valueFilter.accepts(costs) else { continue }
         candidates.append(
@@ -6595,13 +6822,23 @@ enum OpportunityWarehouseInputs {
   }
 }
 
+/// Short label of a purchase location: the part before the first " - ", e.g.
+/// "Jita IV" or "UALX-3".
+enum OpportunityPurchaseLocationText {
+  static func shortName(_ name: String) -> String {
+    name.components(separatedBy: " - ").first.map {
+      $0.trimmingCharacters(in: .whitespaces)
+    }.flatMap { $0.isEmpty ? nil : $0 } ?? name
+  }
+}
+
 /// The Blueprint cost rule of the opportunity costs, shared by the filter
 /// panel and the explanations (owner decision 29.11.2026).
 enum OpportunityBlueprintCostText {
   static let missing =
-    "BPC cost missing: no own Blueprint at the production location and no BPC contract covers the runs, so the cost contains no Blueprint share."
+    "Blueprint cost missing: no route covers the runs to acquire, or own BPC runs have no replacement value, so the cost lacks that Blueprint share."
   static let rule =
-    "Blueprint cost is automatic: an own BPO or own BPC runs at a manufacturing location of the Production Profile cost nothing; Blueprints at other locations do not count. The remaining runs are priced with the cheapest route: BPC contracts in the selected contract regions, the Loyalty Store with own LP or the expected invention cost (Tech II/III). A BPO is shown for reference only and never charged. Without a route, Tech II/III, Loyalty Store, Faction and Storyline Blueprints keep cost and profit unavailable; other Blueprints are calculated without a Blueprint share and marked as BPC cost missing."
+    "Blueprint cost is automatic: an own BPO or reaction formula at a production location of the Production Profile costs nothing; own BPC runs there count at their replacement value (cheapest BPC contract per run with at least the same ME/TE, otherwise Loyalty Store or invention per run). Blueprints at other locations do not count. The remaining runs are priced with the cheapest route: BPC contracts in the selected contract regions, the Loyalty Store with own LP, the expected invention cost (Tech II/III) or buying a BPO or formula at its full price. The cost cell shows green for an own Blueprint, yellow for an acquired one and red without a source or value. Without a route, Tech II/III, Loyalty Store, Faction and Storyline Blueprints keep cost and profit unavailable; other rows are calculated without a Blueprint share."
 }
 
 /// Own Blueprints at the manufacturing locations of the Production Profile
@@ -6679,6 +6916,10 @@ enum OpportunityBlueprintOwnershipInputs {
       scope.locations.filter { $0.activities.contains(.manufacturing) }
         .map(\.locationID)
     )
+    let reactionLocationIDs = Set(
+      scope.locations.filter { $0.activities.contains(.reaction) }
+        .map(\.locationID)
+    )
     let warehouse = prepared.warehouse
     let blueprintReservations = reservations.blueprintReservations
     let ownership = await Task.detached(priority: .utility) {
@@ -6690,6 +6931,7 @@ enum OpportunityBlueprintOwnershipInputs {
         snapshots: snapshots,
         rootLocationIDByItemID: warehouse.rootLocationsByItemID().mapValues(\.id),
         productionLocationIDs: productionLocationIDs,
+        reactionLocationIDs: reactionLocationIDs,
         reservations: blueprintReservations
       )
     }.value
@@ -6713,20 +6955,41 @@ enum OpportunityAcquisitionInputs {
       loyaltyStoreBlueprintTypeIDs: runtime.loyaltyStoreOfferedTypeIDSet,
       loyaltyStoreBlueprintOffers: loyaltyStoreBlueprintOffers,
       inventionEstimates: runtime.opportunityInventionEstimates,
-      ownedBlueprints: runtime.opportunityBlueprintOwnership
+      ownedBlueprints: runtime.opportunityBlueprintOwnership,
+      originalPrices: originalPrices(runtime: runtime)
     )
   }
 
-  /// Cheapest BPO of a Blueprint at the Main-Hub market and in the contract
-  /// regions; shown for reference, never charged (owner decision 29.11.2026).
-  static func originalPrice(
+  /// Cheapest BPO or reaction formula of every opportunity row at the
+  /// Main-Hub market and in the contract regions; buying it is a route at its
+  /// full price (owner decision 29.11.2026).
+  static func originalPrices(
+    runtime: RuntimeState
+  ) -> [Int64: ManufacturingOpportunityBlueprintOriginalPrice] {
+    let marketPrices = runtime.mainHubMarketState?.value?.pricesByType
+    var result: [Int64: ManufacturingOpportunityBlueprintOriginalPrice] = [:]
+    for typeID in runtime.opportunityBlueprintOriginalTypeIDs {
+      if let price = originalPrice(
+        runtime: runtime,
+        blueprintTypeID: typeID,
+        marketPrice: marketPrices?[typeID]?.bestSellPrice
+      ) {
+        result[typeID] = price
+      }
+    }
+    return result
+  }
+
+  private static func originalPrice(
     runtime: RuntimeState,
-    blueprintTypeID: Int64
+    blueprintTypeID: Int64,
+    marketPrice: Double?
   ) -> ManufacturingOpportunityBlueprintOriginalPrice? {
+    let contract = runtime.opportunityBlueprintOriginalContracts[blueprintTypeID]
     let price = ManufacturingOpportunityBlueprintOriginalPrice(
-      marketPrice: runtime.mainHubMarketState?.value?.pricesByType[blueprintTypeID]?
-        .bestSellPrice,
-      contractPrice: runtime.opportunityBlueprintOriginalContractPrices[blueprintTypeID]
+      marketPrice: marketPrice,
+      contractPrice: contract?.contractPrice,
+      contractEfficiency: contract?.contractEfficiency
     )
     return price.lowestPrice == nil ? nil : price
   }

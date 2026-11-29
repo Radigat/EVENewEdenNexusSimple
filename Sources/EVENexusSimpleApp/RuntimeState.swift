@@ -227,6 +227,19 @@ private struct SecondaryHubOpportunityScanContext: Sendable {
   let productionBlacklist: ProductionBlacklistConfiguration
   let isAutomatic: Bool
   let stockTrigger: MarketStockTrigger
+  /// Planner purchase locations (owner decision 29.11.2026); `nil` buys at
+  /// the Main Hub.
+  var purchaseMarkets: [PlannerPurchaseMarket]? = nil
+  var purchaseWarnings: [DomainWarning] = []
+  /// Home or Coalition markets already loaded as purchase locations.
+  var preloadedMarkets: [OpportunityHubRole: MarketOrderSnapshot] = [:]
+}
+
+/// Purchase-location markets of one Hub opportunity scan.
+private struct OpportunityPurchaseMarketLoad: Sendable {
+  var markets: [PlannerPurchaseMarket] = []
+  var loaded: [OpportunityHubRole: MarketOrderSnapshot] = [:]
+  var warnings: [DomainWarning] = []
 }
 
 struct CharacterBatchSyncResult: Equatable, Sendable {
@@ -469,9 +482,14 @@ final class RuntimeState {
   /// Included BPC offers of every manufacturing Blueprint of the opportunity
   /// rows, keyed by Blueprint type ID (owner decision 29.11.2026).
   private(set) var opportunityBlueprintOffers: [Int64: [PublicContractSearchResult]] = [:]
-  /// Lowest attributable BPO contract price per manufacturing Blueprint of
-  /// the opportunity rows; shown for reference, never charged.
-  private(set) var opportunityBlueprintOriginalContractPrices: [Int64: Double] = [:]
+  /// Cheapest attributable BPO contract with its ME/TE per Blueprint and
+  /// reaction formula of the opportunity rows; buying it is a route at its
+  /// full price (owner decision 29.11.2026).
+  private(set) var opportunityBlueprintOriginalContracts:
+    [Int64: ManufacturingOpportunityBlueprintOriginalPrice] = [:]
+  /// Blueprints and reaction formulas of the opportunity rows whose BPO
+  /// purchase is priced.
+  private(set) var opportunityBlueprintOriginalTypeIDs: Set<Int64> = []
   /// Changes with every load of the Blueprint contract offers.
   private(set) var opportunityBlueprintOfferRevision = UUID()
   /// Own Blueprints at the manufacturing locations of the Production
@@ -500,6 +518,10 @@ final class RuntimeState {
   /// Home-Hub structure market needs them outside any view.
   private var marketAuthorizations: [AuthorizationSnapshot] = []
   private var marketAuthorizationClientID = ""
+  /// The Planner's purchase locations, mirrored for Hub opportunity scans
+  /// (owner decision 29.11.2026); `nil` until known, which means the Main
+  /// Hub alone.
+  private(set) var plannerPurchaseLocationIDs: Set<UUID>?
   private(set) var manufacturingOpportunityDemand: ManufacturingOpportunityDemandSnapshot?
   private(set) var manufacturingOpportunityDemandError: String?
   /// Resolved transport legs of the Trade import routes (HANDEL_PLAN P4).
@@ -3862,6 +3884,17 @@ final class RuntimeState {
       let brokerFeeRate = configuredMainHub.marketTaxes.effectiveBrokerFeeRate
       let intermediateMaterialEfficiency = productionBasis.defaultIntermediateME
       let productionBlacklist = productionBasis.blacklist
+      let purchaseLoad = try await opportunityPurchaseMarkets(
+        mainHub: configuredMainHub,
+        mainMarket: market,
+        typeIDs: allTypeIDs
+      )
+      scanStopwatch.lap(
+        "purchase-markets",
+        "markets=\(purchaseLoad?.markets.count ?? 1)"
+      )
+      let purchaseMarkets = purchaseLoad?.markets
+      let purchaseWarnings = purchaseLoad?.warnings ?? []
       let analysisTask = Task.detached(
         priority: isAutomatic ? .utility : .userInitiated
       ) {
@@ -3882,7 +3915,9 @@ final class RuntimeState {
           salesTaxRate: salesTaxRate,
           brokerFeeRate: brokerFeeRate,
           intermediateMaterialEfficiency: intermediateMaterialEfficiency,
-          productionBlacklist: productionBlacklist
+          productionBlacklist: productionBlacklist,
+          purchaseMarkets: purchaseMarkets,
+          purchaseWarnings: purchaseWarnings
         )
       }
       let analysis = try await withTaskCancellationHandler {
@@ -3917,7 +3952,10 @@ final class RuntimeState {
           intermediateMaterialEfficiency: intermediateMaterialEfficiency,
           productionBlacklist: productionBlacklist,
           isAutomatic: isAutomatic,
-          stockTrigger: stockTrigger
+          stockTrigger: stockTrigger,
+          purchaseMarkets: purchaseMarkets,
+          purchaseWarnings: purchaseWarnings,
+          preloadedMarkets: purchaseLoad?.loaded ?? [:]
         )
       // Home and Coalition run at once; each keeps its own state (G10).
       let secondaryDurations = try await SecondaryHubScan.run { [self] role in
@@ -6048,6 +6086,10 @@ final class RuntimeState {
     availabilityBlueprintTypeIDs: Set<Int64> = []
   ) async {
     guard !typeIDs.isEmpty else { return }
+    let originalTypeIDs = blueprintTypeIDs.union(availabilityBlueprintTypeIDs)
+    if opportunityBlueprintOriginalTypeIDs != originalTypeIDs {
+      opportunityBlueprintOriginalTypeIDs = originalTypeIDs
+    }
     let requestedTypeIDs = typeIDs.union(blueprintTypeIDs)
       .union(availabilityBlueprintTypeIDs)
     if let key = opportunityContractReferenceKey, key.types == requestedTypeIDs,
@@ -6059,10 +6101,10 @@ final class RuntimeState {
     guard publicContractStoreState == .ready, let publicContractIndexer else {
       opportunityContractReferences = nil
       if !opportunityBlueprintOffers.isEmpty
-        || !opportunityBlueprintOriginalContractPrices.isEmpty
+        || !opportunityBlueprintOriginalContracts.isEmpty
       {
         opportunityBlueprintOffers = [:]
-        opportunityBlueprintOriginalContractPrices = [:]
+        opportunityBlueprintOriginalContracts = [:]
         opportunityBlueprintOfferRevision = UUID()
       }
       if opportunityBlueprintContractTypeIDs != nil {
@@ -6085,27 +6127,28 @@ final class RuntimeState {
         $0.isEmpty ? nil : $0
       }
       var blueprintOffers: [Int64: [PublicContractSearchResult]] = [:]
-      var originalPrices: [Int64: Double] = [:]
+      var originalContracts: [Int64: ManufacturingOpportunityBlueprintOriginalPrice] = [:]
       var contractTypeIDs = Set<Int64>()
-      for typeID in blueprintTypeIDs.union(availabilityBlueprintTypeIDs) {
-        // BPC and BPO offers count for the availability; only BPCs are
-        // priced, the cheapest BPO is shown for reference.
+      for typeID in originalTypeIDs {
+        // BPC and BPO offers count for the availability. The cheapest BPO
+        // or reaction formula contract is a route of every row; BPC offers
+        // are kept for the manufacturing Blueprints.
         let attributable = (snapshot.offers[typeID] ?? []).filter { offer in
           offer.isAttributableBlueprintOffer
             && (regionScope?.contains(offer.regionID) ?? true)
         }
         guard !attributable.isEmpty else { continue }
         contractTypeIDs.insert(typeID)
+        originalContracts[typeID] =
+          ManufacturingOpportunityBlueprintOriginalPrice.lowestContract(
+            offers: attributable
+          )
         guard blueprintTypeIDs.contains(typeID) else { continue }
         let offers = attributable.filter { $0.isBlueprintCopy == true }
         if !offers.isEmpty { blueprintOffers[typeID] = offers }
-        originalPrices[typeID] =
-          ManufacturingOpportunityBlueprintOriginalPrice.lowestContractPrice(
-            offers: attributable
-          )
       }
       opportunityBlueprintOffers = blueprintOffers
-      opportunityBlueprintOriginalContractPrices = originalPrices
+      opportunityBlueprintOriginalContracts = originalContracts
       opportunityBlueprintContractTypeIDs = contractTypeIDs
       opportunityBlueprintOfferRevision = UUID()
       opportunityContractReferences =
@@ -6137,6 +6180,122 @@ final class RuntimeState {
     guard ownership != opportunityBlueprintOwnership else { return }
     opportunityBlueprintOwnership = ownership
     opportunityBlueprintOwnershipRevision = UUID()
+  }
+
+  func updatePlannerPurchaseLocationIDs(_ ids: Set<UUID>?) {
+    plannerPurchaseLocationIDs = ids
+  }
+
+  /// Markets of the Planner's purchase locations for a Hub opportunity scan,
+  /// with the routes the Planner uses (owner decision 29.11.2026). `nil`
+  /// when the Main Hub alone is selected. Loaded Home and Coalition markets
+  /// are handed to their own scans; a market that cannot be loaded is left
+  /// out with a warning, as in the Planner.
+  private func opportunityPurchaseMarkets(
+    mainHub: TradingLocationConfiguration,
+    mainMarket: MarketOrderSnapshot,
+    typeIDs: Set<Int64>
+  ) async throws -> OpportunityPurchaseMarketLoad? {
+    let selection =
+      plannerPurchaseLocationIDs
+      ?? Set([productionBasis.mainTradingLocationID].compactMap { $0 })
+    let home = productionBasis.homeTradingLocation
+    let coalition = productionBasis.coalitionTradingLocation
+    let comparisons = plannerComparisonMarkets(selection)
+    let needsHome = home.map {
+      selection.contains($0.id) && !$0.location.representsSameLocation(as: mainHub.location)
+    } ?? false
+    let needsCoalition = coalition.map { coalition in
+      selection.contains(coalition.id)
+        && !coalition.location.representsSameLocation(as: mainHub.location)
+        && !(home.map { coalition.location.representsSameLocation(as: $0.location) } ?? false)
+    } ?? false
+    guard needsHome || needsCoalition || !comparisons.isEmpty else { return nil }
+    var load = OpportunityPurchaseMarketLoad()
+    let homeIsMain = home.map { $0.location.representsSameLocation(as: mainHub.location) } ?? true
+    if selection.contains(mainHub.id) {
+      load.markets.append(
+        PlannerPurchaseMarket(
+          location: mainHub.location,
+          snapshot: mainMarket,
+          route: homeIsMain ? nil : .hub(.mainToHome)
+        )
+      )
+    }
+    func unavailable(_ name: String) {
+      load.warnings.append(
+        DomainWarning(
+          code: "planner.purchase-market-unavailable",
+          format: "%@ could not be loaded and is not used for purchases.",
+          arguments: [name],
+          severity: .warning
+        )
+      )
+    }
+    for (role, hub, needed, route) in [
+      (OpportunityHubRole.home, home, needsHome, PlannerPurchaseRoute?.none),
+      (.coalition, coalition, needsCoalition, .hub(.coalitionToHome)),
+    ] {
+      guard needed, let hub else { continue }
+      let target = opportunityScanTarget(for: role)
+      guard target.requiresScan else {
+        unavailable(hub.location.name)
+        continue
+      }
+      do {
+        let snapshot = try await secondaryHubMarketSnapshot(
+          role: role,
+          target: target,
+          preferredTraderID: hub.marketTaxes.traderCharacterID
+        )
+        load.loaded[role] = snapshot
+        load.markets.append(
+          PlannerPurchaseMarket(location: hub.location, snapshot: snapshot, route: route)
+        )
+      } catch is CancellationError {
+        throw CancellationError()
+      } catch {
+        unavailable(hub.location.name)
+      }
+      try Task.checkCancellation()
+    }
+    for market in comparisons {
+      let snapshot: MarketOrderSnapshot?
+      if market.location.kind == .npcTradeHub,
+        let regionID = market.location.regionID,
+        let locationID = market.location.locationID
+      {
+        snapshot = try? await TradeHubMarketService(esi: esi).locationOrderSnapshot(
+          regionID: regionID,
+          locationID: locationID
+        )
+      } else {
+        switch await plannerSecondaryMarketLoad(
+          typeIDs: typeIDs,
+          mainHub: mainHub,
+          targetHub: market,
+          authorizations: marketAuthorizations,
+          clientID: marketAuthorizationClientID
+        ) {
+        case .loaded(let loaded): snapshot = loaded
+        case .cancelled: throw CancellationError()
+        case .notConfigured, .reuseMain, .unavailable: snapshot = nil
+        }
+      }
+      try Task.checkCancellation()
+      guard let snapshot else {
+        unavailable(market.location.name)
+        continue
+      }
+      load.markets.append(
+        PlannerPurchaseMarket(
+          location: market.location,
+          snapshot: snapshot,
+          route: .market(id: market.id)
+        )
+      )
+    }
+    return load
   }
 
   /// Confirmed non-refundable public-contract fee rate of a hub role.
@@ -6321,11 +6480,17 @@ final class RuntimeState {
     defer { updateSecondaryHub(role) { $0.isAnalyzing = false } }
     do {
       let productTypeIDs = Set(context.definitions.map(\.productTypeID))
-      let saleMarket = try await secondaryHubMarketSnapshot(
-        role: role,
-        target: target,
-        preferredTraderID: hub.marketTaxes.traderCharacterID
-      )
+      // A market already loaded as purchase location is not loaded again.
+      let saleMarket: MarketOrderSnapshot
+      if let preloaded = context.preloadedMarkets[role] {
+        saleMarket = preloaded
+      } else {
+        saleMarket = try await secondaryHubMarketSnapshot(
+          role: role,
+          target: target,
+          preferredTraderID: hub.marketTaxes.traderCharacterID
+        )
+      }
       try Task.checkCancellation()
       let previousMarket = opportunityState(for: role).marketState
       updateSecondaryHub(role) {
@@ -6385,7 +6550,9 @@ final class RuntimeState {
           saleMarket: analysisMarket,
           coalitionTransport: coalitionTransport,
           intermediateMaterialEfficiency: context.intermediateMaterialEfficiency,
-          productionBlacklist: context.productionBlacklist
+          productionBlacklist: context.productionBlacklist,
+          purchaseMarkets: context.purchaseMarkets,
+          purchaseWarnings: context.purchaseWarnings
         )
       }
       let analysis = try await withTaskCancellationHandler {

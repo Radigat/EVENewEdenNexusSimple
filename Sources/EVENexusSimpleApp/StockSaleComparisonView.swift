@@ -784,7 +784,6 @@ struct StockSaleComparisonView: View {
     let contract = contractContext
     let fees = runtime.tradeHubFees(for: hubRole)
     let prices = runtime.tradeMarketState(for: hubRole)?.value?.pricesByType ?? [:]
-    let loyaltyStoreBlueprints = runtime.loyaltyStoreOfferedTypeIDSet
     var byEntryID: [UUID: StockSaleDisplayRow] = [:]
     var comparisonRows: [StockSaleComparisonRow] = []
     for entry in entries {
@@ -792,18 +791,15 @@ struct StockSaleComparisonView: View {
       let scanRow = rowsByType[typeID]
       var cost: StockSaleProductionCost?
       if let scanRow, let snapshot {
-        let defaults = StockSaleProductionCostProjector.defaultEfficiency(
-          for: scanRow,
-          loyaltyStoreBlueprintTypeIDs: loyaltyStoreBlueprints
-        )
+        // An entered ME/TE wins; otherwise the Blueprint source decides.
         let supports = scanRow.supportsBlueprintEfficiency
         cost = StockSaleProductionCostProjector.project(
           row: scanRow,
           quantity: entry.quantity,
           materialEfficiency: supports
-            ? min(10, max(0, entry.materialEfficiency ?? defaults.materialEfficiency)) : 0,
+            ? entry.materialEfficiency.map { min(10, max(0, $0)) } : nil,
           timeEfficiency: supports
-            ? min(20, max(0, entry.timeEfficiency ?? defaults.timeEfficiency)) : 0,
+            ? entry.timeEfficiency.map { min(20, max(0, $0)) } : nil,
           buildsIntermediates: buildsIntermediates,
           sheet: sheet,
           contract: contract,

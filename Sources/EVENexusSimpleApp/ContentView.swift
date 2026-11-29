@@ -750,8 +750,15 @@ struct ContentView: View {
         )
       }
     }
+    let purchaseLocationIDs = PlannerPurchaseLocationSetting.decode(
+      (try? modelContext.appSettingValue(
+        for: AppSettingKey.plannerPurchaseLocationsDraft
+      )).flatMap { $0 }
+    )
     return StartupDataLoad.Steps(
       prepareConfiguration: {
+        // Hub opportunity scans use the Planner's purchase locations.
+        runtime.updatePlannerPurchaseLocationIDs(purchaseLocationIDs)
         await runtime.preparePlannerConfiguration(
           encodedBasis: encodedBasis,
           capabilities: capabilities
@@ -5457,6 +5464,11 @@ enum DesignTokens {
   static let caution = adaptiveColor(
     light: NSColor(srgbRed: 0.62, green: 0.32, blue: 0.00, alpha: 1),
     dark: NSColor(srgbRed: 0.96, green: 0.65, blue: 0.14, alpha: 1)
+  )
+  /// Yellow of the Blueprint traffic light, distinct from `caution`.
+  static let signalYellow = adaptiveColor(
+    light: NSColor(srgbRed: 0.60, green: 0.49, blue: 0.00, alpha: 1),
+    dark: NSColor(srgbRed: 0.98, green: 0.86, blue: 0.22, alpha: 1)
   )
   static let negative = adaptiveColor(
     light: NSColor(srgbRed: 0.72, green: 0.12, blue: 0.10, alpha: 1),

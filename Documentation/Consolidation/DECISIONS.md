@@ -1352,3 +1352,90 @@ Vertragsansicht. Der volle Preis ist der Preis des konkret gewählten Vertrags
 (`capitalPurchaseCost` der Versorgung), ohne ihn der günstigste zuordenbare
 BPO-Vertrag am Main Hub. Die Reihenfolge der Planer-Quellen bleibt; eine
 Vertrags-BPO am Main Hub geht damit einer Markt-BPO vor.
+
+### Ergänzung 29.11.2026: Hub-Chancen rechnen Material und ME/TE wie der Planer
+
+Anlass: Planer und Hub-Chancen bewerteten dieselbe Kristallzeile
+unterschiedlich (478.920 gegen 610.731 ISK Material): Der Planer kauft an seinen
+Einkaufsorten (Nocxium am Home Hub für 780 statt in Jita für 895 ISK) und baut
+mit dem ME 10 der gekauften BPO, die Hub-Chancen kauften immer am Main Hub und
+rechneten mit ME 0. Der Eigentümer hat beides angeglichen.
+
+Eigentümerentscheide per Rückfrage:
+
+1. Einkaufsorte genau wie im Planer, Vergleichsmärkte eingeschlossen; sie
+   werden beim Hub-Scan mitgeladen, eine geänderte Auswahl wirkt ab dem
+   nächsten Scan.
+2. Ohne ME/TE aus eigener oder gekaufter Blaupause gelten die Planer-Vorgaben
+   (Tech I 10/20, Tech II/III 3/2, Fraktion, Storyline und Sonstige 0/0). Das
+   ändert T1-Nicht-Module (z. B. Munition, Kristalle) von 0/0 auf 10/20.
+3. BPC-Verträge werden wie im Planer nach Vertragspreis plus Material beim ME
+   des jeweiligen Vertrags gewählt.
+4. Auch Zwischenprodukte und deren Rohstoffe werden an den Einkaufsorten
+   bepreist.
+
+Von Claude festgelegt: Die Hub-Chancen nutzen das Einkaufsbuch des Planers
+(`PlannerPurchaseBook`) mit denselben Routen (Main über Main → Home, Home ohne
+Transport, Coalition über Coalition → Home, Vergleichsmarkt über seine Route).
+Die Laufzeit spiegelt die Planer-Auswahl (`planner.purchase-locations.draft.v1`)
+beim Start und bei jeder Änderung, damit auch automatische Scans sie kennen.
+Der Main-Scan lädt Home-, Coalition- und Vergleichsmärkte vor seiner Rechnung;
+Home- und Coalition-Scan verwenden die geladenen Märkte weiter. NPC-Vergleichs-
+märkte werden über die Regionsseiten geladen, Struktur-Vergleichsmärkte wie im
+Planer; ein nicht ladbarer Ort entfällt mit Scan-Hinweis. Die Zuordnung je Ort
+liegt je Material im Scan und wird bei anderen Runs/ME anteilig (größte Reste)
+übernommen; der Hintransport läuft je Herkunft. Gekaufte Rohstoffe in selbst
+gebauten Zwischenprodukten werden an den Einkaufsorten bepreist, ihr Transport
+aber weiter als Main-Hub-Zulieferung gerechnet. ME/TE kommen aus der
+Blaupausenquelle: eigene BPO am Produktionsort (beste ME/TE), eigene BPC-Runs
+(beste zuerst), gekaufte Verträge in ihrer Zugreihenfolge, sonst Vorgabe;
+LP-Store-BPCs 0/0. Gemischte Teile werden je Teil gerechnet und summiert, die
+Zeile zeigt ME/TE des größten Teils. Eine eigene ME/TE-Eingabe ersetzt beide
+Werte für alle Runs. Die Wahl zwischen Erfindung, Vertrag und LP-Store bleibt
+beim günstigsten Blaupausenanteil. Die ME/TE-Bestimmung läuft zentral
+(`ManufacturingOpportunityScenarioProjector.scenario`) und damit auch in
+Hintergrundprojektion, Wertfilter, Dashboard Top 5, Doktrin-Bedarf und
+Lagerverkauf-Abgleich; vorher rechneten Hintergrundprojektion und Top 5 mit
+dem Scanwert ME 0.
+
+### Ergänzung 29.11.2026: Eigene BPCs zum Wiederbeschaffungswert, BPO-Kauf, Formeln und Ampel
+
+Anlass: In den Main-Hub-Chancen rechnete die „Apocalypse Navy Issue“ mit
+eigener BPC am Produktionsort ohne Blaupausenkosten. Der Eigentümer: Die
+Wiederbeschaffung der BPC muss immer in die Kosten, auch wenn sie vorhanden
+ist, sonst wird ein Verlustgeschäft verdeckt. Nur eine vorhandene BPO kostet
+nichts, es sei denn, sie muss eigens gekauft werden. Dazu eine farbige
+Markierung: vorhanden grün, zu kaufen gelb, nicht erhältlich rot. Damit ist
+der Teil „Besitz am Produktionsort kostet nichts“ der Ergänzung vom selben Tag
+für eigene BPCs und „BPO nur anzeigen“ ersetzt.
+
+Eigentümerentscheide per Rückfrage:
+
+1. Eigene BPC-Runs wie im Planer bewerten: günstigster BPC-Vertrag je Run mit
+   mindestens gleichem ME/TE (Planer-Regel vom 20.10.2026); ohne passenden
+   Vertrag LP-Store oder Erfindung je Run; ohne jede Quelle rot markieren.
+2. BPO-Kauf als günstigster Weg: Der volle BPO-Preis zählt, wenn er günstiger
+   ist als der BPC-Weg oder es keinen gibt.
+3. Ampel in der Kostenzelle (zweite Zeile farbig, Details im Mouse-Over).
+4. Reaktionsformeln wie BPOs: eigene Formel am Produktionsort grün und 0 ISK,
+   sonst Kaufpreis gelb, ohne Angebot rot.
+
+Von Claude festgelegt: Ohne passenden Vertrag zählt der günstigere der
+bekannten Werte aus LP-Store (Kaufwert je Run unabhängig vom eigenen LP-Stand)
+und erwarteter Erfindung; der Kopier-Schätzwert des Planers für T1-Kopien steht
+in den Hub-Chancen nicht zur Verfügung, solche Runs bleiben ohne Wert rot.
+Eigene BPC-Runs ohne erfasste Kopie gelten für die Vertragswahl als ME 0 /
+TE 0. Eine BPO zählt mit vollem Preis (Main-Hub-Markt oder Vertrag, bei
+gleichem Preis der Markt); eine Markt-BPO baut mit ME 0 / TE 0, eine
+Vertrags-BPO mit ihren ME/TE, unbekannt 0/0. Die Routen werden nur nach dem
+Blaupausenanteil verglichen; bei gleichen Kosten gewinnt eine BPC-Route.
+Werden eigene BPC-Runs mit einer gekauften BPO kombiniert, zählt neben dem
+BPO-Preis weiter der Wert der eigenen Runs (Randfall, nicht gesondert
+optimiert). Formeln zählen an den Reaktionsstandorten des Produktionsprofils;
+ein BPC-Vertrag ist kein Formelkauf. Ampel: Grün, wenn eigene Blaupausen alle
+Runs decken und eigene BPC-Runs einen Wert haben; Gelb, wenn eine Route
+beschafft; Rot ohne Route oder bei eigenen BPC-Runs ohne Wert, dann ist auch
+der Betrag rot. Für Gelb gibt es einen eigenen Farbton, weil der bisherige
+Hinweiston orange ist. Die Regel gilt über die gemeinsame Beschaffungsrechnung
+auch für Dashboard Top 5, Doktrin-Bedarf und Lagerverkauf-Abgleich. Der Planer
+ist unverändert.

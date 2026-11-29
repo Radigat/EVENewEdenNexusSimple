@@ -894,7 +894,8 @@ Entscheide: [DECISIONS.md](Documentation/Consolidation/DECISIONS.md).
 
 ## Hub-Chancen: Blaupausenkosten aus eigenem Besitz (29.11.2026)
 
-- **Regel:** Eigene BPO oder freie eigene BPC-Runs an einem Fertigungsstandort
+- **Regel (für eigene BPCs, BPO und Reaktionen ersetzt, siehe „Hub-Chancen:
+  Wiederbeschaffungswert eigener BPCs“):** Eigene BPO oder freie eigene BPC-Runs an einem Fertigungsstandort
   des Produktionsprofils (auch in Containern, abzüglich Planreservierungen)
   kosten nichts. Die übrigen Runs jeder Fertigungszeile werden über die
   günstigste Route eingepreist (BPC-Verträge, LP-Store mit eigenen LP,
@@ -929,6 +930,34 @@ Entscheide: [DECISIONS.md](Documentation/Consolidation/DECISIONS.md).
   Im Planer zählt dieselbe Vertrags-BPO mit 34.000.000 ISK (Schritt „Kosten“).
   Nicht geprüft: Empfehlung und Quellentext in „Anpassen“. Offen: Abnahme
   durch den Eigentümer.
+
+## Hub-Chancen: Wiederbeschaffungswert eigener BPCs, BPO-Kauf, Formeln und Ampel (29.11.2026)
+
+- **Regel:** Eigene BPC-Runs am Produktionsort zählen mit ihrem
+  Wiederbeschaffungswert (günstigster BPC-Vertrag je Run mit mindestens
+  gleichem ME/TE, sonst LP-Store oder Erfindung je Run, wie im Planer). Nur
+  eine eigene BPO oder Reaktionsformel am Produktionsort kostet nichts. Der
+  Kauf einer BPO oder Formel (Main-Hub-Markt oder Vertrag) ist eine Route zum
+  vollen Preis.
+- **Ampel:** Die Kostenzelle zeigt die Blaupausenquelle grün (eigene),
+  gelb (zu beschaffen) oder rot (keine Quelle, kein Wert).
+- **Stand:** implementiert und automatisch geprüft (Nachweise in
+  `dev-diary.md`). Nicht in der App geprüft. Offen: Abnahme durch den
+  Eigentümer; Commit nur auf Auftrag.
+
+## Hub-Chancen: Material und ME/TE wie im Planer (29.11.2026)
+
+- **Einkaufsorte:** Material und gekaufte Zwischenprodukte werden an den
+  Einkaufsorten des Planers bepreist (Einkaufsbuch des Planers, günstigste
+  Order inklusive Transportanteil), der Hintransport läuft je Herkunft. Der
+  Scan lädt die Märkte der gewählten Orte vorab; wirksam ab dem nächsten
+  Hub-Scan.
+- **ME/TE:** aus eigener BPO/BPC am Produktionsort oder gekauften
+  BPC-Verträgen, sonst Planer-Vorgabe; BPC-Wahl nach Preis plus Material.
+  Gilt auch für Dashboard Top 5, Doktrin-Bedarf und Lagerverkauf-Abgleich.
+- **Stand:** implementiert und automatisch geprüft (Nachweise in
+  `dev-diary.md`). Nicht geprüft: Hub-Scan mit echten Märkten in der App.
+  Offen: Abnahme durch den Eigentümer; Commit nur auf Auftrag.
 
 ## Logistik: JF-Service-Routen (28.11.2026)
 

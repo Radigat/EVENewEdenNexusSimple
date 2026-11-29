@@ -5731,12 +5731,12 @@ struct PlannerView: View {
     if runtime.plan == nil {
       runtime.plan = restored.plan
     }
-    storedPurchaseLocationIDs =
+    storedPurchaseLocationIDs = PlannerPurchaseLocationSetting.decode(
       (try? modelContext.appSettingValue(
         for: AppSettingKey.plannerPurchaseLocationsDraft
-      )).flatMap { $0 }.flatMap { stored in
-        try? JSONDecoder().decode([String].self, from: Data(stored.utf8))
-      }.map { Set($0.compactMap(UUID.init(uuidString:))) }
+      )).flatMap { $0 }
+    )
+    runtime.updatePlannerPurchaseLocationIDs(storedPurchaseLocationIDs)
     targetMarketSelection =
       (try? modelContext.appSettingValue(
         for: AppSettingKey.plannerTargetMarketDraft
@@ -7484,6 +7484,9 @@ struct PlannerView: View {
         value: String(decoding: data, as: UTF8.self)
       )
       try modelContext.save()
+      // Hub opportunities price materials at the same locations from their
+      // next scan on (owner decision 29.11.2026).
+      runtime.updatePlannerPurchaseLocationIDs(selection)
     } catch {
       modelContext.rollback()
       persistenceError = error.localizedDescription

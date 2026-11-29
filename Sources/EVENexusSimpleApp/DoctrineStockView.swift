@@ -1268,7 +1268,6 @@ struct DoctrineStockView: View {
     let sameHub = homeIsMainHub
     let transport = runtime.tradeTransportBases[TradeMode.mainToHome.route] ?? .none
     let buildIndex = runtime.plannerBuildTargetIndex
-    let loyaltyStoreBlueprints = runtime.loyaltyStoreOfferedTypeIDSet
 
     return demands.map { demand in
       let typeID = demand.typeID
@@ -1286,17 +1285,11 @@ struct DoctrineStockView: View {
       let scanRow = rowsByType[typeID]
       if buildability != .notBuildable {
         if let scanRow, let snapshot {
-          let defaults = StockSaleProductionCostProjector.defaultEfficiency(
-            for: scanRow,
-            loyaltyStoreBlueprintTypeIDs: loyaltyStoreBlueprints
-          )
-          let supports = scanRow.supportsBlueprintEfficiency
+          // ME/TE follow the Blueprint source, as in Hub Opportunities.
           let quantity = max(1, (demand.requiredQuantity ?? 0) - max(0, listed ?? 0))
           cost = StockSaleProductionCostProjector.project(
             row: scanRow,
             quantity: min(quantity, StockSalePasteParser.maximumQuantity),
-            materialEfficiency: supports ? defaults.materialEfficiency : 0,
-            timeEfficiency: supports ? defaults.timeEfficiency : 0,
             buildsIntermediates: buildsIntermediates,
             sheet: sheet,
             contract: contract,
