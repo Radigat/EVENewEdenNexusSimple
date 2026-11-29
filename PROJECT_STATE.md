@@ -926,7 +926,8 @@ Entscheide: [DECISIONS.md](Documentation/Consolidation/DECISIONS.md).
   Sichtprüfung in der App des Eigentümers: Die Kristallzeile „Abyssal Asteroid
   Mining Crystal Type C I“ zeigt die Vertrags-BPO (34.000.000 ISK) zum
   Vergleich und fehlt unter „Blaupause fehlt“ (Nachweise in `dev-diary.md`).
-  Nicht geprüft: Planer mit echten Vertrags-BPOs in der App. Offen: Abnahme
+  Im Planer zählt dieselbe Vertrags-BPO mit 34.000.000 ISK (Schritt „Kosten“).
+  Nicht geprüft: Empfehlung und Quellentext in „Anpassen“. Offen: Abnahme
   durch den Eigentümer.
 
 ## Logistik: JF-Service-Routen (28.11.2026)
