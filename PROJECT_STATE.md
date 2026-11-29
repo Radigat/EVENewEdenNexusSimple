@@ -922,9 +922,12 @@ Entscheide: [DECISIONS.md](Documentation/Consolidation/DECISIONS.md).
   vorhanden (oder `runs = -1`). Im Planer zählt eine Vertrags-BPO ohne
   bewertenden BPC-Vertrag mit ihrem vollen Vertragspreis
   (Eigentümerentscheid 29.11.2026); Planer-Info angepasst.
-- **Stand:** implementiert und automatisch geprüft (Nachweise in
-  `dev-diary.md`). Nicht in der App geprüft. Offen: Abnahme durch den
-  Eigentümer; Commit nur auf Auftrag.
+- **Stand:** implementiert, automatisch geprüft und als `8ba8f33` committet.
+  Sichtprüfung in der App des Eigentümers: Die Kristallzeile „Abyssal Asteroid
+  Mining Crystal Type C I“ zeigt die Vertrags-BPO (34.000.000 ISK) zum
+  Vergleich und fehlt unter „Blaupause fehlt“ (Nachweise in `dev-diary.md`).
+  Nicht geprüft: Planer mit echten Vertrags-BPOs in der App. Offen: Abnahme
+  durch den Eigentümer.
 
 ## Logistik: JF-Service-Routen (28.11.2026)
 
