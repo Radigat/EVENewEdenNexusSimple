@@ -13,15 +13,14 @@ struct DoctrineStockView: View {
   @Environment(\.modelContext) private var modelContext
   @Query(sort: \StoredCharacter.characterName)
   private var characters: [StoredCharacter]
+  /// Active plans reserve BPC runs, like in the Hub opportunities.
+  @Query(filter: #Predicate<StoredPlan> { $0.isActive })
+  private var activePlans: [StoredPlan]
 
   // The build cost follows the Hub opportunity settings, like the stock
-  // sale comparison, so these keys are shared with that view.
-  @AppStorage("market-opportunities.cost.blueprint.enabled", store: AppDefaults.store)
-  private var costIncludesBlueprint = false
+  // sale comparison, so this key is shared with that view.
   @AppStorage("market-opportunities.cost.builds-intermediates", store: AppDefaults.store)
   private var buildsIntermediates = true
-  @AppStorage("market-opportunities.cost.blueprint.own-rights", store: AppDefaults.store)
-  private var usesOwnBlueprintRights = false
   @AppStorage("doctrine-stock.kind", store: AppDefaults.store)
   private var kindFilterRawValue = DoctrineKindFilter.all.rawValue
   /// Doctrine ID of the table filter; empty shows every doctrine.
@@ -148,6 +147,19 @@ struct DoctrineStockView: View {
             ManufacturingOpportunityBlueprintAcquisitionProjector.requiresInvention(row:)
           ).map(\.blueprintTypeID)
         )
+      )
+    }
+    .task(
+      id: OpportunityBlueprintOwnershipInputs.trigger(
+        runtime: runtime,
+        characters: characters,
+        activePlans: activePlans
+      )
+    ) {
+      await OpportunityBlueprintOwnershipInputs.load(
+        runtime: runtime,
+        characters: characters,
+        activePlans: activePlans
       )
     }
     .task(id: loyaltyOfferTrigger) {
@@ -799,12 +811,8 @@ struct DoctrineStockView: View {
 
   private var assumptionText: String {
     AppLocalization.format(
-      "Hub opportunity settings: build intermediates yourself %@ · own BPCs available %@ · Blueprint allocation %@.",
-      AppLocalization.text(buildsIntermediates ? "on" : "off"),
-      AppLocalization.text(usesOwnBlueprintRights ? "on" : "off"),
-      AppLocalization.text(
-        costIncludesBlueprint ? "median of the BPC contracts" : "off"
-      )
+      "Hub opportunity settings: build intermediates yourself %@ · Blueprint cost from own Blueprints at the production location, otherwise the cheapest acquisition.",
+      AppLocalization.text(buildsIntermediates ? "on" : "off")
     )
   }
 
@@ -1123,8 +1131,7 @@ struct DoctrineStockView: View {
     OpportunityAcquisitionInputs.contractContext(
       runtime: runtime,
       role: .home,
-      loyaltyStoreBlueprintOffers: loyaltyStoreBlueprintOffers,
-      usesOwnBlueprintRights: usesOwnBlueprintRights
+      loyaltyStoreBlueprintOffers: loyaltyStoreBlueprintOffers
     )
   }
 
@@ -1202,12 +1209,10 @@ struct DoctrineStockView: View {
     let historyRevision: Int
     let metadata: DoctrineItemCatalogMetadata?
     let buildIndexCount: Int?
-    let costIncludesBlueprint: Bool
     let buildsIntermediates: Bool
-    let usesOwnBlueprintRights: Bool
     let contractReferencesID: UUID?
-    let blueprintOfferCount: Int
-    let blueprintContractPriceRevision: UUID
+    let blueprintOfferRevision: UUID
+    let blueprintOwnershipRevision: UUID
     let inventionRevision: UUID
     let loyaltyOfferCount: Int
     let utcDay: Date
@@ -1231,12 +1236,10 @@ struct DoctrineStockView: View {
       historyRevision: runtime.tradeVolumeHistoriesRevision,
       metadata: metadata,
       buildIndexCount: runtime.plannerBuildTargetIndex?.count,
-      costIncludesBlueprint: costIncludesBlueprint,
       buildsIntermediates: buildsIntermediates,
-      usesOwnBlueprintRights: usesOwnBlueprintRights,
       contractReferencesID: runtime.opportunityContractReferences?.id,
-      blueprintOfferCount: runtime.opportunityBlueprintOffers.count,
-      blueprintContractPriceRevision: runtime.opportunityBlueprintContractPriceRevision,
+      blueprintOfferRevision: runtime.opportunityBlueprintOfferRevision,
+      blueprintOwnershipRevision: runtime.opportunityBlueprintOwnershipRevision,
       inventionRevision: runtime.opportunityInventionRevision,
       loyaltyOfferCount: loyaltyStoreBlueprintOffers.count,
       utcDay: MarketTypeVolumeHistory.utcDay(.now)
@@ -1254,9 +1257,7 @@ struct DoctrineStockView: View {
     )
     let snapshot = analysis
     let rowsByType = scanRowsAnalysisID == snapshot?.id ? scanRowsByType : [:]
-    let sheet = OpportunityCostInputs.costSheet(
-      includesBlueprint: costIncludesBlueprint
-    )
+    let sheet = OpportunityCostInputs.costSheet
     let contract = contractContext
     let homeFees = runtime.tradeHubFees(for: .home)
     let mainFees = runtime.tradeHubFees(for: .main)
@@ -1389,7 +1390,7 @@ struct DoctrineStockView: View {
 
   private func buildHelp(_ cost: StockSaleProductionCost?) -> String {
     guard let cost else { return "" }
-    return AppLocalization.format(
+    let text = AppLocalization.format(
       "%@ units in %@ runs, ME %@ / TE %@. Per unit: material %@ · installation %@ · Blueprint %@ · logistics %@.",
       formatInteger(cost.producedQuantity),
       formatInteger(Int64(cost.runs)),
@@ -1400,6 +1401,9 @@ struct DoctrineStockView: View {
       formatNumber(cost.blueprintCostPerUnit),
       formatNumber(cost.logisticsCostPerUnit)
     )
+    return cost.isBlueprintCostMissing
+      ? text + " " + AppLocalization.text(OpportunityBlueprintCostText.missing)
+      : text
   }
 
   private func importHelp(_ row: DoctrineStockRow) -> String {

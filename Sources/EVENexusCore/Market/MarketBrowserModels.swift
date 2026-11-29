@@ -242,10 +242,6 @@ public struct ManufacturingOpportunityCostSheet: Codable, Equatable, Sendable {
   public var includesInstallation: Bool
   public var includesSalesTax: Bool
   public var includesBrokerFee: Bool
-  /// Prices the Blueprint share of manufacturing rows without their own BPC
-  /// route from the median per-run price of public BPC contracts
-  /// (owner decision 28.11.2026; replaces the manual ISK per run).
-  public var includesBlueprintAllocation: Bool
   public var includesHauling: Bool
   public var haulingCostPerBatch: Double?
 
@@ -253,94 +249,148 @@ public struct ManufacturingOpportunityCostSheet: Codable, Equatable, Sendable {
     includesInstallation: Bool = true,
     includesSalesTax: Bool = true,
     includesBrokerFee: Bool = true,
-    includesBlueprintAllocation: Bool = false,
     includesHauling: Bool = false,
     haulingCostPerBatch: Double? = nil
   ) {
     self.includesInstallation = includesInstallation
     self.includesSalesTax = includesSalesTax
     self.includesBrokerFee = includesBrokerFee
-    self.includesBlueprintAllocation = includesBlueprintAllocation
     self.includesHauling = includesHauling
     self.haulingCostPerBatch = haulingCostPerBatch
   }
 }
 
-/// Median per-run price of the attributable BPC contracts of one Blueprint
-/// type. Each contract counts once; the median keeps single overpriced
-/// contracts from distorting the allocation.
-public struct ManufacturingOpportunityBlueprintContractPrice: Equatable,
-  Sendable
-{
-  public let medianPricePerRun: Double
-  public let contractCount: Int
+/// Own Blueprints of one type, counted for the opportunity costs
+/// (owner decision 29.11.2026).
+public struct ManufacturingOpportunityOwnedBlueprint: Equatable, Sendable {
+  /// Own BPOs at a manufacturing location of the Production Profile.
+  public var originalCount = 0
+  /// Own BPCs with unreserved runs at a manufacturing location.
+  public var copyCount = 0
+  /// Unreserved runs of those BPCs; runs reserved by active plans are taken.
+  public var copyRuns = 0
+  /// Own BPOs or BPCs at any other location; they do not count.
+  public var elsewhereCount = 0
 
-  public init(medianPricePerRun: Double, contractCount: Int) {
-    self.medianPricePerRun = medianPricePerRun
-    self.contractCount = contractCount
+  public init(
+    originalCount: Int = 0,
+    copyCount: Int = 0,
+    copyRuns: Int = 0,
+    elsewhereCount: Int = 0
+  ) {
+    self.originalCount = originalCount
+    self.copyCount = copyCount
+    self.copyRuns = copyRuns
+    self.elsewhereCount = elsewhereCount
   }
 
-  /// `nil` without an attributable BPC contract. Offers must already be
-  /// limited to the selected contract regions.
-  public static func median(
-    offers: [PublicContractSearchResult]
+  public static let empty = Self()
+}
+
+/// Own BPOs and BPCs per Blueprint type at the manufacturing locations of the
+/// Production Profile. Only a Blueprint there makes the row's Blueprint free;
+/// one at another location is reported but never counted
+/// (owner decision 29.11.2026).
+public struct ManufacturingOpportunityBlueprintOwnershipIndex: Equatable,
+  Sendable
+{
+  public let blueprints: [Int64: ManufacturingOpportunityOwnedBlueprint]
+  /// The Production Profile names at least one manufacturing location.
+  public let hasProductionLocation: Bool
+
+  public init(
+    blueprints: [Int64: ManufacturingOpportunityOwnedBlueprint],
+    hasProductionLocation: Bool
+  ) {
+    self.blueprints = blueprints
+    self.hasProductionLocation = hasProductionLocation
+  }
+
+  public func owned(blueprintTypeID: Int64) -> ManufacturingOpportunityOwnedBlueprint {
+    blueprints[blueprintTypeID] ?? .empty
+  }
+
+  /// `nil` without any Blueprint snapshot, because then nothing is known
+  /// about own Blueprints. A Blueprint inside a container is located by the
+  /// station or structure that holds the container (`rootLocationIDByItemID`);
+  /// without that mapping its own `locationID` is used. BPC runs reserved by
+  /// active plans are not available, as in the Planner.
+  public static func build(
+    snapshots: [[OwnedBlueprintInstance]],
+    rootLocationIDByItemID: [Int64: Int64],
+    productionLocationIDs: Set<Int64>,
+    reservations: [BlueprintRunReservation]
   ) -> Self? {
-    let perRunByContract = Dictionary(
-      grouping: offers.filter {
-        $0.isAttributableBlueprintOffer && $0.isBlueprintCopy == true
-          && ($0.runs ?? 0) > 0 && $0.effectiveContractPrice != nil
-      },
-      by: \.contractID
-    ).compactMap { _, duplicates -> Double? in
-      guard
-        let offer = duplicates.min(by: { $0.recordID < $1.recordID }),
-        let price = offer.effectiveContractPrice,
-        let runs = offer.runs, runs > 0
-      else { return nil }
-      let perRun = price / Double(runs)
-      return perRun.isFinite && perRun >= 0 ? perRun : nil
-    }.sorted()
-    guard !perRunByContract.isEmpty else { return nil }
-    let middle = perRunByContract.count / 2
-    let median =
-      perRunByContract.count.isMultiple(of: 2)
-      ? (perRunByContract[middle - 1] + perRunByContract[middle]) / 2
-      : perRunByContract[middle]
-    guard median.isFinite else { return nil }
+    guard !snapshots.isEmpty else { return nil }
+    let reservedRunsByItemID = Dictionary(
+      reservations.map { ($0.blueprintItemID, $0.runs) },
+      uniquingKeysWith: { lhs, rhs in
+        let total = lhs.addingReportingOverflow(rhs)
+        return total.overflow ? .max : total.partialValue
+      }
+    )
+    var blueprints: [Int64: ManufacturingOpportunityOwnedBlueprint] = [:]
+    var seenItemIDs = Set<Int64>()
+    for instance in snapshots.joined() where seenItemIDs.insert(instance.id).inserted {
+      let locationID = rootLocationIDByItemID[instance.id] ?? instance.locationID
+      let atProduction = productionLocationIDs.contains(locationID)
+      var owned = blueprints[instance.blueprintTypeID] ?? .empty
+      switch (instance.kind, atProduction) {
+      case (.original, true):
+        owned.originalCount += 1
+      case (.copy, true):
+        let runs = max(
+          0,
+          instance.runs - max(0, reservedRunsByItemID[instance.id, default: 0])
+        )
+        guard runs > 0 else { continue }
+        owned.copyCount += 1
+        let total = owned.copyRuns.addingReportingOverflow(runs)
+        owned.copyRuns = total.overflow ? .max : total.partialValue
+      case (.original, false), (.copy, false):
+        owned.elsewhereCount += 1
+      case (.unknown, _):
+        continue
+      }
+      blueprints[instance.blueprintTypeID] = owned
+    }
     return Self(
-      medianPricePerRun: median,
-      contractCount: perRunByContract.count
+      blueprints: blueprints,
+      hasProductionLocation: !productionLocationIDs.isEmpty
     )
   }
 }
 
-/// Blueprint allocation of a manufacturing row without its own BPC route,
-/// priced from the median per-run price of public BPC contracts. Without an
-/// attributable contract the row is calculated without a Blueprint share and
-/// marked "BPC cost missing" (owner decision 28.11.2026).
-public struct ManufacturingOpportunityBlueprintAllocation: Equatable,
+/// Cheapest BPO offers of one Blueprint type. Shown for reference only; a
+/// BPO purchase is never charged to an opportunity (owner decision
+/// 29.11.2026).
+public struct ManufacturingOpportunityBlueprintOriginalPrice: Equatable,
   Sendable
 {
-  /// `nil`: no attributable BPC contract in the selected contract regions.
-  public let price: ManufacturingOpportunityBlueprintContractPrice?
-  public let runs: Int
-  /// Median per run × runs; `0` while the BPC cost is missing.
-  public let cost: Double
-  /// The contract index is incomplete, so the median is provisional.
-  public let isProvisional: Bool
+  /// Lowest sell order at the Main-Hub market.
+  public let marketPrice: Double?
+  /// Lowest attributable BPO contract in the selected contract regions.
+  public let contractPrice: Double?
 
-  public var isMissing: Bool { price == nil }
+  public init(marketPrice: Double?, contractPrice: Double?) {
+    self.marketPrice = marketPrice
+    self.contractPrice = contractPrice
+  }
 
-  public init(
-    price: ManufacturingOpportunityBlueprintContractPrice?,
-    runs: Int,
-    isProvisional: Bool
-  ) {
-    self.price = price
-    self.runs = max(0, runs)
-    let value = price.map { $0.medianPricePerRun * Double(max(0, runs)) } ?? 0
-    self.cost = value.isFinite && value >= 0 ? value : 0
-    self.isProvisional = price != nil && isProvisional
+  public var lowestPrice: Double? {
+    [marketPrice, contractPrice].compactMap { $0 }.min()
+  }
+
+  /// Lowest price of the attributable BPO contracts; `nil` without one.
+  public static func lowestContractPrice(
+    offers: [PublicContractSearchResult]
+  ) -> Double? {
+    offers.compactMap { offer -> Double? in
+      guard offer.isAttributableBlueprintOffer, offer.isBlueprintCopy == false,
+        let price = offer.effectiveContractPrice, price.isFinite, price >= 0
+      else { return nil }
+      return price
+    }.min()
   }
 }
 
@@ -363,13 +413,10 @@ public struct ManufacturingOpportunityCostProjection: Equatable, Sendable {
   public var onwardTransportCost: Double? = nil
   /// Sale through a public contract instead of the market (P8).
   public var contract: ManufacturingOpportunityContractProjection? = nil
-  /// Acquisition of a Loyalty Store, Faction or Storyline BPC. `nil` when the
-  /// projection was made without a contract context.
+  /// How the row obtains its Blueprint: own Blueprint at the production
+  /// location or the cheapest acquisition. `nil` when the projection was made
+  /// without a contract context.
   public var blueprintAcquisition: ManufacturingOpportunityBlueprintAcquisition? =
-    nil
-  /// Blueprint allocation from the BPC contract median; `nil` while the
-  /// allocation is off, for reactions and when a BPC route prices the share.
-  public var blueprintContractAllocation: ManufacturingOpportunityBlueprintAllocation? =
     nil
 }
 
@@ -391,13 +438,9 @@ public struct ManufacturingOpportunityContractContext: Sendable {
   /// Invention estimates per invented Blueprint type; a missing entry means
   /// the estimate is not available yet, never free.
   public let inventionEstimates: [Int64: ManufacturingOpportunityInventionEstimate]
-  /// The user declared own BPCs: the purchase is not priced, the optional
-  /// Blueprint allocation applies instead.
-  public let usesOwnBlueprintRights: Bool
-  /// Median BPC contract price per run of every manufacturing Blueprint in
-  /// the same region scope; a missing entry means no attributable contract.
-  public let blueprintContractPrices:
-    [Int64: ManufacturingOpportunityBlueprintContractPrice]
+  /// Own Blueprints at the manufacturing locations; `nil` while no Blueprint
+  /// snapshot is known, so every Blueprint is acquired.
+  public let ownedBlueprints: ManufacturingOpportunityBlueprintOwnershipIndex?
 
   public init(
     references: PublicContractReferenceSnapshot?,
@@ -406,9 +449,7 @@ public struct ManufacturingOpportunityContractContext: Sendable {
     loyaltyStoreBlueprintTypeIDs: Set<Int64> = [],
     loyaltyStoreBlueprintOffers: [Int64: [LoyaltyStoreBlueprintOffer]] = [:],
     inventionEstimates: [Int64: ManufacturingOpportunityInventionEstimate] = [:],
-    usesOwnBlueprintRights: Bool = false,
-    blueprintContractPrices:
-      [Int64: ManufacturingOpportunityBlueprintContractPrice] = [:]
+    ownedBlueprints: ManufacturingOpportunityBlueprintOwnershipIndex? = nil
   ) {
     self.references = references
     self.contractFeeRate = contractFeeRate
@@ -416,8 +457,7 @@ public struct ManufacturingOpportunityContractContext: Sendable {
     self.loyaltyStoreBlueprintTypeIDs = loyaltyStoreBlueprintTypeIDs
     self.loyaltyStoreBlueprintOffers = loyaltyStoreBlueprintOffers
     self.inventionEstimates = inventionEstimates
-    self.usesOwnBlueprintRights = usesOwnBlueprintRights
-    self.blueprintContractPrices = blueprintContractPrices
+    self.ownedBlueprints = ownedBlueprints
   }
 }
 
@@ -490,31 +530,38 @@ public struct ManufacturingOpportunityLoyaltyStoreRoute: Equatable, Sendable {
   }
 }
 
-/// How a row obtains the Blueprint it needs. Loyalty Store, Faction and
-/// Storyline Blueprints exist only as BPCs that must be bought with Loyalty
-/// Points or from public contracts; their purchase is part of the cost.
+/// How a manufacturing row obtains its Blueprint (owner decision 29.11.2026):
+/// an own BPO or own BPC runs at a manufacturing location of the Production
+/// Profile cost nothing; the remaining runs are priced with the cheapest
+/// available route (BPC contracts, Loyalty Store with own LP, invention). A
+/// BPO purchase is shown for reference only and never charged.
 public struct ManufacturingOpportunityBlueprintAcquisition: Equatable,
   Sendable
 {
   public enum State: Equatable, Sendable {
-    /// Ordinary Blueprint; covered by the optional manual allocation.
+    /// Reaction: no Blueprint to acquire.
     case notRequired
-    /// BPC required, the user declared own BPCs.
-    case ownRights
-    /// BPC required and priced from attributable BPC contracts.
+    /// Own BPO or enough own BPC runs at the production location.
+    case owned
+    /// Remaining runs priced from attributable BPC contracts.
     case contract
-    /// BPC required and priced through the Loyalty Store with own LP.
+    /// Remaining runs priced through the Loyalty Store with own LP.
     case loyaltyStore
-    /// Tech II BPC priced by the expected invention cost.
+    /// Remaining runs priced by the expected invention cost.
     case invention
-    /// BPC required, neither a covering contract nor a usable LP route.
+    /// Ordinary Blueprint without own copy and without a covering BPC
+    /// contract: calculated without a Blueprint share and marked.
+    case costMissing
+    /// BPC-only Blueprint (Tech II/III, Loyalty Store, Faction, Storyline)
+    /// without a usable route: cost and profit stay unavailable.
     case unavailable
   }
 
   public let state: State
-  /// Allocated ISK for the used runs; `0` for `notRequired`/`ownRights`,
-  /// `nil` while unavailable.
+  /// Allocated ISK for the acquired runs; `0` for `notRequired`, `owned`
+  /// and `costMissing`, `nil` while unavailable.
   public let cost: Double?
+  /// Runs still to acquire after the own BPC runs at the production location.
   public let requiredRuns: Int
   public let coveredRuns: Int
   public let contractCount: Int
@@ -534,8 +581,18 @@ public struct ManufacturingOpportunityBlueprintAcquisition: Equatable,
   public var inventionCost: Double? = nil
   /// The row needs invention (Tech II/III).
   public var requiresInvention = false
+  /// The Blueprint exists only as a BPC (Tech II/III, Loyalty Store, Faction,
+  /// Storyline); without a route its cost stays unavailable.
+  public var requiresBlueprintCopy = false
+  /// Runs of the row.
+  public var totalRuns = 0
+  /// Runs covered by own Blueprints at the production location.
+  public var ownedRuns = 0
+  /// Own Blueprints of this type; `nil` while no Blueprint snapshot is known.
+  public var owned: ManufacturingOpportunityOwnedBlueprint? = nil
 
   public var isRequired: Bool { state != .notRequired }
+  public var isCostMissing: Bool { state == .costMissing }
 }
 
 public enum ManufacturingOpportunityBlueprintAcquisitionProjector {
@@ -567,18 +624,6 @@ public enum ManufacturingOpportunityBlueprintAcquisitionProjector {
     return productionClass == .techII || productionClass == .techIII
   }
 
-  /// Rows whose Blueprint must be bought, earned with LP or invented.
-  public static func requiresAcquisition(
-    row: ManufacturingOpportunityRow,
-    loyaltyStoreBlueprintTypeIDs: Set<Int64>
-  ) -> Bool {
-    requiresInvention(row: row)
-      || requiresBlueprintCopy(
-        row: row,
-        loyaltyStoreBlueprintTypeIDs: loyaltyStoreBlueprintTypeIDs
-      )
-  }
-
   /// ESI does not state the runs of a Loyalty Store BPC. The most frequent
   /// run count of unresearched contract BPCs of the same type is used;
   /// without contract evidence one run per BPC is assumed, which can only
@@ -603,23 +648,12 @@ public enum ManufacturingOpportunityBlueprintAcquisitionProjector {
     row: ManufacturingOpportunityRow,
     context: ManufacturingOpportunityContractContext
   ) -> ManufacturingOpportunityBlueprintAcquisition {
-    let requiredRuns = max(0, row.runs)
-    let isProvisional =
-      !(context.references?.hasCompleteSearchCoverage ?? false)
-    let estimate = context.inventionEstimates[row.blueprintTypeID]
-    let needsInvention =
-      requiresInvention(row: row) && estimate?.isInvented != false
-    guard
-      needsInvention
-        || requiresBlueprintCopy(
-          row: row,
-          loyaltyStoreBlueprintTypeIDs: context.loyaltyStoreBlueprintTypeIDs
-        )
-    else {
+    let totalRuns = max(0, row.runs)
+    guard row.effectiveActivityKind == .manufacturing else {
       return ManufacturingOpportunityBlueprintAcquisition(
         state: .notRequired,
         cost: 0,
-        requiredRuns: requiredRuns,
+        requiredRuns: 0,
         coveredRuns: 0,
         contractCount: 0,
         purchasePrice: nil,
@@ -628,15 +662,35 @@ public enum ManufacturingOpportunityBlueprintAcquisitionProjector {
         loyaltyStore: nil
       )
     }
+    let isProvisional =
+      !(context.references?.hasCompleteSearchCoverage ?? false)
+    let estimate = context.inventionEstimates[row.blueprintTypeID]
+    let needsInvention =
+      requiresInvention(row: row) && estimate?.isInvented != false
+    let needsCopy =
+      needsInvention
+      || requiresBlueprintCopy(
+        row: row,
+        loyaltyStoreBlueprintTypeIDs: context.loyaltyStoreBlueprintTypeIDs
+      )
+    // Own Blueprints count only at a manufacturing location: a BPO covers
+    // every run, BPCs their unreserved runs; only the rest is acquired.
+    let owned = context.ownedBlueprints?.owned(blueprintTypeID: row.blueprintTypeID)
+    let ownedRuns =
+      owned.map { $0.originalCount > 0 ? totalRuns : min(totalRuns, $0.copyRuns) }
+      ?? 0
+    let requiredRuns = totalRuns - ownedRuns
     let contractOffers = context.blueprintOffers[row.blueprintTypeID] ?? []
-    let selection = ProductionTreeBPCContractSelector.select(
-      requiredRuns: requiredRuns,
-      from: contractOffers
-    ).flatMap { selection in
-      selection.coveredRuns >= requiredRuns && selection.coveredRuns > 0
-        && selection.totalPrice.isFinite && selection.totalPrice >= 0
-        ? selection : nil
-    }
+    let selection =
+      requiredRuns > 0
+      ? ProductionTreeBPCContractSelector.select(
+        requiredRuns: requiredRuns,
+        from: contractOffers
+      ).flatMap { selection in
+        selection.coveredRuns >= requiredRuns && selection.coveredRuns > 0
+          && selection.totalPrice.isFinite && selection.totalPrice >= 0
+          ? selection : nil
+      } : nil
     // Runs left on a bought BPC keep their value for a later batch, so only
     // the used share is charged to this scenario.
     let contractCost = selection.flatMap { selection -> Double? in
@@ -674,9 +728,15 @@ public enum ManufacturingOpportunityBlueprintAcquisitionProjector {
       acquisition.invention = needsInvention ? estimate : nil
       acquisition.inventionCost = inventionCost
       acquisition.requiresInvention = needsInvention
+      acquisition.requiresBlueprintCopy = needsCopy
+      acquisition.totalRuns = totalRuns
+      acquisition.ownedRuns = ownedRuns
+      acquisition.owned = owned
       return acquisition
     }
-    if context.usesOwnBlueprintRights { return result(.ownRights, cost: 0) }
+    guard requiredRuns > 0 else {
+      return result(ownedRuns > 0 ? .owned : .notRequired, cost: 0)
+    }
     // The LP route counts only with enough LP of a known character. The
     // cheapest available route is priced.
     let loyaltyCost: Double? =
@@ -688,7 +748,10 @@ public enum ManufacturingOpportunityBlueprintAcquisitionProjector {
         loyaltyCost.map { (.loyaltyStore, $0) },
       ].compactMap { $0 }
     guard let cheapest = routes.min(by: { $0.1 < $1.1 }) else {
-      return result(.unavailable, cost: nil)
+      // A BPC-only Blueprint is never free; an ordinary one is calculated
+      // without a Blueprint share and marked (owner decision 29.11.2026).
+      return needsCopy
+        ? result(.unavailable, cost: nil) : result(.costMissing, cost: 0)
     }
     return result(cheapest.0, cost: cheapest.1)
   }
@@ -2478,7 +2541,7 @@ public enum ManufacturingOpportunityAnalyzer {
   /// Current wording of the Blueprint cost scope; saved scans keep their
   /// old message, so the view shows this text for the code instead.
   public static let blueprintCostScopeMessage =
-    "Ordinary manufacturing Blueprints are excluded unless Blueprint allocation is enabled under Costs and budget; it then uses the median price per run of BPC contracts in the selected contract regions. Without such a contract the row is calculated without a Blueprint share and marked as BPC cost missing. Reactions do not use Blueprint allocation. Logistics, installation, sales tax and broker fee use the saved Profile configuration automatically."
+    "Blueprint cost follows own Blueprints: an own BPO or own BPC runs at a manufacturing location of the Production Profile cost nothing; the remaining runs are priced with the cheapest route (BPC contracts in the selected contract regions, Loyalty Store with own LP or invention). A BPO is shown for reference only. Without a route, Tech II/III, Loyalty Store, Faction and Storyline Blueprints keep cost and profit unavailable; other Blueprints are marked as BPC cost missing. Reactions have no Blueprint cost. Logistics, installation, sales tax and broker fee use the saved Profile configuration automatically."
 
   public static func analyze(
     definitions: [BlueprintDefinition],
@@ -4386,22 +4449,6 @@ public enum ManufacturingOpportunityScenarioProjector {
     return projection
   }
 
-  /// Blueprint allocation from the BPC contract median of the row's
-  /// Blueprint; `nil` while the allocation is off or for reactions.
-  public static func blueprintContractAllocation(
-    for row: ManufacturingOpportunityRow,
-    sheet: ManufacturingOpportunityCostSheet,
-    contract: ManufacturingOpportunityContractContext?
-  ) -> ManufacturingOpportunityBlueprintAllocation? {
-    guard sheet.includesBlueprintAllocation, row.supportsBlueprintEfficiency
-    else { return nil }
-    return ManufacturingOpportunityBlueprintAllocation(
-      price: contract?.blueprintContractPrices[row.blueprintTypeID],
-      runs: row.runs,
-      isProvisional: !(contract?.references?.hasCompleteSearchCoverage ?? false)
-    )
-  }
-
   /// Market costs plus the public-contract sale of the same scenario.
   public static func costs(
     for row: ManufacturingOpportunityRow,
@@ -4415,8 +4462,7 @@ public enum ManufacturingOpportunityScenarioProjector {
       for: row,
       sheet: sheet,
       logisticsCost: logistics.cost,
-      blueprintAcquisition: acquisition,
-      contract: contract
+      blueprintAcquisition: acquisition
     )
     projection.onwardTransportCost = logistics.onwardTransportCost
     projection.blueprintAcquisition = acquisition
@@ -4790,30 +4836,22 @@ public enum ManufacturingOpportunityScenarioProjector {
     for row: ManufacturingOpportunityRow,
     sheet: ManufacturingOpportunityCostSheet,
     logisticsCost: Double?,
-    blueprintAcquisition: ManufacturingOpportunityBlueprintAcquisition? = nil,
-    contract: ManufacturingOpportunityContractContext? = nil
+    blueprintAcquisition: ManufacturingOpportunityBlueprintAcquisition? = nil
   ) -> ManufacturingOpportunityCostProjection {
     let installation = selected(
       sheet.includesInstallation,
       value: row.installationCost
     )
-    // A priced or unavailable BPC purchase replaces the allocation so the
-    // Blueprint is never charged twice. A missing contract median keeps the
-    // row calculated without a Blueprint share; the allocation marks it.
-    let contractAllocation: ManufacturingOpportunityBlueprintAllocation?
-    let blueprintAllocation: Double?
-    switch blueprintAcquisition?.state {
-    case .contract?, .loyaltyStore?, .invention?, .unavailable?:
-      contractAllocation = nil
-      blueprintAllocation = blueprintAcquisition?.cost
-    case .notRequired?, .ownRights?, nil:
-      contractAllocation = blueprintContractAllocation(
-        for: row,
-        sheet: sheet,
-        contract: contract
-      )
-      blueprintAllocation = contractAllocation?.cost ?? 0
-    }
+    // The acquired runs are charged; an unavailable BPC-only route keeps the
+    // total unavailable. Own Blueprints and a missing BPC cost add nothing;
+    // the acquisition marks the missing cost.
+    let blueprintAllocation: Double? =
+      switch blueprintAcquisition?.state {
+      case .contract?, .loyaltyStore?, .invention?, .unavailable?:
+        blueprintAcquisition?.cost
+      case .notRequired?, .owned?, .costMissing?, nil:
+        0
+      }
     let totalCost = sum([
       row.materialCost,
       installation,
@@ -4843,7 +4881,7 @@ public enum ManufacturingOpportunityScenarioProjector {
         $0 > 0 ? finite(acceptedProfit / $0) : nil
       }
     }
-    var projection = ManufacturingOpportunityCostProjection(
+    return ManufacturingOpportunityCostProjection(
       materialCost: row.materialCost,
       installationCost: installation,
       blueprintAllocation: blueprintAllocation,
@@ -4858,8 +4896,6 @@ public enum ManufacturingOpportunityScenarioProjector {
       iskPerHour: iskPerHour,
       iskPerCubicMeter: iskPerCubicMeter
     )
-    projection.blueprintContractAllocation = contractAllocation
-    return projection
   }
 
   private static func unavailableLogistics(

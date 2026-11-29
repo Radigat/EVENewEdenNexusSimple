@@ -2089,8 +2089,8 @@ Dauer und Installation. Der Produktfilter **Reaktionen** prüft die tatsächlich
 SDE-Aktivität und nicht mehr den zufälligen Kategorie- oder Gruppennamen.
 
 Reaktionen besitzen weder ME noch TE; beide Spalten zeigen deshalb **—** und
-sind nicht editierbar. Eine optionale Blueprint-Umlage betrifft nur
-Manufacturing-Runs und wird Reaktionsformeln nie zugerechnet. Fehlt eine aktive
+sind nicht editierbar. Blaupausenkosten betreffen nur Manufacturing-Runs und
+werden Reaktionsformeln nie zugerechnet. Fehlt eine aktive
 Verkaufsorder am exakten Main Hub, bleibt das vollständige Produkt als
 Kandidatenzeile sichtbar. Erlös, Gewinn und davon abhängige Kennzahlen bleiben
 dann mit konkreter Ursache unverfügbar, statt dass das Produkt aus dem Katalog
@@ -2158,8 +2158,8 @@ Main-Hub-Chancen.
   Mindest-Tagesbedarf, Mindestwerte (ROI, ISK/h, Gewinn bzw. tägliches
   Gewinnpotenzial samt Umschalter), Blaupausenfilter, Materialbudget und
   Aufklappzustände sind
-  dadurch vom Main Hub getrennt. Favoriten, Blueprint-Umlage und der
-  Corporation-Hangar-Schalter gelten für beide Hubs gemeinsam.
+  dadurch vom Main Hub getrennt. Favoriten, Zwischenprodukte selbst bauen und
+  der Corporation-Hangar-Schalter gelten für beide Hubs gemeinsam.
 - **Texte:** Kopfzeile, Leerzustand, Fortschritt, Markt- und
   Bedarfsgrundlage sowie Verkaufswarnungen nennen den Home Hub. Warnungen zu
   Materialkäufen nennen weiter den Main Hub, weil dort eingekauft wird.
@@ -2332,7 +2332,7 @@ Tagesbedarf. Ohne gespeicherten Scan ist die Schaltfläche ausgegraut. Der Stand
 des Scans steht als **Aktualisiert …** dauerhaft im Seitenkopf unter dem
 Schalter für automatische Aktualisierungen. Allgemeine Hinweise sind Hinweise
 der Stufe „Information“ (etwa Tagesbedarf als Untergrenze) und die feste Regel
-zur Blueprint-Umlage. Alle übrigen Scan-Warnungen, unaufgelöste
+zu den Blaupausenkosten. Alle übrigen Scan-Warnungen, unaufgelöste
 Produktionsorte und Nachfragefehler bleiben in einer schmalen Warnfläche über
 dem Kalkulator immer sichtbar; ohne solche Warnungen entfällt die Fläche. Die
 sortierbaren Kennzahlen erklären weiterhin ihre Quelle und
@@ -2646,15 +2646,31 @@ Vertragsgewinn werden nicht gefiltert. Die Mindestwerte gelten auch für
 Gesamtkosten bestehen aus Material-Wiederbeschaffungswert, Installation,
 Blueprint-Anteil und den erforderlichen Wegen der Profillogistik.
 
-Blueprint-Anteil: Loyalty-Store-, Fraktions- und Storyline-Blaupausen gibt es
-nur als BPC. Eine Manufacturing-Zeile braucht einen BPC-Kauf, wenn ihre
-Blaupause im zuletzt geladenen LP-Store-Katalog angeboten wird oder ihr Produkt
-Fraktion (Metagruppe 4) oder Storyline (Metagruppe 3) ist. Erste Route: Aus dem
-lokalen Vertragsindex wählt die App die günstigste Abdeckung aus
+Blueprint-Anteil (Eigentümerentscheid 29.11.2026, gilt für Main-, Home- und
+Coalition-Hub-Chancen, Dashboard Top 5, Doktrin-Bedarf und
+Lagerverkauf-Abgleich): Jede Manufacturing-Zeile prüft zuerst die eigenen
+Blaupausen. Eine eigene BPO an einem Fertigungsstandort des Produktionsprofils
+deckt alle Runs; eigene BPCs dort decken ihre freien Runs, also abzüglich der
+Runs, die aktive Pläne reserviert haben. Blaupausen in Containern zählen über
+die Station oder Struktur, in der der Container liegt. Eigene Blaupausen an
+anderen Orten zählen nicht; die Zeilendetails nennen sie als Hinweis. Gedeckte
+Runs kosten nichts. Nur die übrigen Runs werden beschafft. Grundlage sind die
+Blaupausenstände aller synchronisierten Charaktere; ohne Blaupausenstand wird
+jede Blaupause beschafft und das Detail nennt den Besitz unbekannt.
+
+Für die übrigen Runs wird die günstigste nutzbare Route eingepreist. Erste
+Route: Aus dem lokalen Vertragsindex wählt die App die günstigste Abdeckung aus
 zuordenbaren BPC-Verträgen (Item Exchange, genau eine BPC, Runs, ME und TE
-bekannt) in den gewählten **Vertragsregionen**. Der Kostenanteil ist der
-Kaufpreis mal genutzte Runs / gekaufte Runs; restliche Runs behalten ihren
-Wert für eine spätere Charge.
+bekannt) in den gewählten **Vertragsregionen**, höchstens 500 je Blaupause. Der
+Kostenanteil ist der Kaufpreis mal genutzte Runs / gekaufte Runs; restliche
+Runs behalten ihren Wert für eine spätere Charge. Eine BPO wird nicht
+eingerechnet: Die günstigste BPO (Verkaufsorder am Main-Hub-Markt bzw.
+zuordenbarer BPO-Vertrag in den Vertragsregionen) steht nur als Vergleich im
+Mouse-Over und in den Zeilendetails.
+
+Loyalty-Store-, Fraktions- und Storyline-Blaupausen gibt es nur als BPC. Das
+gilt, wenn die Blaupause im zuletzt geladenen LP-Store-Katalog angeboten wird
+oder ihr Produkt Fraktion (Metagruppe 4) oder Storyline (Metagruppe 3) ist.
 
 Tech-II- und Tech-III-Zeilen (Metagruppe 2 bzw. 14) brauchen eine erfundene
 BPC. Ihre Route ist die erwartete Erfindung ohne Decryptor, je Versuch:
@@ -2686,42 +2702,35 @@ Die LP-Route zählt nur, wenn ein Charakter bei der Corporation genug LP hat
 Charaktersynchronisierung, gespeichert in
 `market/character-loyalty-points.json`). Unbekannte LP (Scope fehlt oder noch
 nicht synchronisiert) sind kein Guthaben von null. Eingepreist wird die
-günstigste nutzbare Route (Erfindung, Vertrag oder LP-Store); ohne nutzbare
-Route bleiben Kosten, Gewinn und
-davon abhängige Kennzahlen unverfügbar. Der BPC-Kauf ersetzt die
-Blueprint-Umlage. Mit **Eigene BPCs vorhanden** unter Kosten und Budget wird
-der Kauf nicht eingepreist; dann gilt die optionale Blueprint-Umlage.
+günstigste nutzbare Route (Erfindung, Vertrag oder LP-Store).
 
-Die Zeilendetails zeigen den Abschnitt **Blaupausenbeschaffung**: gewählte
-Route, Erfindung mit Kosten je Versuch, Erfolgschance, Runs je Erfolg und
-Gesamtbetrag, Vertragsroute, LP-Route mit Corporation, Käufen, Runs, LP, Store-Kosten,
-Pflichtgegenständen, LP-Wert und Gesamtanteil sowie ob der Charakter mit den
-meisten LP genug LP und genug Wallet-ISK für Store-Kosten und
-Pflichtgegenstände hat. Der Mouse-Over der Kostenzelle fasst den BPC-Anteil
-zusammen; die Kostenkennzahl heißt dann **BPC-Kauf**. Bei einem unvollständigen
-Vertragsindex ist der Vertragspreis vorläufig. Alle übrigen Blaupausen nutzen
-weiterhin die optionale Blueprint-Umlage.
+Ohne nutzbare Route gilt: Bei Tech-II/III-, LP-Store-, Fraktions- und
+Storyline-Blaupausen bleiben Kosten, Gewinn und davon abhängige Kennzahlen
+unverfügbar. Alle übrigen Blaupausen (vor allem Tech I) werden ohne
+Blueprint-Anteil gerechnet und als **BPC-Kosten fehlen** markiert: Hinweis
+unter den Kosten in der Tabelle, in den Zeilendetails und im Mouse-Over.
+Kosten sind dann zu niedrig, Gewinn, ROI und ISK-Raten zu hoch; diese Zeilen
+können alle Filter passieren. Das gilt auch, solange der Vertragsindex nicht
+bereit ist oder kein Vertrag alle übrigen Runs deckt. Reaktionen haben keine
+Blaupausenkosten.
 
-**Blueprint-Umlage einbeziehen** (Kosten und Budget, für alle Hubs gemeinsam)
-berechnet jeder Manufacturing-Zeile ohne eigene BPC-Route (vor allem Tech I)
-und bei **Eigene BPCs vorhanden** den Median-Preis je Run der BPC-Verträge
-ihrer Blaupause mal Runs der Zeile. Grundlage sind die zuordenbaren
-BPC-Verträge (Item Exchange, genau eine BPC, Runs, ME und TE bekannt) im
-lokalen Vertragsindex, in den gewählten **Vertragsregionen**, höchstens 500 je
-Blaupause; jeder Vertrag zählt einmal mit Preis / Runs, unabhängig von ME und
-TE. Der Median hält einzelne überteuerte Verträge aus der Umlage; bei gerader
-Anzahl ist er der Mittelwert der beiden mittleren Werte. Gibt es keinen
-solchen Vertrag (auch solange der Vertragsindex nicht bereit ist), wird die
-Zeile ohne Blueprint-Anteil gerechnet und als **BPC-Kosten fehlen** markiert:
-Hinweis unter den Kosten in der Tabelle, in den Zeilendetails und im
-Mouse-Over. Kosten sind dann zu niedrig, Gewinn, ROI und ISK-Raten zu hoch;
-diese Zeilen können alle Filter passieren. Bei unvollständigem Vertragsindex
-ist der Median vorläufig (≈). Reaktionen haben keine Blueprint-Umlage. Die
-Mediane werden beim Laden der Vertragsangaben für alle Manufacturing-Zeilen
-berechnet, unabhängig vom Schalter. Die frühere manuelle Eingabe „ISK je Run“
-entfällt; ein alter gespeicherter Betrag wird nicht mehr gelesen. Dieselbe
-Umlage gilt im Doktrin-Bedarf und im Lagerverkauf-Abgleich, deren
-Einstellungszeile „Blueprint-Anteil Median der BPC-Verträge“ bzw. „aus“ nennt.
+Einen Schalter für Blaupausenkosten gibt es nicht. Unter Kosten und Budget
+steht der Hinweis **Blaupausenkosten automatisch** mit der Regel im
+Mouse-Over; **So wirken die Filter** erklärt sie ebenso.
+
+Die Zeilendetails zeigen die Kennzahl **Blaupausenkosten** und den Abschnitt
+**Blaupausenbeschaffung**: gewählte Route oder eigene Blaupause, Abdeckung
+durch eigene BPO bzw. BPC-Runs am Produktionsort, Hinweis auf eigene
+Blaupausen an anderen Orten, für die übrigen Runs Erfindung mit Kosten je
+Versuch, Erfolgschance, Runs je Erfolg und Gesamtbetrag, Vertragsroute,
+LP-Route mit Corporation, Käufen, Runs, LP, Store-Kosten, Pflichtgegenständen,
+LP-Wert und Gesamtanteil sowie ob der Charakter mit den meisten LP genug LP und
+genug Wallet-ISK für Store-Kosten und Pflichtgegenstände hat, und die BPO zum
+Vergleich. Die LP-Angaben erscheinen nur bei BPC-Blaupausen. Der Mouse-Over
+der Kostenzelle fasst den Blueprint-Anteil zusammen. Bei einem unvollständigen
+Vertragsindex ist der Vertragspreis vorläufig. Doktrin-Bedarf und
+Lagerverkauf-Abgleich nennen in ihrer Einstellungszeile dieselbe Regel; dort
+erscheint **BPC-Kosten fehlen** im Mouse-Over der Baukosten.
 
 Jeder Spaltenkopf der Chancentabelle erklärt seine Berechnung im Mouse-Over.
 Der Bruttoerlös ist der niedrigste aktive Verkaufsorderpreis am exakten Main

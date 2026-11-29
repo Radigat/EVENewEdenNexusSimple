@@ -872,7 +872,8 @@ Entscheide: [DECISIONS.md](Documentation/Consolidation/DECISIONS.md).
 
 ## Hub-Chancen: BPC-Umlage aus Vertragsmedian und Mindestwert-Slider (28.11.2026)
 
-- **Blueprint-Umlage:** Der Schalter „Blueprint-Umlage einbeziehen“ rechnet
+- **Blueprint-Umlage (abgelöst am 29.11.2026, siehe „Hub-Chancen:
+  Blaupausenkosten aus eigenem Besitz“):** Der Schalter „Blueprint-Umlage einbeziehen“ rechnete
   Fertigungszeilen ohne eigene BPC-Route (vor allem T1, auch bei „Eigene BPCs
   vorhanden“) mit dem Median je Run der BPC-Verträge in den gewählten
   Vertragsregionen. Ohne Vertrag wird ohne Blueprint-Anteil gerechnet und
@@ -890,6 +891,23 @@ Entscheide: [DECISIONS.md](Documentation/Consolidation/DECISIONS.md).
   `dev-diary.md`). Nicht geprüft: Ansicht in der laufenden App, Mediane und
   Blaupausenquellen mit dem echten Vertragsindex und Blueprint-Sync. Offen: Sichtprüfung und Abnahme durch den
   Eigentümer; Commit nur auf Auftrag.
+
+## Hub-Chancen: Blaupausenkosten aus eigenem Besitz (29.11.2026)
+
+- **Regel:** Eigene BPO oder freie eigene BPC-Runs an einem Fertigungsstandort
+  des Produktionsprofils (auch in Containern, abzüglich Planreservierungen)
+  kosten nichts. Die übrigen Runs jeder Fertigungszeile werden über die
+  günstigste Route eingepreist (BPC-Verträge, LP-Store mit eigenen LP,
+  Erfindung). BPO nur als Vergleich. Tech I ohne Route: ohne Anteil gerechnet
+  und „BPC-Kosten fehlen“; BPC-Blaupausen ohne Route: unverfügbar.
+- **Bedienung:** Schalter „Eigene BPCs vorhanden“ und „Blueprint-Umlage
+  einbeziehen“ entfallen, Hinweis „Blaupausenkosten automatisch“. Gilt für
+  Main-, Home- und Coalition-Hub-Chancen, Dashboard Top 5, Doktrin-Bedarf und
+  Lagerverkauf-Abgleich.
+- **Stand:** implementiert und automatisch geprüft (Nachweise in
+  `dev-diary.md`). Nicht geprüft: Ansicht in der laufenden App mit echtem
+  Scan, Blueprint-Sync und Vertragsindex. Offen: Sichtprüfung und Abnahme
+  durch den Eigentümer; Commit nur auf Auftrag.
 
 ## Logistik: JF-Service-Routen (28.11.2026)
 

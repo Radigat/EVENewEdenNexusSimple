@@ -1283,3 +1283,45 @@ aus dem SDE). Sein Tooltip nennt die Übergabe der Zeile mit dem bisherigen Text
 der Schaltfläche; der Tooltip der Spalte „Gegenstand“ erwähnt den Hammer. Die
 Texte „Add to Planner“ und der Tooltip der Spalte „Aufgabe“ sind aus beiden
 Sprachdateien entfernt.
+
+### Ergänzung 29.11.2026: Hub-Chancen – Blaupausenkosten aus eigenem Besitz oder günstigster Beschaffung
+
+Auftrag (Eigentümer-Screenshot Home-Hub-Chancen): In Main-, Home- und
+Coalition-Hub-Chancen müssen die BPCs in die Kosten einfließen. Besitzt der
+Eigentümer die Blaupause am Produktionsstandort (BPO oder BPC), entstehen keine
+Kosten; sonst muss sie beschafft werden, etwa eine Gila-BPC aus öffentlichen
+Verträgen, damit der Vergleich stimmt.
+
+Eigentümerentscheide per Rückfrage:
+
+1. Die Schalter „Eigene BPCs vorhanden“ und „Blueprint-Umlage einbeziehen“
+   entfallen; die Blaupausenkosten ergeben sich automatisch. Damit ist die
+   Median-Umlage vom 28.11.2026 abgelöst.
+2. Eine BPO wird nur angezeigt, nicht eingerechnet. Eingerechnet werden
+   BPC-Verträge, LP-Store mit eigenen LP und Erfindung.
+3. Als vorhanden zählen nur Blaupausen an einem Fertigungsstandort des
+   Produktionsprofils (auch in Containern). Blaupausen anderswo zählen nicht,
+   werden aber als Hinweis genannt.
+4. Eine Tech-I-Blaupause ohne eigene Kopie und ohne deckenden BPC-Vertrag wird
+   ohne Blueprint-Anteil gerechnet und als „BPC-Kosten fehlen“ markiert (wie
+   die Regel vom 28.11.2026). BPC-Blaupausen (Tech II/III, LP-Store, Fraktion,
+   Storyline) ohne Route bleiben wie bisher unverfügbar.
+
+Von Claude festgelegt: Eigene BPC-Runs am Produktionsort zählen abzüglich der
+Runs, die aktive Pläne reservieren (Planer-Regel); nur die übrigen Runs werden
+beschafft. Eine BPO am Produktionsort deckt alle Runs. Der Containerbezug läuft
+über `AssetWarehouse.rootLocationsByItemID()`, ohne Zuordnung gilt die
+`locationID` der Blaupause. Fertigungsstandorte sind alle Orte des
+Produktionsprofils mit Fertigung. Ohne Blaupausenstand eines Charakters gilt der
+Besitz als unbekannt und jede Blaupause wird beschafft. Für Tech I gilt dieselbe
+Vertragsauswahl wie bisher für BPC-Blaupausen (günstigste Abdeckung, Anteil der
+genutzten Runs) statt des Medians; deckt kein Vertrag alle übrigen Runs, gilt
+„BPC-Kosten fehlen“. Die Regel gilt gemeinsam für Hub-Chancen, Dashboard Top 5,
+Doktrin-Bedarf und Lagerverkauf-Abgleich, weil sie dieselbe Kostenrechnung und
+dieselben gespeicherten Schalter nutzten. Die UserDefaults-Schlüssel
+`market-opportunities.cost.blueprint.enabled` und
+`market-opportunities.cost.blueprint.own-rights` bleiben unangetastet, werden
+aber nicht mehr gelesen. Die BPO zum Vergleich ist die günstigste
+Verkaufsorder am Main-Hub-Markt bzw. der günstigste zuordenbare BPO-Vertrag in
+den Vertragsregionen. Nicht mehr verwendete Texte der alten Schalter und der
+Umlage sind aus beiden Sprachdateien entfernt.

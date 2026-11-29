@@ -307,6 +307,9 @@ public struct StockSaleProductionCost: Equatable, Sendable {
   public let logisticsCostPerUnit: Double?
   public let costPerUnit: Double?
   public let warnings: [DomainWarning]
+  /// No own Blueprint at the production location and no BPC contract covers
+  /// the runs: the cost contains no Blueprint share (owner decision 29.11.2026).
+  public var isBlueprintCostMissing = false
 }
 
 public enum StockSaleProductionCostProjector {
@@ -382,7 +385,7 @@ public enum StockSaleProductionCostProjector {
     func perUnit(_ value: Double?) -> Double? {
       value.flatMap { $0.isFinite ? $0 / produced : nil }
     }
-    return StockSaleProductionCost(
+    var cost = StockSaleProductionCost(
       runs: row.runs,
       producedQuantity: row.producedQuantity,
       materialEfficiency: row.displayedMaterialEfficiency,
@@ -394,6 +397,8 @@ public enum StockSaleProductionCostProjector {
       costPerUnit: perUnit(costs.totalCost),
       warnings: row.warnings + logistics.warnings
     )
+    cost.isBlueprintCostMissing = costs.blueprintAcquisition?.isCostMissing == true
+    return cost
   }
 }
 

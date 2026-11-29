@@ -11,17 +11,16 @@ struct StockSaleComparisonView: View {
   @Environment(\.modelContext) private var modelContext
   @Query(sort: \StoredCharacter.characterName)
   private var characters: [StoredCharacter]
+  /// Active plans reserve BPC runs, like in the Hub opportunities.
+  @Query(filter: #Predicate<StoredPlan> { $0.isActive })
+  private var activePlans: [StoredPlan]
 
   @AppStorage("stock-sale.hub-role", store: AppDefaults.store)
   private var hubRoleRawValue = OpportunityHubRole.main.rawValue
   // New production follows the Hub opportunity settings (owner decision
-  // 25.10.2026), so these keys are shared with that view.
-  @AppStorage("market-opportunities.cost.blueprint.enabled", store: AppDefaults.store)
-  private var costIncludesBlueprint = false
+  // 25.10.2026), so this key is shared with that view.
   @AppStorage("market-opportunities.cost.builds-intermediates", store: AppDefaults.store)
   private var buildsIntermediates = true
-  @AppStorage("market-opportunities.cost.blueprint.own-rights", store: AppDefaults.store)
-  private var usesOwnBlueprintRights = false
 
   @AppStorage("stock-sale.shows-cost-details", store: AppDefaults.store)
   private var showsCostDetails = true
@@ -95,6 +94,19 @@ struct StockSaleComparisonView: View {
             ManufacturingOpportunityBlueprintAcquisitionProjector.requiresInvention(row:)
           ).map(\.blueprintTypeID)
         )
+      )
+    }
+    .task(
+      id: OpportunityBlueprintOwnershipInputs.trigger(
+        runtime: runtime,
+        characters: characters,
+        activePlans: activePlans
+      )
+    ) {
+      await OpportunityBlueprintOwnershipInputs.load(
+        runtime: runtime,
+        characters: characters,
+        activePlans: activePlans
       )
     }
     .task(id: loyaltyOfferTrigger) {
@@ -318,12 +330,8 @@ struct StockSaleComparisonView: View {
 
   private var assumptionText: String {
     AppLocalization.format(
-      "Hub opportunity settings: build intermediates yourself %@ · own BPCs available %@ · Blueprint allocation %@.",
-      AppLocalization.text(buildsIntermediates ? "on" : "off"),
-      AppLocalization.text(usesOwnBlueprintRights ? "on" : "off"),
-      AppLocalization.text(
-        costIncludesBlueprint ? "median of the BPC contracts" : "off"
-      )
+      "Hub opportunity settings: build intermediates yourself %@ · Blueprint cost from own Blueprints at the production location, otherwise the cheapest acquisition.",
+      AppLocalization.text(buildsIntermediates ? "on" : "off")
     )
   }
 
@@ -720,12 +728,15 @@ struct StockSaleComparisonView: View {
 
   private func costHelp(_ row: StockSaleComparisonRow) -> String {
     guard let cost = row.cost else { return "" }
-    return AppLocalization.format(
+    let text = AppLocalization.format(
       "New production of %@ units in %@ runs for %@ units requested.",
       formatInteger(cost.producedQuantity),
       formatInteger(Int64(cost.runs)),
       formatInteger(row.quantity)
     )
+    return cost.isBlueprintCostMissing
+      ? text + " " + AppLocalization.text(OpportunityBlueprintCostText.missing)
+      : text
   }
 
   // MARK: Rows
@@ -742,8 +753,7 @@ struct StockSaleComparisonView: View {
     OpportunityAcquisitionInputs.contractContext(
       runtime: runtime,
       role: hubRole,
-      loyaltyStoreBlueprintOffers: loyaltyStoreBlueprintOffers,
-      usesOwnBlueprintRights: usesOwnBlueprintRights
+      loyaltyStoreBlueprintOffers: loyaltyStoreBlueprintOffers
     )
   }
 
@@ -770,9 +780,7 @@ struct StockSaleComparisonView: View {
   private var displayRows: [StockSaleDisplayRow] {
     let snapshot = analysis
     let rowsByType = scanRowsAnalysisID == snapshot?.id ? scanRowsByType : [:]
-    let sheet = OpportunityCostInputs.costSheet(
-      includesBlueprint: costIncludesBlueprint
-    )
+    let sheet = OpportunityCostInputs.costSheet
     let contract = contractContext
     let fees = runtime.tradeHubFees(for: hubRole)
     let prices = runtime.tradeMarketState(for: hubRole)?.value?.pricesByType ?? [:]

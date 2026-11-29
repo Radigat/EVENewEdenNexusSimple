@@ -466,15 +466,21 @@ final class RuntimeState {
   /// Local public-contract references for the opportunity lists (P8).
   private(set) var opportunityContractReferences: PublicContractReferenceSnapshot?
   private(set) var opportunityContractReferenceError: String?
-  /// Included BPC offers for Loyalty Store, Faction and Storyline Blueprints
-  /// of the opportunity rows, keyed by Blueprint type ID.
+  /// Included BPC offers of every manufacturing Blueprint of the opportunity
+  /// rows, keyed by Blueprint type ID (owner decision 29.11.2026).
   private(set) var opportunityBlueprintOffers: [Int64: [PublicContractSearchResult]] = [:]
-  /// Median BPC contract price per run of every manufacturing Blueprint of
-  /// the opportunity rows (Blueprint allocation, owner decision 28.11.2026).
-  private(set) var opportunityBlueprintContractPrices:
-    [Int64: ManufacturingOpportunityBlueprintContractPrice] = [:]
-  /// Changes with every load of the BPC contract medians.
-  private(set) var opportunityBlueprintContractPriceRevision = UUID()
+  /// Lowest attributable BPO contract price per manufacturing Blueprint of
+  /// the opportunity rows; shown for reference, never charged.
+  private(set) var opportunityBlueprintOriginalContractPrices: [Int64: Double] = [:]
+  /// Changes with every load of the Blueprint contract offers.
+  private(set) var opportunityBlueprintOfferRevision = UUID()
+  /// Own Blueprints at the manufacturing locations of the Production
+  /// Profile; `nil` while no Blueprint snapshot is known.
+  private(set) var opportunityBlueprintOwnership:
+    ManufacturingOpportunityBlueprintOwnershipIndex?
+  /// Changes with every new ownership index.
+  private(set) var opportunityBlueprintOwnershipRevision = UUID()
+  private(set) var opportunityBlueprintOwnershipKey: String?
   /// Blueprint and formula types of the opportunity rows with an attributable
   /// BPC or BPO contract; `nil` while the contract index is not read.
   private(set) var opportunityBlueprintContractTypeIDs: Set<Int64>?
@@ -6036,12 +6042,10 @@ final class RuntimeState {
   func loadOpportunityContractReferences(
     typeIDs: Set<Int64>,
     blueprintTypeIDs: Set<Int64> = [],
-    allocationBlueprintTypeIDs: Set<Int64> = [],
     availabilityBlueprintTypeIDs: Set<Int64> = []
   ) async {
     guard !typeIDs.isEmpty else { return }
     let requestedTypeIDs = typeIDs.union(blueprintTypeIDs)
-      .union(allocationBlueprintTypeIDs)
       .union(availabilityBlueprintTypeIDs)
     if let key = opportunityContractReferenceKey, key.types == requestedTypeIDs,
       key.regions == publicContractRegionScope,
@@ -6051,10 +6055,12 @@ final class RuntimeState {
     }
     guard publicContractStoreState == .ready, let publicContractIndexer else {
       opportunityContractReferences = nil
-      opportunityBlueprintOffers = [:]
-      if !opportunityBlueprintContractPrices.isEmpty {
-        opportunityBlueprintContractPrices = [:]
-        opportunityBlueprintContractPriceRevision = UUID()
+      if !opportunityBlueprintOffers.isEmpty
+        || !opportunityBlueprintOriginalContractPrices.isEmpty
+      {
+        opportunityBlueprintOffers = [:]
+        opportunityBlueprintOriginalContractPrices = [:]
+        opportunityBlueprintOfferRevision = UUID()
       }
       if opportunityBlueprintContractTypeIDs != nil {
         opportunityBlueprintContractTypeIDs = nil
@@ -6076,31 +6082,29 @@ final class RuntimeState {
         $0.isEmpty ? nil : $0
       }
       var blueprintOffers: [Int64: [PublicContractSearchResult]] = [:]
-      var contractPrices: [Int64: ManufacturingOpportunityBlueprintContractPrice] = [:]
+      var originalPrices: [Int64: Double] = [:]
       var contractTypeIDs = Set<Int64>()
-      for typeID in blueprintTypeIDs.union(allocationBlueprintTypeIDs)
-        .union(availabilityBlueprintTypeIDs)
-      {
+      for typeID in blueprintTypeIDs.union(availabilityBlueprintTypeIDs) {
         // BPC and BPO offers count for the availability; only BPCs are
-        // priced.
+        // priced, the cheapest BPO is shown for reference.
         let attributable = (snapshot.offers[typeID] ?? []).filter { offer in
           offer.isAttributableBlueprintOffer
             && (regionScope?.contains(offer.regionID) ?? true)
         }
         guard !attributable.isEmpty else { continue }
         contractTypeIDs.insert(typeID)
+        guard blueprintTypeIDs.contains(typeID) else { continue }
         let offers = attributable.filter { $0.isBlueprintCopy == true }
-        guard !offers.isEmpty else { continue }
-        if blueprintTypeIDs.contains(typeID) { blueprintOffers[typeID] = offers }
-        if allocationBlueprintTypeIDs.contains(typeID) {
-          contractPrices[typeID] =
-            ManufacturingOpportunityBlueprintContractPrice.median(offers: offers)
-        }
+        if !offers.isEmpty { blueprintOffers[typeID] = offers }
+        originalPrices[typeID] =
+          ManufacturingOpportunityBlueprintOriginalPrice.lowestContractPrice(
+            offers: attributable
+          )
       }
       opportunityBlueprintOffers = blueprintOffers
-      opportunityBlueprintContractPrices = contractPrices
+      opportunityBlueprintOriginalContractPrices = originalPrices
       opportunityBlueprintContractTypeIDs = contractTypeIDs
-      opportunityBlueprintContractPriceRevision = UUID()
+      opportunityBlueprintOfferRevision = UUID()
       opportunityContractReferences =
         PublicContractReferenceSnapshot.projectUniverseWide(
           offers: snapshot.offers.filter { typeIDs.contains($0.key) },
@@ -6118,6 +6122,18 @@ final class RuntimeState {
       opportunityContractReferenceError =
         "The local Public Contracts index could not be read. Contract prices remain unavailable."
     }
+  }
+
+  /// Stores a new ownership index of the opportunity Blueprints; `key`
+  /// identifies its inputs so an unchanged index is not published again.
+  func storeOpportunityBlueprintOwnership(
+    _ ownership: ManufacturingOpportunityBlueprintOwnershipIndex?,
+    key: String
+  ) {
+    opportunityBlueprintOwnershipKey = key
+    guard ownership != opportunityBlueprintOwnership else { return }
+    opportunityBlueprintOwnership = ownership
+    opportunityBlueprintOwnershipRevision = UUID()
   }
 
   /// Confirmed non-refundable public-contract fee rate of a hub role.

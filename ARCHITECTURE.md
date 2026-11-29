@@ -1368,17 +1368,25 @@ revenue, fee, profit, ROI and provisional/before-fee flags.
 bounded batches, reuses an identical type set for five minutes and never
 contacts ESI. Sort columns `.contractPrice` and `.contractProfit` use the typed
 values, with unavailable values last.
-The same load keeps full BPC offers only for rows with an acquisition route
-and reduces every manufacturing Blueprint to
-`ManufacturingOpportunityBlueprintContractPrice.median(offers:)` (median per
-run, one value per contract) in `opportunityBlueprintContractPrices`.
+The same load keeps the attributable BPC offers of every manufacturing
+Blueprint in `opportunityBlueprintOffers` and the cheapest BPO contract price in
+`opportunityBlueprintOriginalContractPrices` (reference only).
 `OpportunityAcquisitionInputs.loadContractReferences` builds the type sets for
 the Hub opportunities, the Dashboard Top 5, the Doctrine demand and the stock
-sale comparison, so all four share one runtime cache. With
-`ManufacturingOpportunityCostSheet.includesBlueprintAllocation` the projector
-sets `ManufacturingOpportunityCostProjection.blueprintContractAllocation` for
-rows without a BPC route (`notRequired`, `ownRights`); a missing median keeps
-the cost without a Blueprint share and `isMissing` marks it.
+sale comparison, so all four share one runtime cache. They also share
+`RuntimeState.opportunityBlueprintOwnership`, a
+`ManufacturingOpportunityBlueprintOwnershipIndex` that
+`OpportunityBlueprintOwnershipInputs.load` builds off the main thread from the
+characters' Blueprint snapshots, the shared asset-warehouse projection (root
+location of Blueprints in containers), the manufacturing locations of the
+Production Profile and the BPC run reservations of active plans (owner decision
+2026-11-29). `ManufacturingOpportunityBlueprintAcquisitionProjector.project`
+covers a manufacturing row's runs with an own BPO or free own BPC runs at a
+manufacturing location (`owned`) and prices only the remaining runs with the
+cheapest route (`contract`, `loyaltyStore`, `invention`). Without a route a
+BPC-only Blueprint is `unavailable` (cost `nil`) and any other Blueprint is
+`costMissing` (calculated without a Blueprint share and marked); reactions are
+`notRequired`. The cost sheet has no Blueprint switch.
 `ManufacturingOpportunityVisibilityFilter` also applies
 `ManufacturingOpportunityMinimumResultFilter` (minimum ROI percent, ISK per
 hour and profit or daily profit potential; zero disables, a positive value
@@ -1504,8 +1512,9 @@ the stored file can be reviewed.
 
 The Cost Sheet is an immutable scenario projection over the base opportunity.
 Material replacement value remains the cost basis; installation cost, sales
-tax and broker fee can be included separately, and Blueprint allocation per run
-can be entered explicitly. Main-Hub opportunity profit always requires the
+tax and broker fee can be included separately, and the Blueprint share follows
+own Blueprints at the manufacturing locations or the cheapest acquisition of
+the remaining runs. Main-Hub opportunity profit always requires the
 complete configured route: purchase at the Main Hub, inbound shortfall to the
 exact Home Hub, production, outbound finished product to the Main Hub, then
 listed sale with the configured tax and broker fee. Exact equal Main/Home
@@ -1514,7 +1523,7 @@ incomplete logistics makes profit unavailable instead of silently contributing
 zero. The projection never mutates the underlying market snapshot or a saved
 production plan.
 In the displayed formula, total cost is material replacement value plus
-installation, optional Blueprint allocation and required Profile logistics.
+installation, the Blueprint share and required Profile logistics.
 Gross revenue is the lowest active exact-Main-Hub sell price times complete
 scenario output. Sales tax and broker fee use the configured trader rates and
 reduce gross revenue; profit is that net revenue minus total cost. Daily profit
@@ -1578,16 +1587,16 @@ demand remains unavailable and sorts after factual values.
 
 The Main-Hub workspace formats displayed integers and ISK values with the
 selected app locale. German therefore uses a point grouping separator, also
-while editing Runs, Blueprint allocation and purchase-budget fields. Parsing
+while editing Runs and purchase-budget fields. Parsing
 removes only the selected locale's grouping separator, so grouped input remains
 the same factual value.
 
 Refreshing stays cancellable. The automatic schedule (always enabled since
 2026-10-20, pausable for the current run) and the optional `Check when opened`
 policy start at most one scan every six hours from the last observation; this is
-not a daemon or continuous poll. The base calculation reports contribution before Blueprint allocation and
-hauling; the Cost Sheet labels the resulting scenario values and can include
-both explicit amounts. Missing Main-Hub depth, adjusted price, selected-facility
+not a daemon or continuous poll. The base calculation reports contribution before the Blueprint share and
+hauling; the Cost Sheet labels the resulting scenario values and can include an
+explicit hauling amount. Missing Main-Hub depth, adjusted price, selected-facility
 index/context, trader fees or enabled Cost-Sheet amounts propagates as
 unavailable.
 

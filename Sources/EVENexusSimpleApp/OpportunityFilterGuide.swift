@@ -85,7 +85,7 @@ enum OpportunityFilterGuide {
     id: "costs",
     title: "Costs and budget",
     summary:
-      "Market material replacement value, installation, Profile logistics, sales tax and broker fee are applied automatically from the saved scan and Profile. Blueprint allocation is optional: when enabled, every manufacturing row without its own BPC route is charged the median price per run of the BPC contracts in the selected contract regions; without such a contract the row is calculated without a Blueprint share and marked as BPC cost missing. Reactions have no Blueprint allocation. Maximum material purchases limits only new wallet cash for material shortfalls; Warehouse stock keeps its replacement value but does not consume this limit. Missing market, Warehouse, volume, fee or logistics data remains unavailable and is never replaced by zero.",
+      "Market material replacement value, installation, Profile logistics, sales tax and broker fee are applied automatically from the saved scan and Profile. The Blueprint cost is automatic: own Blueprints at the production location cost nothing, the remaining runs are priced with the cheapest acquisition. Reactions have no Blueprint cost. Maximum material purchases limits only new wallet cash for material shortfalls; Warehouse stock keeps its replacement value but does not consume this limit. Missing market, Warehouse, volume, fee or logistics data remains unavailable and is never replaced by zero.",
     details: [
       Entry(
         label: "Automatic calculation",
@@ -93,19 +93,13 @@ enum OpportunityFilterGuide {
           "Material replacement value, installation, sales tax, broker fee and Profile logistics are applied automatically."
       ),
       Entry(
-        label: "Own BPCs available",
-        text:
-          "Tech II/III, Loyalty Store, Faction and Storyline Blueprints exist only as BPCs. Their acquisition is priced with the cheapest available route: expected invention cost (Tech II/III), the cheapest attributable BPC contracts in the selected contract regions, or the Loyalty Store when a character has enough LP (ISK cost, required items and LP at the self-calculated LP value). Enable this when you already own the BPCs; the acquisition is then not priced and the optional Blueprint allocation (median of the BPC contracts) applies instead."
+        label: "Blueprint cost automatic",
+        text: OpportunityBlueprintCostText.rule
       ),
       Entry(
         label: "Build intermediates yourself",
         text:
           "Components, reaction products and other buildable inputs are costed from their materials down to bought raw materials, including the exact installation or reaction cost of each intermediate job. Each intermediate uses the cheaper of building and buying at the Main Hub. Intermediates use the Planner's default intermediate ME; reactions have no ME or TE. This remains an estimate: the Planner stays authoritative."
-      ),
-      Entry(
-        label: "Include blueprint allocation",
-        text:
-          "Charges every manufacturing row without its own BPC route the median price per run of the BPC contracts in the selected contract regions, times the row's runs. Tech II/III, Loyalty Store, Faction and Storyline Blueprints keep their cheapest route. Without a BPC contract the row is calculated without a Blueprint share and marked as BPC cost missing."
       ),
       Entry(
         label: "Maximum material purchases (ISK)",
