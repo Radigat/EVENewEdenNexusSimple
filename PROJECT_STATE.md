@@ -904,10 +904,12 @@ Entscheide: [DECISIONS.md](Documentation/Consolidation/DECISIONS.md).
   einbeziehen“ entfallen, Hinweis „Blaupausenkosten automatisch“. Gilt für
   Main-, Home- und Coalition-Hub-Chancen, Dashboard Top 5, Doktrin-Bedarf und
   Lagerverkauf-Abgleich.
-- **Stand:** implementiert und automatisch geprüft (Nachweise in
-  `dev-diary.md`). Nicht geprüft: Ansicht in der laufenden App mit echtem
-  Scan, Blueprint-Sync und Vertragsindex. Offen: Sichtprüfung und Abnahme
-  durch den Eigentümer; Commit nur auf Auftrag.
+- **Stand:** implementiert, automatisch geprüft und als `360755b` committet.
+  Sichtprüfung in der App des Eigentümers an der Gila-Zeile (Home Hub): Bauplan
+  38.888.888 ISK aus einem BPC-Vertrag in den Kosten, keine eigene Gila-Blaupause,
+  keine BPO (Nachweise in `dev-diary.md`). Nicht geprüft: eigene Blaupausen am
+  Produktionsort, Tech-I-Zeilen mit „BPC-Kosten fehlen“, übrige Hubs und
+  Bereiche in der App. Offen: Abnahme durch den Eigentümer.
 
 ## Logistik: JF-Service-Routen (28.11.2026)
 
