@@ -912,6 +912,8 @@ public enum LogisticsLegKind: String, Codable, CaseIterable, Sendable {
 public enum LogisticsChargeBasis: String, Codable, Sendable {
   case volume
   case collateral
+  /// The route's minimum price per contract was higher than the charge.
+  case minimumPrice
 }
 
 public struct LogisticsCargoLine: Identifiable, Codable, Equatable, Sendable {
@@ -949,8 +951,17 @@ public struct LogisticsCostLeg: Identifiable, Codable, Equatable, Sendable {
   public let volumeCharge: Double
   public let collateralCharge: Double
   public let chargedBy: LogisticsChargeBasis
+  /// Charge after the minimum price, before rounding and rush.
   public let unroundedCharge: Double
+  /// Final contract price: rounded charge plus the rush fee.
   public let roundedCharge: Double
+  /// The minimum price that set this contract's charge; `nil` otherwise.
+  public var minimumPrice: Double? = nil
+  /// Rush fee contained in `roundedCharge`; `nil` without rush.
+  public var rushCharge: Double? = nil
+  /// The Jump Freighter service route of this contract; `nil` for the
+  /// Profile courier, the per-leg fallback prices and older snapshots.
+  public var route: LogisticsServiceRouteReference? = nil
   /// `nil` identifies historical snapshots that predate per-contract cargo
   /// persistence. New calculations always persist a concrete collection.
   public let cargo: [LogisticsCargoLine]?
@@ -971,9 +982,15 @@ public struct LogisticsCostLeg: Identifiable, Codable, Equatable, Sendable {
     chargedBy: LogisticsChargeBasis,
     unroundedCharge: Double,
     roundedCharge: Double,
+    minimumPrice: Double? = nil,
+    rushCharge: Double? = nil,
+    route: LogisticsServiceRouteReference? = nil,
     cargo: [LogisticsCargoLine]? = nil
   ) {
     self.id = id
+    self.minimumPrice = minimumPrice
+    self.rushCharge = rushCharge
+    self.route = route
     self.kind = kind
     self.origin = origin
     self.destination = destination
@@ -1023,6 +1040,10 @@ public struct LogisticsCostBreakdown: Codable, Equatable, Sendable {
   public let roundingIncrement: Double
   public let legs: [LogisticsCostLeg]
   public let total: Double
+  /// `.bundledShare` when the plan priced only proportional shares (no
+  /// minimum price, no courier rounding); `nil` means single contracts and
+  /// covers every older snapshot.
+  public var chargeMode: LogisticsContractChargeMode? = nil
 }
 
 public enum LogisticsRouteStatus: String, Codable, Equatable, Sendable {
@@ -1823,6 +1844,10 @@ public struct IndustryPlanSnapshot: Identifiable, Codable, Sendable {
   /// Per-plan job-splitting switches the jobs were built with; `nil` for
   /// snapshots saved before the switches existed (both split).
   public var jobSplitting: IndustryJobSplitting? = nil
+  /// `.bundledShare` when the plan priced only proportional freight shares
+  /// (no minimum price, no courier rounding); `nil` means single contracts
+  /// and covers every older snapshot (owner decision 28.11.2026).
+  public var logisticsChargeMode: LogisticsContractChargeMode? = nil
   /// Owned formulas to send along with the materials. Absent in older plans.
   public var formulaShipments: [PlannerFormulaShipment]? = nil
   public let immediateSale: SaleScenarioResult

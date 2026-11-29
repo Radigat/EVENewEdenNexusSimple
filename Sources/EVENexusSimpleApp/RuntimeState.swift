@@ -469,6 +469,15 @@ final class RuntimeState {
   /// Included BPC offers for Loyalty Store, Faction and Storyline Blueprints
   /// of the opportunity rows, keyed by Blueprint type ID.
   private(set) var opportunityBlueprintOffers: [Int64: [PublicContractSearchResult]] = [:]
+  /// Median BPC contract price per run of every manufacturing Blueprint of
+  /// the opportunity rows (Blueprint allocation, owner decision 28.11.2026).
+  private(set) var opportunityBlueprintContractPrices:
+    [Int64: ManufacturingOpportunityBlueprintContractPrice] = [:]
+  /// Changes with every load of the BPC contract medians.
+  private(set) var opportunityBlueprintContractPriceRevision = UUID()
+  /// Blueprint and formula types of the opportunity rows with an attributable
+  /// BPC or BPO contract; `nil` while the contract index is not read.
+  private(set) var opportunityBlueprintContractTypeIDs: Set<Int64>?
   /// Invention estimates per Tech II/III Blueprint type of the opportunity
   /// lists; a type without entry is not estimated yet.
   private(set) var opportunityInventionEstimates:
@@ -534,6 +543,47 @@ final class RuntimeState {
   private(set) var tradeUnassignedSales: [TradeUnassignedSale] = []
   /// Changes when wallet data usable as production sale receipt was stored.
   private(set) var productionSaleDataRevision = 0
+  /// Production statistics (28.11.2026): every ESI character industry job a
+  /// sync handed over, in its own SQLite file; opened on first use.
+  private(set) var productionStatisticsRecords: [IndustryJobHistoryRecord] = []
+  private(set) var productionStatisticsOutputTable =
+    ProductionStatisticsOutputTable.empty
+  /// `false` when the active SDE could not provide the output per run.
+  private(set) var productionStatisticsHasOutputTable = false
+  private(set) var productionStatisticsNames: [Int64: String] = [:]
+  private(set) var productionStatisticsState: TradeLogbookLoadState = .notLoaded
+  private(set) var productionStatisticsError: String?
+  /// Changes whenever the loaded statistics data changed.
+  private(set) var productionStatisticsDataRevision = 0
+  /// Error of the last hand-over from a sync; stored jobs stay unchanged.
+  private(set) var industryJobHistoryError: String?
+  /// Changes whenever a sync stored jobs, so an open statistics view reloads.
+  private(set) var industryJobHistoryRevision = 0
+  private var industryJobHistoryStore: IndustryJobHistoryStore?
+  /// A load was requested while one was running; it runs right after.
+  private var productionStatisticsReloadPending = false
+  /// Unit prices of the value column (owner decision 28.11.2026).
+  private(set) var productionStatisticsPrices = ProductionStatisticsPriceTable.empty
+  /// Time of the Main Hub stock point the buy prices come from; `nil`
+  /// without a Main Hub stock point.
+  private(set) var productionStatisticsMainHubPricesAt: Date?
+  /// `false` when the ESI average prices could not be loaded.
+  private(set) var productionStatisticsHasESIPrices = false
+  private(set) var isLoadingProductionStatisticsPrices = false
+  /// Frozen valuations of delivered manufacturing and reaction jobs by job ID.
+  private(set) var productionStatisticsValuations: [Int64: IndustryJobValuation] = [:]
+  private(set) var isValuingProductionStatistics = false
+  /// Loaded price series of the running valuation and their total.
+  private(set) var productionStatisticsValuationProgress: (done: Int, total: Int)?
+  /// Why jobs stay without a valuation; `nil` when nothing is in the way.
+  private(set) var productionStatisticsValuationIssue: String?
+  /// Frozen blueprint copy costs of delivered manufacturing jobs by job ID.
+  private(set) var productionStatisticsBlueprintCopyCosts:
+    [Int64: IndustryJobBlueprintCopyCost] = [:]
+  /// Why manufacturing jobs stay without a blueprint copy cost.
+  private(set) var productionStatisticsBlueprintCopyIssue: String?
+  /// Own sale prices from the wallet logbook (live, not frozen).
+  private(set) var productionStatisticsSalePrices = ProductionStatisticsSalePrices.empty
   private(set) var tradeWalletImportStart: Date?
   private(set) var tradeUnresolvedPurchaseCount = 0
   private(set) var isReconcilingTradeLogbook = false
@@ -1580,6 +1630,7 @@ final class RuntimeState {
     manualSupplyTypeIDs: Set<Int64>? = nil,
     formulaShipments: [PlannerFormulaShipment] = [],
     stockReferenceProductionCost: Double? = nil,
+    logisticsChargeMode: LogisticsContractChargeMode? = nil,
     session providedSession: PlannerClickDataCache? = nil
   ) async -> IndustryPlanSnapshot? {
     plannerCalculationGeneration &+= 1
@@ -2039,7 +2090,8 @@ final class RuntimeState {
               characters: plannerCharacters,
               capabilities: capabilities,
               structures: productionBasis.structures
-            )
+            ),
+          logisticsChargeMode: logisticsChargeMode
         )
         let calculatedPlan = try await planner.plan(
           preparation: preparation,
@@ -2836,6 +2888,7 @@ final class RuntimeState {
     usesExactPlannerPreferences: Bool = false,
     automaticSupply: Bool = false,
     minimumBlueprintRuns: [Int64: Int] = [:],
+    logisticsChargeMode: LogisticsContractChargeMode? = nil,
     session providedSession: PlannerClickDataCache? = nil
   ) async throws -> ManufacturingProductionTreeSnapshot {
     let session = providedSession ?? PlannerClickDataCache()
@@ -3018,7 +3071,8 @@ final class RuntimeState {
         productionEfficiencies: productionEfficiencies,
         blueprintSupplyPlans: blueprintSupplyPlans,
         planID: planID,
-        automaticSupply: automaticSupply
+        automaticSupply: automaticSupply,
+        logisticsChargeMode: logisticsChargeMode
       )
     }
 
@@ -3791,7 +3845,9 @@ final class RuntimeState {
       )
       let reactionFacility = reactionFacilityCostContext(systemIndices: systems)
       let productionWarehouseScope = productionBasis.productionWarehouseScope
-      let logisticsConfiguration = productionBasis.logistics
+      // Resolved hub systems are frozen with the scan so Jump Freighter
+      // service routes keep matching when the scan is reopened.
+      let logisticsConfiguration = productionBasis.resolvedLogistics()
       let mainHub = configuredMainHub.location
       let salesTaxRate = configuredMainHub.marketTaxes.effectiveSalesTaxRate
       let brokerFeeRate = configuredMainHub.marketTaxes.effectiveBrokerFeeRate
@@ -4360,7 +4416,7 @@ final class RuntimeState {
       id: productionBasis.reactionStructureID
     )
     return ReactionLogisticsCostContext(
-      configuration: productionBasis.logistics,
+      configuration: productionBasis.resolvedLogistics(),
       origin: origin,
       destinationName:
         selectedStructure?.name
@@ -5886,6 +5942,9 @@ final class RuntimeState {
       authorization: authorization,
       lease: lease
     )
+    if let lastCharacterSync {
+      await recordIndustryJobHistory(from: lastCharacterSync)
+    }
     return authorization
   }
 
@@ -5903,6 +5962,7 @@ final class RuntimeState {
     )
     if let lastCharacterSync {
       await recordTradeWallet(from: lastCharacterSync)
+      await recordIndustryJobHistory(from: lastCharacterSync)
     }
     await recordSoldContractItems(
       characterID: authorization.characterID, lease: lease)
@@ -5969,12 +6029,20 @@ final class RuntimeState {
   /// Reads the local contract index only; it never starts ESI work. The
   /// universe-wide rule and the 500-offer bound match the Planner Contract
   /// Sale. Identical type sets are reused for five minutes.
+  /// `blueprintTypeIDs` keep their full BPC offers (acquisition routes);
+  /// `allocationBlueprintTypeIDs` keep only the median price per run;
+  /// `availabilityBlueprintTypeIDs` only record whether any attributable BPC
+  /// or BPO contract exists.
   func loadOpportunityContractReferences(
     typeIDs: Set<Int64>,
-    blueprintTypeIDs: Set<Int64> = []
+    blueprintTypeIDs: Set<Int64> = [],
+    allocationBlueprintTypeIDs: Set<Int64> = [],
+    availabilityBlueprintTypeIDs: Set<Int64> = []
   ) async {
     guard !typeIDs.isEmpty else { return }
     let requestedTypeIDs = typeIDs.union(blueprintTypeIDs)
+      .union(allocationBlueprintTypeIDs)
+      .union(availabilityBlueprintTypeIDs)
     if let key = opportunityContractReferenceKey, key.types == requestedTypeIDs,
       key.regions == publicContractRegionScope,
       Date().timeIntervalSince(key.loadedAt) < 5 * 60
@@ -5984,6 +6052,13 @@ final class RuntimeState {
     guard publicContractStoreState == .ready, let publicContractIndexer else {
       opportunityContractReferences = nil
       opportunityBlueprintOffers = [:]
+      if !opportunityBlueprintContractPrices.isEmpty {
+        opportunityBlueprintContractPrices = [:]
+        opportunityBlueprintContractPriceRevision = UUID()
+      }
+      if opportunityBlueprintContractTypeIDs != nil {
+        opportunityBlueprintContractTypeIDs = nil
+      }
       opportunityContractReferenceError =
         "The local Public Contracts index is not ready. Contract prices remain unavailable."
       return
@@ -6001,15 +6076,31 @@ final class RuntimeState {
         $0.isEmpty ? nil : $0
       }
       var blueprintOffers: [Int64: [PublicContractSearchResult]] = [:]
-      for typeID in blueprintTypeIDs {
-        let offers = (snapshot.offers[typeID] ?? []).filter { offer in
+      var contractPrices: [Int64: ManufacturingOpportunityBlueprintContractPrice] = [:]
+      var contractTypeIDs = Set<Int64>()
+      for typeID in blueprintTypeIDs.union(allocationBlueprintTypeIDs)
+        .union(availabilityBlueprintTypeIDs)
+      {
+        // BPC and BPO offers count for the availability; only BPCs are
+        // priced.
+        let attributable = (snapshot.offers[typeID] ?? []).filter { offer in
           offer.isAttributableBlueprintOffer
-            && offer.isBlueprintCopy == true
             && (regionScope?.contains(offer.regionID) ?? true)
         }
-        if !offers.isEmpty { blueprintOffers[typeID] = offers }
+        guard !attributable.isEmpty else { continue }
+        contractTypeIDs.insert(typeID)
+        let offers = attributable.filter { $0.isBlueprintCopy == true }
+        guard !offers.isEmpty else { continue }
+        if blueprintTypeIDs.contains(typeID) { blueprintOffers[typeID] = offers }
+        if allocationBlueprintTypeIDs.contains(typeID) {
+          contractPrices[typeID] =
+            ManufacturingOpportunityBlueprintContractPrice.median(offers: offers)
+        }
       }
       opportunityBlueprintOffers = blueprintOffers
+      opportunityBlueprintContractPrices = contractPrices
+      opportunityBlueprintContractTypeIDs = contractTypeIDs
+      opportunityBlueprintContractPriceRevision = UUID()
       opportunityContractReferences =
         PublicContractReferenceSnapshot.projectUniverseWide(
           offers: snapshot.offers.filter { typeIDs.contains($0.key) },
@@ -6378,7 +6469,22 @@ final class RuntimeState {
           "Profile logistics is disabled, so the Home Hub to Coalition Hub courier transport and Coalition Hub profit remain unavailable."
       )
     }
+    // Matching Jump Freighter service routes, a fallback with a notice and
+    // the bundled charge mode travel as resolved contract prices (owner
+    // decisions 28.11.2026); the earlier cases stay for unchanged settings.
+    let resolved = productionBasis.resolvedLogistics()
+    if case .contract(let pricing) = resolved.legPricing(for: .homeToCoalition),
+      pricing.route != nil || pricing.notice != nil
+        || pricing.chargeMode == .bundledShare
+    {
+      return .contract(homeHub: home, coalitionHub: coalition, pricing: pricing)
+    }
     if setting.method == .jumpFreighterService {
+      if case .unavailable(let warning) = resolved.legPricing(for: .homeToCoalition),
+        warning.code != "logistics.jf-service-rate-missing"
+      {
+        return .unavailable(homeHub: home, code: warning.code, message: warning.message)
+      }
       return .jumpFreighterService(
         homeHub: home,
         coalitionHub: coalition,
@@ -7068,7 +7174,9 @@ extension RuntimeState {
     for route: TradeRoute
   ) async -> TradeTransportBasis {
     guard route.requiresTransport else { return .none }
-    let logistics = productionBasis.logistics
+    // Resolved hub systems for Jump Freighter service routes (owner
+    // decision 28.11.2026).
+    let logistics = productionBasis.resolvedLogistics()
     var legs: [TradeTransportLeg] = []
     for leg in logistics.hubTransport.legs(for: route) {
       guard let origin = tradeLocation(for: leg.origin),
@@ -7088,24 +7196,25 @@ extension RuntimeState {
           tradeCourierLeg(from: origin, to: destination, logistics: logistics)
         )
       case .jumpFreighterService:
-        let service = setting.service
-        if let rate = service.effectiveISKPerCubicMeter,
-          let collateralRate = service.effectiveCollateralRate,
-          let maximumVolume = service.effectiveMaximumContractVolumeM3
-        {
+        switch logistics.legPricing(for: leg) {
+        case .contract(let pricing):
           legs.append(
             .courier(
               TradeCourierLeg(
                 origin: origin.name,
                 destination: destination.name,
-                iskPerCubicMeter: rate,
-                maximumContractVolumeM3: maximumVolume,
-                collateralRate: collateralRate,
-                provider: .jumpFreighterService
+                pricing: pricing
               )
             )
           )
-        } else {
+        case .unavailable(let warning):
+          legs.append(
+            .unavailable(
+              code: warning.code == "logistics.jf-service-rate-missing"
+                ? "trade.jf-service-rate-missing" : warning.code
+            )
+          )
+        case .selfJump:
           legs.append(.unavailable(code: "trade.jf-service-rate-missing"))
         }
       case .selfJump:
@@ -7300,6 +7409,532 @@ extension RuntimeState {
       tradeWalletError =
         "The wallet data could not be stored in the trade logbook. Previously stored wallet data was not changed."
     }
+  }
+
+  // MARK: Production statistics
+
+  var industryJobHistoryURL: URL {
+    dataRoot
+      .appendingPathComponent("industry", isDirectory: true)
+      .appendingPathComponent("industry-job-history.sqlite")
+  }
+
+  private func openedIndustryJobHistoryStore() async throws
+    -> IndustryJobHistoryStore
+  {
+    if let industryJobHistoryStore { return industryJobHistoryStore }
+    let store = try await IndustryJobHistoryStore.open(url: industryJobHistoryURL)
+    industryJobHistoryStore = store
+    return store
+  }
+
+  /// Keeps the industry jobs of a character sync for the production
+  /// statistics so they outlive the ESI window of about 90 days. A failure
+  /// never fails the sync.
+  func recordIndustryJobHistory(from snapshot: CharacterSyncSnapshot) async {
+    guard let jobs = snapshot.jobs.value else { return }
+    await recordIndustryJobHistory(
+      characterID: snapshot.authorization.characterID,
+      characterName: snapshot.authorization.characterName,
+      jobs: jobs,
+      seenAt: snapshot.jobs.source.capturedAt
+    )
+  }
+
+  func recordIndustryJobHistory(
+    characterID: Int64,
+    characterName: String,
+    jobs: [ESIIndustryJobDTO],
+    seenAt: Date
+  ) async {
+    guard !jobs.isEmpty else { return }
+    do {
+      let store = try await openedIndustryJobHistoryStore()
+      try await store.record(
+        characterID: characterID,
+        characterName: characterName,
+        jobs: jobs,
+        seenAt: seenAt
+      )
+      industryJobHistoryRevision &+= 1
+      industryJobHistoryError = nil
+    } catch {
+      industryJobHistoryError =
+        "The industry jobs could not be stored for the production statistics. Previously stored jobs were not changed."
+    }
+  }
+
+  /// Takes over the stored job snapshots of the characters (idempotent, so
+  /// jobs the last sync still knew are kept) and loads the statistics data:
+  /// stored jobs, output per run of the active SDE and type names.
+  func loadProductionStatistics(
+    storedSnapshots: [ProductionStatisticsStoredSnapshot] = []
+  ) async {
+    guard productionStatisticsState != .loading else {
+      productionStatisticsReloadPending = true
+      return
+    }
+    productionStatisticsState = .loading
+    defer {
+      if productionStatisticsReloadPending {
+        productionStatisticsReloadPending = false
+        Task { await loadProductionStatistics() }
+      }
+    }
+    let records: [IndustryJobHistoryRecord]
+    do {
+      let store = try await openedIndustryJobHistoryStore()
+      for snapshot in storedSnapshots {
+        try await store.record(
+          characterID: snapshot.characterID,
+          characterName: snapshot.characterName,
+          jobs: snapshot.jobs,
+          seenAt: snapshot.capturedAt
+        )
+      }
+      records = try await store.jobs()
+      productionStatisticsValuations = try await store.valuations()
+      productionStatisticsBlueprintCopyCosts = try await store.blueprintCopyCosts()
+    } catch {
+      productionStatisticsState = .failed
+      productionStatisticsError =
+        "The production statistics could not be read. Stored jobs were not changed."
+      return
+    }
+    if !productionStatisticsHasOutputTable {
+      do {
+        async let manufacturing = catalog.manufacturingDefinitions()
+        async let reactions = catalog.reactionDefinitions()
+        productionStatisticsOutputTable = try await ProductionStatisticsOutputTable(
+          manufacturingDefinitions: manufacturing,
+          reactionDefinitions: reactions
+        )
+        productionStatisticsHasOutputTable = true
+      } catch {
+        productionStatisticsOutputTable = .empty
+      }
+    }
+    let typeIDs = Set(
+      records.flatMap { [$0.blueprintTypeID] + ($0.productTypeID.map { [$0] } ?? []) }
+    )
+    let missingTypeIDs = typeIDs.subtracting(productionStatisticsNames.keys)
+    if !missingTypeIDs.isEmpty,
+      let names = try? await catalog.typeNames(ids: missingTypeIDs)
+    {
+      productionStatisticsNames.merge(names) { _, new in new }
+    }
+    productionStatisticsRecords = records
+    productionStatisticsSalePrices = await loadProductionStatisticsSalePrices()
+    productionStatisticsDataRevision &+= 1
+    productionStatisticsError = nil
+    productionStatisticsState = .ready
+  }
+
+  /// Loads the unit prices of the value column for the manufactured and
+  /// reacted products of the stored jobs: the highest buy price at the Main
+  /// Hub's latest market stock point and the ESI average price (adjusted
+  /// price without one, as on the Dashboard) as fallback. The stock overview
+  /// is released right after reading.
+  func loadProductionStatisticsPrices() async {
+    guard !isLoadingProductionStatisticsPrices else { return }
+    isLoadingProductionStatisticsPrices = true
+    defer { isLoadingProductionStatisticsPrices = false }
+    let typeIDs = Set(
+      productionStatisticsRecords.compactMap { record -> Int64? in
+        guard let activity = DashboardIndustryActivity(esiActivityID: record.activityID),
+          ProductionStatisticsCategory(activity).hasMarketValue
+        else { return nil }
+        return record.productTypeID
+      }
+    )
+    guard !typeIDs.isEmpty else {
+      productionStatisticsPrices = .empty
+      productionStatisticsDataRevision &+= 1
+      return
+    }
+    let consumer = "production-statistics"
+    await refreshMarketStockOverviews(for: [.main], consumer: consumer)
+    let overview = marketStockOverview(for: .main)
+    releaseMarketStockOverviews(consumer: consumer)
+    var mainHubBuy: [Int64: Double] = [:]
+    for typeID in typeIDs {
+      if let price = overview?.itemsByType[typeID]?.current.buy.bestPrice {
+        mainHubBuy[typeID] = price
+      }
+    }
+    var esiAverage: [Int64: Double] = [:]
+    if let snapshot = try? await JitaMarketService(esi: esi).adjustedPriceSnapshot() {
+      for typeID in typeIDs {
+        if let reference = snapshot.prices[typeID],
+          let price = reference.averagePrice ?? reference.adjustedPrice
+        {
+          esiAverage[typeID] = price
+        }
+      }
+      applyProductionStatisticsPrices(
+        ProductionStatisticsPriceTable(mainHubBuy: mainHubBuy, esiAverage: esiAverage),
+        mainHubPricesAt: overview?.latestCapturedAt,
+        hasESIPrices: true
+      )
+    } else {
+      applyProductionStatisticsPrices(
+        ProductionStatisticsPriceTable(mainHubBuy: mainHubBuy, esiAverage: [:]),
+        mainHubPricesAt: overview?.latestCapturedAt,
+        hasESIPrices: false
+      )
+    }
+  }
+
+  /// Own market and single-type contract sales from the wallet logbook; an
+  /// unreadable logbook leaves the market prices in place.
+  private func loadProductionStatisticsSalePrices() async -> ProductionStatisticsSalePrices {
+    guard let store = try? await openedTradeLogbookStore(),
+      let transactions = try? await store.walletTransactions(),
+      let journal = try? await store.walletJournal(),
+      let contractItems = try? await store.walletContractItems()
+    else { return .empty }
+    return ProductionStatisticsSalePrices.build(
+      transactions: transactions, journal: journal, contractItems: contractItems)
+  }
+
+  /// Structure and rig material multiplier of a job's facility from the
+  /// configured structure with that EVE structure ID (owner decision
+  /// 28.11.2026); `nil` without one.
+  private func productionStatisticsMaterialMultiplier(
+    for record: IndustryJobHistoryRecord,
+    category: ManufacturingCategory?
+  ) -> Double? {
+    guard let facilityID = record.facilityID,
+      let structure = productionBasis.structures.first(where: { $0.structureID == facilityID }),
+      let activity = DashboardIndustryActivity(esiActivityID: record.activityID)
+    else { return nil }
+    switch activity {
+    case .reaction: return structure.reactionMaterialMultiplier
+    case .manufacturing:
+      guard let category else { return nil }
+      return structure.materialMultiplier(for: category)
+    default: return nil
+    }
+  }
+
+  /// Values the delivered manufacturing and reaction jobs that have no frozen
+  /// valuation yet (owner decisions 28.11.2026): ESI daily averages of the
+  /// Main Hub's region, ME of the job's blueprint item (`blueprintID` →
+  /// ME from the character blueprint snapshots), otherwise the ME preset of
+  /// the planner hammer, no structure or rig bonus. Jobs whose prices could
+  /// not be loaded stay open and are valued on the next call.
+  func valueProductionStatisticsJobs(
+    regionID: Int64?,
+    blueprintMaterialEfficiency: [Int64: Int]
+  ) async {
+    guard !isValuingProductionStatistics, productionStatisticsState == .ready else { return }
+    let table = productionStatisticsOutputTable
+    let pending = ProductionStatistics.recordsNeedingValuation(
+      productionStatisticsRecords, valuations: productionStatisticsValuations
+    ).filter { !ProductionJobValuator.priceTypeIDs(for: $0, outputTable: table).isEmpty }
+    guard !pending.isEmpty else {
+      productionStatisticsValuationIssue = nil
+      return
+    }
+    guard let regionID else {
+      productionStatisticsValuationIssue =
+        "Without a Main Hub there is no region for the prices at production time; gross profits stay unknown."
+      return
+    }
+    isValuingProductionStatistics = true
+    defer {
+      isValuingProductionStatistics = false
+      productionStatisticsValuationProgress = nil
+    }
+    let typeIDs = pending.reduce(into: Set<Int64>()) {
+      $0.formUnion(ProductionJobValuator.priceTypeIDs(for: $1, outputTable: table))
+    }
+    let productTypeIDs = Set(pending.compactMap(\.productTypeID))
+    let classifications =
+      (try? await catalog.industryClassifications(typeIDs: productTypeIDs)) ?? [:]
+    productionStatisticsValuationProgress = (0, typeIDs.count)
+    let snapshot: MarketDailyPriceSnapshot
+    do {
+      snapshot = try await JitaMarketService(esi: esi).dailyPriceHistory(
+        typeIDs: typeIDs,
+        regionID: regionID,
+        progress: { [weak self] done, total in
+          await self?.setProductionStatisticsValuationProgress(done: done, total: total)
+        }
+      )
+    } catch {
+      return
+    }
+    let now = Date()
+    // Completion order, so an own intermediate product is valued before the
+    // job that used it (owner decision 28.11.2026: own production costs).
+    let ordered = pending.sorted {
+      let left = ProductionStatistics.completionDate(of: $0)
+      let right = ProductionStatistics.completionDate(of: $1)
+      return left != right ? left < right : $0.jobID < $1.jobID
+    }
+    let sources = ProductionOwnCostResolver.sourcesByProduct(productionStatisticsRecords)
+    var current = productionStatisticsValuations.filter {
+      $0.value.ruleVersion == ProductionJobValuator.ruleVersion
+    }
+    var waitingForSources = 0
+    var valuations: [IndustryJobValuation] = []
+    for record in ordered {
+      let materials = Set(
+        ProductionJobValuator.priceTypeIDs(for: record, outputTable: table)
+          .subtracting(record.productTypeID.map { [$0] } ?? []))
+      let resolution = ProductionOwnCostResolver.resolve(
+        for: record,
+        materialTypeIDs: materials,
+        sourcesByProduct: sources,
+        valuations: current,
+        blueprintCopyCosts: productionStatisticsBlueprintCopyCosts,
+        outputTable: table
+      )
+      guard case .ready(let ownUnitCosts) = resolution else {
+        waitingForSources += 1
+        continue
+      }
+      let efficiency: Int
+      let source: IndustryJobMaterialEfficiencySource
+      if let blueprintID = record.blueprintID,
+        let known = blueprintMaterialEfficiency[blueprintID]
+      {
+        efficiency = known
+        source = .blueprint
+      } else {
+        let classification = record.productTypeID.flatMap { classifications[$0] }
+        efficiency = PlannerBuildEfficiencyPreset.resolve(
+          activity: .manufacturing,
+          metaGroupID: classification?.metaGroupID,
+          techLevel: classification?.techLevel
+        ).materialEfficiency
+        source = .preset
+      }
+      let multiplier = productionStatisticsMaterialMultiplier(
+        for: record,
+        category: record.productTypeID.flatMap { classifications[$0]?.manufacturingCategory })
+      if let valuation = ProductionJobValuator.valuation(
+        record: record,
+        outputTable: table,
+        materialEfficiency: efficiency,
+        materialEfficiencySource: source,
+        prices: snapshot,
+        ownUnitCosts: ownUnitCosts,
+        materialMultiplier: multiplier ?? 1,
+        materialMultiplierSource: multiplier == nil ? .none : .structure,
+        valuedAt: now
+      ) {
+        valuations.append(valuation)
+        current[record.jobID] = valuation
+      }
+    }
+    do {
+      let store = try await openedIndustryJobHistoryStore()
+      try await store.recordValuations(valuations)
+      productionStatisticsValuations = try await store.valuations()
+      productionStatisticsValuationIssue =
+        !snapshot.unavailableTypeIDs.isEmpty
+        ? AppLocalization.format(
+          "ESI prices could not be loaded for %lld items; the affected jobs are valued again next time.",
+          Int64(snapshot.unavailableTypeIDs.count)
+        )
+        : waitingForSources > 0
+          ? AppLocalization.format(
+            "Jobs waiting for the valuation or BPC costs of their own intermediate products: %lld",
+            Int64(waitingForSources))
+          : nil
+    } catch {
+      productionStatisticsValuationIssue =
+        "The valuations could not be stored. Stored jobs were not changed."
+    }
+    productionStatisticsDataRevision &+= 1
+  }
+
+  /// Freezes the blueprint copy cost of delivered manufacturing jobs from the
+  /// local public contract index (owner decisions 28.11.2026): an original
+  /// costs nothing, a copy (or a blueprint no longer in the snapshots) the
+  /// average price per run of the attributable single-copy offers in the
+  /// contract region scope × job runs, without an offer 0 ISK with a warning.
+  /// It waits while the index is not ready or not complete and fresh; it
+  /// never starts ESI work.
+  func valueProductionStatisticsBlueprintCopies(
+    blueprintKinds: [Int64: BlueprintCopyKind],
+    blueprintEfficiencies: [Int64: (materialEfficiency: Int, timeEfficiency: Int)] = [:],
+    blueprintTypes: [Int64: Int64] = [:],
+    capabilities: [Int64: CharacterCapabilitySnapshot] = [:]
+  ) async {
+    guard productionStatisticsState == .ready else { return }
+    let pending = ProductionStatistics.recordsNeedingBlueprintCopyCost(
+      productionStatisticsRecords, costs: productionStatisticsBlueprintCopyCosts)
+    guard !pending.isEmpty else {
+      productionStatisticsBlueprintCopyIssue = nil
+      return
+    }
+    // Jobs with an original cost nothing and need no contract index; they
+    // are frozen right away, so own production chains do not wait for it.
+    let now = Date()
+    let originals = pending.filter {
+      $0.blueprintID.flatMap { blueprintKinds[$0] } == .original
+    }
+    if !originals.isEmpty {
+      do {
+        let store = try await openedIndustryJobHistoryStore()
+        try await store.recordBlueprintCopyCosts(
+          originals.map {
+            ProductionBlueprintCopyCostValuator.cost(
+              record: $0, blueprintKind: .original, offers: [], valuedAt: now)
+          })
+        productionStatisticsBlueprintCopyCosts = try await store.blueprintCopyCosts()
+        productionStatisticsDataRevision &+= 1
+      } catch {
+        productionStatisticsBlueprintCopyIssue =
+          "The valuations could not be stored. Stored jobs were not changed."
+        return
+      }
+    }
+    var copies = pending.filter {
+      $0.blueprintID.flatMap { blueprintKinds[$0] } != .original
+    }
+    // Copies the characters invent themselves: expected invention cost per
+    // run (owner decision 28.11.2026), with the inventing character's skills
+    // and the decryptor the copy's ME/TE reveals.
+    let invented = ProductionBlueprintCopyCostValuator.inventedBlueprints(
+      productionStatisticsRecords)
+    let inventedCopies = copies.filter { invented[$0.blueprintTypeID] != nil }
+    if !inventedCopies.isEmpty, let inputs = await scienceCostInputs() {
+      var perRunCache: [String: Double?] = [:]
+      var inventionCosts: [IndustryJobBlueprintCopyCost] = []
+      for record in inventedCopies {
+        let efficiency = record.blueprintID.flatMap { blueprintEfficiencies[$0] }
+          ?? Self.commonCopyEfficiency(
+            of: record.blueprintTypeID, kinds: blueprintKinds,
+            efficiencies: blueprintEfficiencies, types: blueprintTypes)
+        let key =
+          "\(record.blueprintTypeID)|\(efficiency?.materialEfficiency ?? -1)|\(efficiency?.timeEfficiency ?? -1)"
+        if perRunCache[key] == nil {
+          let inventor = invented[record.blueprintTypeID].flatMap { capabilities[$0] }
+          let estimate = await inventionCost(
+            outputBlueprintTypeID: record.blueprintTypeID,
+            inputs: inputs,
+            capabilities: inventor.map { [$0] } ?? Array(capabilities.values),
+            decryptorCandidates: { baseRuns, decryptors in
+              guard let efficiency else { return [nil] }
+              return OwnedBPCValuation.decryptorCandidates(
+                materialEfficiency: efficiency.materialEfficiency,
+                timeEfficiency: efficiency.timeEfficiency,
+                availableRuns: nil,
+                baseRuns: baseRuns,
+                decryptors: decryptors)
+            })
+          perRunCache[key] = .some(estimate?.costPerRun)
+        }
+        if let perRun = perRunCache[key] ?? nil,
+          let cost = ProductionBlueprintCopyCostValuator.inventionCost(
+            record: record, costPerRun: perRun, valuedAt: now)
+        {
+          inventionCosts.append(cost)
+        }
+      }
+      if !inventionCosts.isEmpty {
+        do {
+          let store = try await openedIndustryJobHistoryStore()
+          try await store.recordBlueprintCopyCosts(inventionCosts)
+          productionStatisticsBlueprintCopyCosts = try await store.blueprintCopyCosts()
+          productionStatisticsDataRevision &+= 1
+        } catch {
+          productionStatisticsBlueprintCopyIssue =
+            "The valuations could not be stored. Stored jobs were not changed."
+          return
+        }
+        let valued = Set(inventionCosts.map(\.jobID))
+        copies.removeAll { valued.contains($0.jobID) }
+      }
+    }
+    guard !copies.isEmpty else {
+      productionStatisticsBlueprintCopyIssue = nil
+      return
+    }
+    let waiting =
+      "The public contracts index is not complete and fresh yet; blueprint copy costs and gross profits of manufacturing jobs wait for it."
+    guard publicContractStoreState == .ready, let publicContractIndexer else {
+      productionStatisticsBlueprintCopyIssue = waiting
+      return
+    }
+    let snapshot: (
+      offers: [Int64: [PublicContractSearchResult]],
+      progress: PublicContractSyncProgress
+    )
+    do {
+      snapshot = try await publicContractIndexer.includedOfferSnapshot(
+        typeIDs: Set(copies.map(\.blueprintTypeID)),
+        limitPerType: 500
+      )
+    } catch {
+      productionStatisticsBlueprintCopyIssue =
+        "The local Public Contracts index could not be read. Contract prices remain unavailable."
+      return
+    }
+    guard snapshot.progress.hasCompleteSearchCoverage else {
+      productionStatisticsBlueprintCopyIssue = waiting
+      return
+    }
+    let regionScope = publicContractRegionScope.flatMap { $0.isEmpty ? nil : $0 }
+    let costs = copies.map { record in
+      ProductionBlueprintCopyCostValuator.cost(
+        record: record,
+        blueprintKind: record.blueprintID.flatMap { blueprintKinds[$0] },
+        offers: (snapshot.offers[record.blueprintTypeID] ?? []).filter {
+          regionScope?.contains($0.regionID) ?? true
+        },
+        valuedAt: now
+      )
+    }
+    do {
+      let store = try await openedIndustryJobHistoryStore()
+      try await store.recordBlueprintCopyCosts(costs)
+      productionStatisticsBlueprintCopyCosts = try await store.blueprintCopyCosts()
+      productionStatisticsBlueprintCopyIssue = nil
+    } catch {
+      productionStatisticsBlueprintCopyIssue =
+        "The valuations could not be stored. Stored jobs were not changed."
+    }
+    productionStatisticsDataRevision &+= 1
+  }
+
+  /// Most frequent ME/TE among the characters' copies of a blueprint type, for
+  /// a used-up copy that is no longer in the snapshots.
+  private static func commonCopyEfficiency(
+    of blueprintTypeID: Int64,
+    kinds: [Int64: BlueprintCopyKind],
+    efficiencies: [Int64: (materialEfficiency: Int, timeEfficiency: Int)],
+    types: [Int64: Int64]
+  ) -> (materialEfficiency: Int, timeEfficiency: Int)? {
+    var counts: [String: (value: (materialEfficiency: Int, timeEfficiency: Int), count: Int)] = [:]
+    for (itemID, typeID) in types where typeID == blueprintTypeID && kinds[itemID] == .copy {
+      guard let efficiency = efficiencies[itemID] else { continue }
+      let key = "\(efficiency.materialEfficiency)|\(efficiency.timeEfficiency)"
+      counts[key] = (efficiency, (counts[key]?.count ?? 0) + 1)
+    }
+    return counts.sorted { $0.value.count != $1.value.count
+      ? $0.value.count > $1.value.count : $0.key < $1.key }.first?.value.value
+  }
+
+  private func setProductionStatisticsValuationProgress(done: Int, total: Int) {
+    guard isValuingProductionStatistics else { return }
+    productionStatisticsValuationProgress = (done, total)
+  }
+
+  /// Publishes loaded unit prices and refreshes the statistics view.
+  func applyProductionStatisticsPrices(
+    _ prices: ProductionStatisticsPriceTable,
+    mainHubPricesAt: Date?,
+    hasESIPrices: Bool
+  ) {
+    productionStatisticsPrices = prices
+    productionStatisticsMainHubPricesAt = mainHubPricesAt
+    productionStatisticsHasESIPrices = hasESIPrices
+    productionStatisticsDataRevision &+= 1
   }
 
   /// Loads the item lines of contracts the character was paid for during the
@@ -7596,8 +8231,11 @@ extension RuntimeState {
       TradeCourierLeg(
         origin: origin.name,
         destination: destination.name,
-        iskPerCubicMeter: rate,
-        maximumContractVolumeM3: maximumVolume
+        pricing: LogisticsContractPricing(
+          iskPerCubicMeter: rate,
+          maximumContractVolumeM3: maximumVolume,
+          chargeMode: logistics.contractChargeMode
+        )
       )
     )
   }

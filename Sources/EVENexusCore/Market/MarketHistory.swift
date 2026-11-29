@@ -341,3 +341,88 @@ extension MarketStockHubOverview {
     return (sell ?? .zero, coverage[index])
   }
 }
+
+/// Daily average prices and traded volumes of one type in one region from
+/// `GET /markets/{region_id}/history/` (production statistics, 28.11.2026).
+/// ESI omits days without trades, so a day without an entry has no price.
+public struct MarketTypeDailyPrices: Equatable, Sendable {
+  /// Window of the volume-weighted average (owner decision 28.11.2026).
+  public static let windowDays = 30
+
+  public let typeID: Int64
+  public let regionID: Int64
+  /// Average price keyed by UTC midnight of the day.
+  public let averagesByDay: [Date: Double]
+  /// Traded units keyed by UTC midnight of the day.
+  public let volumesByDay: [Date: Int64]
+
+  public init(
+    typeID: Int64,
+    regionID: Int64,
+    averagesByDay: [Date: Double],
+    volumesByDay: [Date: Int64] = [:]
+  ) {
+    self.typeID = typeID
+    self.regionID = regionID
+    self.averagesByDay = averagesByDay
+    self.volumesByDay = volumesByDay
+  }
+
+  /// Rows with an unreadable date, a non-positive or non-finite average or a
+  /// non-positive volume are dropped.
+  public static func make(
+    typeID: Int64,
+    regionID: Int64,
+    rows: [ESIMarketHistoryDTO]
+  ) -> Self {
+    var averages: [Date: Double] = [:]
+    var volumes: [Date: Int64] = [:]
+    for row in rows where row.average.isFinite && row.average > 0 && row.volume > 0 {
+      guard let day = MarketTypeVolumeHistory.parseDay(row.date) else { continue }
+      averages[day] = row.average
+      volumes[day] = row.volume
+    }
+    return Self(
+      typeID: typeID, regionID: regionID, averagesByDay: averages, volumesByDay: volumes)
+  }
+
+  /// Volume-weighted average over the `days` UTC days up to and including
+  /// the day of `date`: Σ(daily average × volume) ÷ Σ volume. Days without
+  /// trades do not count; `nil` without any trade in the window.
+  public func volumeWeightedAverage(
+    endingOn date: Date,
+    days: Int = windowDays
+  ) -> Double? {
+    let end = MarketTypeVolumeHistory.utcDay(date)
+    var weighted = 0.0
+    var volume = 0.0
+    for offset in 0..<max(1, days) {
+      let day = MarketTypeVolumeHistory.utcDay(end, addingDays: -offset)
+      guard let average = averagesByDay[day], let traded = volumesByDay[day], traded > 0
+      else { continue }
+      weighted += average * Double(traded)
+      volume += Double(traded)
+    }
+    guard volume > 0 else { return nil }
+    let price = weighted / volume
+    return price.isFinite && price > 0 ? price : nil
+  }
+}
+
+/// Daily average prices of several types in one region. Types whose request
+/// failed are listed in `unavailableTypeIDs`; their prices are unknown.
+public struct MarketDailyPriceSnapshot: Equatable, Sendable {
+  public let regionID: Int64
+  public var pricesByType: [Int64: MarketTypeDailyPrices]
+  public var unavailableTypeIDs: Set<Int64>
+
+  public init(
+    regionID: Int64,
+    pricesByType: [Int64: MarketTypeDailyPrices] = [:],
+    unavailableTypeIDs: Set<Int64> = []
+  ) {
+    self.regionID = regionID
+    self.pricesByType = pricesByType
+    self.unavailableTypeIDs = unavailableTypeIDs
+  }
+}

@@ -119,6 +119,9 @@ public struct ESIIndustryJobDTO: Codable, Identifiable, Sendable {
   public let stationID: Int64?
   public let status: String
   public let successfulRuns: Int?
+  /// Installation fee plus facility tax of the job (ESI `cost`); `nil` in
+  /// snapshots stored before 28.11.2026 or when ESI omits it.
+  public let cost: Double?
 
   enum CodingKeys: String, CodingKey {
     case activityID = "activity_id"
@@ -139,6 +142,7 @@ public struct ESIIndustryJobDTO: Codable, Identifiable, Sendable {
     case stationID = "station_id"
     case status
     case successfulRuns = "successful_runs"
+    case cost
   }
 
   public init(
@@ -159,7 +163,8 @@ public struct ESIIndustryJobDTO: Codable, Identifiable, Sendable {
     startDate: Date? = nil,
     stationID: Int64? = nil,
     status: String,
-    successfulRuns: Int? = nil
+    successfulRuns: Int? = nil,
+    cost: Double? = nil
   ) {
     self.activityID = activityID
     self.blueprintID = blueprintID
@@ -179,6 +184,7 @@ public struct ESIIndustryJobDTO: Codable, Identifiable, Sendable {
     self.stationID = stationID
     self.status = status
     self.successfulRuns = successfulRuns
+    self.cost = cost
   }
 
   public func withFacilityName(_ facilityName: String?) -> Self {
@@ -200,7 +206,8 @@ public struct ESIIndustryJobDTO: Codable, Identifiable, Sendable {
       startDate: startDate,
       stationID: stationID,
       status: status,
-      successfulRuns: successfulRuns
+      successfulRuns: successfulRuns,
+      cost: cost
     )
   }
 }

@@ -315,47 +315,65 @@ final class EVEItemPresentationTests: XCTestCase {
 
   func testManufacturingOpportunityUpperControlsLeaveFiniteWorkspaceHeight() {
     for proposedHeight in [-1.0, .infinity, .nan, 100, 760, 1_200] {
-      let controlsHeight =
-        ManufacturingOpportunityPageLayout.upperControlsHeight(
-          viewportHeight: proposedHeight,
-          filtersAreExpanded: true,
-          basisIsExpanded: true
-        )
-      let viewportHeight =
-        ManufacturingOpportunityTableLayout.clampedViewportLength(
-          proposedHeight
-        )
-      XCTAssertGreaterThanOrEqual(controlsHeight, 0)
-      XCTAssertLessThanOrEqual(controlsHeight, viewportHeight)
-      XCTAssertLessThanOrEqual(controlsHeight, 420)
+      for contentHeight in [nil, -5, .nan, .infinity, 340, 5_000] as [CGFloat?] {
+        let controlsHeight =
+          ManufacturingOpportunityPageLayout.upperControlsHeight(
+            viewportHeight: proposedHeight,
+            contentHeight: contentHeight,
+            filtersAreExpanded: true
+          )
+        let viewportHeight =
+          ManufacturingOpportunityTableLayout.clampedViewportLength(
+            proposedHeight
+          )
+        XCTAssertGreaterThanOrEqual(controlsHeight, 0)
+        XCTAssertLessThanOrEqual(controlsHeight, viewportHeight)
+        XCTAssertLessThanOrEqual(controlsHeight, 420)
+      }
     }
   }
 
   func testManufacturingOpportunityCollapsedControlsReleaseCalculatorHeight() {
     let collapsed = ManufacturingOpportunityPageLayout.upperControlsHeight(
       viewportHeight: 1_200,
-      filtersAreExpanded: false,
-      basisIsExpanded: false
-    )
-    let basisOnly = ManufacturingOpportunityPageLayout.upperControlsHeight(
-      viewportHeight: 1_200,
-      filtersAreExpanded: false,
-      basisIsExpanded: true
-    )
-    let filtersOnly = ManufacturingOpportunityPageLayout.upperControlsHeight(
-      viewportHeight: 1_200,
-      filtersAreExpanded: true,
-      basisIsExpanded: false
+      contentHeight: nil,
+      filtersAreExpanded: false
     )
     let expanded = ManufacturingOpportunityPageLayout.upperControlsHeight(
       viewportHeight: 1_200,
-      filtersAreExpanded: true,
-      basisIsExpanded: true
+      contentHeight: nil,
+      filtersAreExpanded: true
     )
+    XCTAssertLessThan(collapsed, expanded)
+  }
 
-    XCTAssertLessThan(collapsed, basisOnly)
-    XCTAssertLessThan(basisOnly, filtersOnly)
-    XCTAssertLessThan(filtersOnly, expanded)
+  func testManufacturingOpportunityUpperControlsFollowMeasuredContent() {
+    // Measured content wins over the estimate, so no gap remains above the
+    // calculator; taller content is capped and scrolls.
+    XCTAssertEqual(
+      ManufacturingOpportunityPageLayout.upperControlsHeight(
+        viewportHeight: 900,
+        contentHeight: 340,
+        filtersAreExpanded: true
+      ),
+      340
+    )
+    XCTAssertEqual(
+      ManufacturingOpportunityPageLayout.upperControlsHeight(
+        viewportHeight: 900,
+        contentHeight: 90,
+        filtersAreExpanded: false
+      ),
+      90
+    )
+    XCTAssertEqual(
+      ManufacturingOpportunityPageLayout.upperControlsHeight(
+        viewportHeight: 900,
+        contentHeight: 700,
+        filtersAreExpanded: true
+      ),
+      420
+    )
   }
 
   func testManufacturingOpportunityWorkbenchNeverUsesNegativeGeometry() {

@@ -138,7 +138,7 @@ enum PlannerFlowGuide {
       id: .productList, role: .input, column: .inputs,
       title: "Product list",
       explanation:
-        "One line per job: product, quantity, ME and TE, optionally a BPC or BPO with its cost. The hammer beside an item elsewhere in the app selects it here for adding."
+        "One line per job: product, quantity, ME and TE, optionally a BPC or BPO with its cost. The hammer elsewhere selects an item here; in hub opportunities it appends the whole row."
     ),
     PlannerFlowNode(
       id: .purchaseLocations, role: .input, column: .inputs,
@@ -156,7 +156,7 @@ enum PlannerFlowGuide {
       id: .productionBasis, role: .input, column: .inputs,
       title: "Production basis",
       explanation:
-        "Structures, rigs, taxes and transport routes. They are maintained outside the Planner."
+        "Structures, rigs, taxes and transport routes, kept outside the Planner. Service legs use the cheapest matching route. Bundled freight in step 1 drops minimum price and rounding."
     ),
     PlannerFlowNode(
       id: .calculate, role: .input, column: .inputs,
@@ -213,7 +213,7 @@ enum PlannerFlowGuide {
       id: .purchaseSplit, role: .automatic, column: .calculation,
       title: "Split purchases",
       explanation:
-        "Each order is compared by unit price including its transport share. Quantities can split across locations."
+        "Each order is compared by unit price plus its transport share, without minimum price or rush. Quantities can split across locations."
     ),
     PlannerFlowNode(
       id: .automaticLoop, role: .automatic, column: .calculation,

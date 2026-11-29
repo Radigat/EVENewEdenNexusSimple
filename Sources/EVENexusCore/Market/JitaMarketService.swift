@@ -453,6 +453,79 @@ public struct TradeHubMarketService: Sendable {
     return snapshot
   }
 
+  /// Daily average prices per type in `regionID` from the same public ESI
+  /// market history requests as `volumeHistory` (shared response cache), one
+  /// request per type with bounded concurrency. A failed type is reported in
+  /// `unavailableTypeIDs`, never with a price.
+  public func dailyPriceHistory(
+    typeIDs: Set<Int64>,
+    regionID: Int64,
+    progress:
+      @escaping @Sendable (_ completed: Int, _ total: Int) async -> Void = {
+        _,
+        _ in
+      }
+  ) async throws -> MarketDailyPriceSnapshot {
+    let orderedTypeIDs = typeIDs.filter { $0 > 0 }.sorted()
+    var snapshot = MarketDailyPriceSnapshot(regionID: regionID)
+    let limit = min(maximumConcurrentOrderRequests, 4)
+    let esi = esi
+    try await withThrowingTaskGroup(
+      of: (Int64, MarketTypeDailyPrices?).self
+    ) { group in
+      var nextIndex = 0
+      var completed = 0
+      func addNext() {
+        guard nextIndex < orderedTypeIDs.count else { return }
+        let typeID = orderedTypeIDs[nextIndex]
+        nextIndex += 1
+        group.addTask {
+          try await Self.fetchDailyPrices(typeID: typeID, regionID: regionID, esi: esi)
+        }
+      }
+      for _ in 0..<min(limit, orderedTypeIDs.count) { addNext() }
+      while let (typeID, prices) = try await group.next() {
+        try Task.checkCancellation()
+        if let prices {
+          snapshot.pricesByType[typeID] = prices
+        } else {
+          snapshot.unavailableTypeIDs.insert(typeID)
+        }
+        completed += 1
+        await progress(completed, orderedTypeIDs.count)
+        addNext()
+      }
+    }
+    return snapshot
+  }
+
+  private static func fetchDailyPrices(
+    typeID: Int64,
+    regionID: Int64,
+    esi: ESIClient
+  ) async throws -> (Int64, MarketTypeDailyPrices?) {
+    do {
+      let response = try await esi.get(
+        [ESIMarketHistoryDTO].self,
+        endpoint: ESIEndpoint(
+          path: "/markets/\(regionID)/history/",
+          query: [URLQueryItem(name: "type_id", value: String(typeID))],
+          rememberedFailureDuration: 24 * 60 * 60
+        )
+      )
+      return (
+        typeID,
+        MarketTypeDailyPrices.make(typeID: typeID, regionID: regionID, rows: response.value)
+      )
+    } catch ESIError.cancelled {
+      throw CancellationError()
+    } catch is CancellationError {
+      throw CancellationError()
+    } catch {
+      return (typeID, nil)
+    }
+  }
+
   private static func fetchHistory(
     typeID: Int64,
     regionID: Int64,

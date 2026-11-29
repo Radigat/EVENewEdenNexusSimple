@@ -223,6 +223,8 @@ struct MarketBrowserTests {
     )
     #expect(defaultCosts.totalCost == 184)
     #expect(defaultCosts.profit == 156)
+    // Without a contract context no BPC contract median is known: the
+    // allocation is marked missing and the row is calculated without it.
     let adjustedCosts = ManufacturingOpportunityScenarioProjector.costs(
       for: row,
       sheet: ManufacturingOpportunityCostSheet(
@@ -230,14 +232,15 @@ struct MarketBrowserTests {
         includesSalesTax: false,
         includesBrokerFee: true,
         includesBlueprintAllocation: true,
-        blueprintAllocationPerRun: 5,
         includesHauling: true,
         haulingCostPerBatch: 12
       )
     )
-    #expect(adjustedCosts.totalCost == 202)
+    #expect(adjustedCosts.blueprintAllocation == 0)
+    #expect(adjustedCosts.blueprintContractAllocation?.isMissing == true)
+    #expect(adjustedCosts.totalCost == 192)
     #expect(adjustedCosts.netRevenue == 380)
-    #expect(adjustedCosts.profit == 178)
+    #expect(adjustedCosts.profit == 188)
     let procurement = ManufacturingOpportunityScenarioProjector.procurement(
       for: row,
       factualWarehouseQuantities: [34: 12],
@@ -958,12 +961,26 @@ struct MarketBrowserTests {
 
     let costs = ManufacturingOpportunityScenarioProjector.costs(
       for: row,
-      sheet: ManufacturingOpportunityCostSheet(
-        includesBlueprintAllocation: true,
-        blueprintAllocationPerRun: 1_000
+      sheet: ManufacturingOpportunityCostSheet(includesBlueprintAllocation: true),
+      logistics: ManufacturingOpportunityLogisticsProjection(
+        cost: 0,
+        legs: [],
+        warnings: []
+      ),
+      contract: ManufacturingOpportunityContractContext(
+        references: nil,
+        contractFeeRate: nil,
+        blueprintContractPrices: [
+          row.blueprintTypeID: ManufacturingOpportunityBlueprintContractPrice(
+            medianPricePerRun: 1_000,
+            contractCount: 3
+          )
+        ]
       )
     )
+    // Reactions have no Blueprint allocation, even with a contract median.
     #expect(costs.blueprintAllocation == 0)
+    #expect(costs.blueprintContractAllocation == nil)
     #expect(abs((costs.totalCost ?? 0) - 582) < 0.000_001)
   }
 
@@ -1042,11 +1059,11 @@ struct MarketBrowserTests {
     let projection = ManufacturingOpportunityScenarioProjector.costs(
       for: row,
       sheet: ManufacturingOpportunityCostSheet(
-        includesBlueprintAllocation: true,
-        blueprintAllocationPerRun: nil
+        includesHauling: true,
+        haulingCostPerBatch: nil
       )
     )
-    #expect(projection.blueprintAllocation == nil)
+    #expect(projection.logisticsCost == nil)
     #expect(projection.totalCost == nil)
     #expect(projection.profit == nil)
     #expect(projection.returnOnInvestment == nil)
@@ -2410,6 +2427,49 @@ struct MarketBrowserTests {
     #expect(incomplete.transport(for: row).cost == nil)
   }
 
+  /// Owner decisions 28.11.2026: a matching Jump Freighter service route
+  /// prices Home → Coalition with its minimum price, and the case survives a
+  /// saved scan.
+  @Test
+  func coalitionTransportBasisPricesResolvedRouteContract() throws {
+    let route = JumpFreighterServiceRoute(
+      name: "Home -> Coalition",
+      pickupSystems: [JumpFreighterServiceRouteSystem(solarSystemID: 1, solarSystemName: "A")],
+      deliverySystems: [JumpFreighterServiceRouteSystem(solarSystemID: 2, solarSystemName: "B")],
+      iskPerCubicMeter: 100,
+      collateralRate: 0,
+      minimumPrice: 5_000_000
+    )
+    let pricing = try #require(route.pricing(usesRush: false, chargeMode: .singleContract))
+    let basis = OpportunityCoalitionTransportBasis.contract(
+      homeHub: .legacy(name: "Home Factory"),
+      coalitionHub: Self.roleTestHomeHub,
+      pricing: pricing
+    )
+    let row = sortableOpportunityRow(
+      name: "Product",
+      value: 18,
+      demand: 1,
+      materialQuantity: 18,
+      materialUnitPrice: 10,
+      materialVolume: 5
+    )
+    // 18 m³ × 100 ISK = 1,800 ISK, raised to the 5M minimum per contract.
+    #expect(basis.transport(for: row).cost == 5_000_000)
+    let bundled = OpportunityCoalitionTransportBasis.contract(
+      homeHub: .legacy(name: "Home Factory"),
+      coalitionHub: Self.roleTestHomeHub,
+      pricing: pricing.withChargeMode(.bundledShare)
+    )
+    #expect(bundled.transport(for: row).cost == 1_800)
+    let decoded = try JSONDecoder().decode(
+      OpportunityCoalitionTransportBasis.self,
+      from: JSONEncoder().encode(basis)
+    )
+    #expect(decoded.transport(for: row).cost == 5_000_000)
+    #expect(decoded.homeHub?.name == "Home Factory")
+  }
+
   @Test
   func coalitionTransportBasisPricesCourierAndKeepsCapitalsUnavailable() throws {
     let home = ProcurementLocation.legacy(name: "Home Factory")
@@ -2753,20 +2813,24 @@ struct MarketBrowserTests {
     ]
     let priced = ManufacturingOpportunityScenarioProjector.costs(
       for: loyaltyRow,
-      sheet: ManufacturingOpportunityCostSheet(
-        includesBlueprintAllocation: true,
-        blueprintAllocationPerRun: 1_000
-      ),
+      sheet: ManufacturingOpportunityCostSheet(includesBlueprintAllocation: true),
       logistics: logistics,
       contract: ManufacturingOpportunityContractContext(
         references: references,
         contractFeeRate: 0,
         blueprintOffers: offers,
-        loyaltyStoreBlueprintTypeIDs: [900]
+        loyaltyStoreBlueprintTypeIDs: [900],
+        blueprintContractPrices: [
+          900: ManufacturingOpportunityBlueprintContractPrice(
+            medianPricePerRun: 1_000,
+            contractCount: 1
+          )
+        ]
       )
     )
     // Only the two used runs of the five bought runs are charged, and the
-    // manual allocation is replaced instead of being added.
+    // contract-median allocation is replaced instead of being added.
+    #expect(priced.blueprintContractAllocation == nil)
     #expect(priced.blueprintAcquisition?.state == .contract)
     #expect(priced.blueprintAcquisition?.cost == 40)
     #expect(priced.blueprintAcquisition?.purchasePrice == 100)
@@ -3028,6 +3092,361 @@ struct MarketBrowserTests {
     #expect(sorted(.contractPrice, .descending) == ["Missing", "Expensive", "Cheap"])
     #expect(sorted(.contractProfit, .ascending).last == "Missing")
     #expect(entries.first?.1.contract?.unitPrice == nil)
+  }
+
+  @Test
+  func blueprintContractPriceIsTheMedianPerRunOfAttributableBPCContracts() {
+    // A second record of contract 1 must not count twice.
+    let duplicate = PublicContractSearchResult(
+      contractID: 1,
+      recordID: 2,
+      regionID: 10_000_002,
+      regionName: "The Forge",
+      contractType: "item_exchange",
+      price: 900,
+      dateIssued: Date(timeIntervalSince1970: 1_800_000_000),
+      dateExpired: Date(timeIntervalSince1970: 1_800_086_400),
+      typeID: 77,
+      isIncluded: true,
+      quantity: 1,
+      isBlueprintCopy: true,
+      materialEfficiency: 0,
+      timeEfficiency: 0,
+      runs: 10,
+      offeredLineCount: 1,
+      requestedLineCount: 0
+    )
+    let original = PublicContractSearchResult(
+      contractID: 9,
+      recordID: 9,
+      regionID: 10_000_002,
+      regionName: "The Forge",
+      contractType: "item_exchange",
+      price: 5,
+      dateIssued: Date(timeIntervalSince1970: 1_800_000_000),
+      dateExpired: Date(timeIntervalSince1970: 1_800_086_400),
+      typeID: 77,
+      isIncluded: true,
+      quantity: 1,
+      isBlueprintCopy: false,
+      materialEfficiency: 0,
+      timeEfficiency: 0,
+      runs: -1,
+      offeredLineCount: 1,
+      requestedLineCount: 0
+    )
+    let odd = [
+      bpcOffer(contractID: 1, blueprintTypeID: 77, runs: 10, price: 100),
+      duplicate,
+      bpcOffer(contractID: 2, blueprintTypeID: 77, runs: 5, price: 100),
+      bpcOffer(contractID: 3, blueprintTypeID: 77, runs: 1, price: 1_000_000),
+      original,
+    ]
+    // Per run 10, 20 and 1,000,000: the overpriced contract does not move
+    // the median; the duplicate record and the BPO are ignored.
+    let oddPrice = ManufacturingOpportunityBlueprintContractPrice.median(offers: odd)
+    #expect(oddPrice?.medianPricePerRun == 20)
+    #expect(oddPrice?.contractCount == 3)
+
+    let even = odd + [bpcOffer(contractID: 4, blueprintTypeID: 77, runs: 2, price: 60)]
+    let evenPrice = ManufacturingOpportunityBlueprintContractPrice.median(offers: even)
+    #expect(evenPrice?.medianPricePerRun == 25)
+    #expect(evenPrice?.contractCount == 4)
+
+    #expect(ManufacturingOpportunityBlueprintContractPrice.median(offers: []) == nil)
+    #expect(
+      ManufacturingOpportunityBlueprintContractPrice.median(offers: [original]) == nil
+    )
+  }
+
+  @Test
+  func blueprintAllocationChargesTheContractMedianOrMarksTheBPCCostMissing() throws {
+    let logistics = ManufacturingOpportunityLogisticsProjection(
+      cost: 0,
+      legs: [],
+      warnings: []
+    )
+    // Two runs; without a Blueprint share the scenario profit is 20 ISK.
+    let row = sortableOpportunityRow(
+      name: "Tech I",
+      value: 2,
+      demand: 1,
+      blueprintTypeID: 500,
+      metaGroupID: 1
+    )
+    let complete = try contractReferences(unitPricesByType: [:], complete: true)
+    let prices: [Int64: ManufacturingOpportunityBlueprintContractPrice] = [
+      500: ManufacturingOpportunityBlueprintContractPrice(
+        medianPricePerRun: 7.5,
+        contractCount: 4
+      ),
+      900: ManufacturingOpportunityBlueprintContractPrice(
+        medianPricePerRun: 3,
+        contractCount: 2
+      ),
+    ]
+    func costs(
+      _ row: ManufacturingOpportunityRow,
+      enabled: Bool = true,
+      references: PublicContractReferenceSnapshot? = nil,
+      prices: [Int64: ManufacturingOpportunityBlueprintContractPrice] = prices,
+      loyaltyStoreBlueprintTypeIDs: Set<Int64> = [],
+      ownRights: Bool = false
+    ) -> ManufacturingOpportunityCostProjection {
+      ManufacturingOpportunityScenarioProjector.costs(
+        for: row,
+        sheet: ManufacturingOpportunityCostSheet(includesBlueprintAllocation: enabled),
+        logistics: logistics,
+        contract: ManufacturingOpportunityContractContext(
+          references: references ?? complete,
+          contractFeeRate: 0,
+          loyaltyStoreBlueprintTypeIDs: loyaltyStoreBlueprintTypeIDs,
+          usesOwnBlueprintRights: ownRights,
+          blueprintContractPrices: prices
+        )
+      )
+    }
+
+    let priced = costs(row)
+    #expect(priced.blueprintContractAllocation?.price?.medianPricePerRun == 7.5)
+    #expect(priced.blueprintContractAllocation?.runs == 2)
+    #expect(priced.blueprintContractAllocation?.isMissing == false)
+    #expect(priced.blueprintContractAllocation?.isProvisional == false)
+    #expect(priced.blueprintAllocation == 15)
+    #expect(priced.totalCost == 16)
+    #expect(priced.profit == 5)
+
+    // No contract: calculated without a Blueprint share and marked missing.
+    let missing = costs(row, prices: [:])
+    #expect(missing.blueprintContractAllocation?.isMissing == true)
+    #expect(missing.blueprintContractAllocation?.cost == 0)
+    #expect(missing.blueprintAllocation == 0)
+    #expect(missing.totalCost == 1)
+    #expect(missing.profit == 20)
+
+    let disabled = costs(row, enabled: false)
+    #expect(disabled.blueprintContractAllocation == nil)
+    #expect(disabled.blueprintAllocation == 0)
+    #expect(disabled.profit == 20)
+
+    let incomplete = try contractReferences(unitPricesByType: [:], complete: false)
+    #expect(
+      costs(row, references: incomplete).blueprintContractAllocation?.isProvisional
+        == true
+    )
+
+    // Own BPCs: the purchase is not priced, the allocation applies instead.
+    let ownBPC = costs(
+      sortableOpportunityRow(
+        name: "Loyalty ship",
+        value: 2,
+        demand: 1,
+        blueprintTypeID: 900
+      ),
+      loyaltyStoreBlueprintTypeIDs: [900],
+      ownRights: true
+    )
+    #expect(ownBPC.blueprintAcquisition?.state == .ownRights)
+    #expect(ownBPC.blueprintAllocation == 6)
+    #expect(ownBPC.profit == 14)
+  }
+
+  @Test
+  func minimumResultFilterKeepsZeroDisabledAndExcludesUnknownValues() {
+    func costs(
+      profit: Double?,
+      roi: Double?,
+      iskPerHour: Double?
+    ) -> ManufacturingOpportunityCostProjection {
+      ManufacturingOpportunityCostProjection(
+        materialCost: 100,
+        installationCost: 0,
+        blueprintAllocation: 0,
+        logisticsCost: 0,
+        totalCost: 100,
+        grossRevenue: nil,
+        salesTax: nil,
+        brokerFee: nil,
+        netRevenue: nil,
+        profit: profit,
+        returnOnInvestment: roi,
+        iskPerHour: iskPerHour,
+        iskPerCubicMeter: nil
+      )
+    }
+    let known = costs(profit: 2_000_000, roi: 0.15, iskPerHour: 500_000)
+    let unknown = costs(profit: nil, roi: nil, iskPerHour: nil)
+
+    let disabled = ManufacturingOpportunityMinimumResultFilter.disabled
+    #expect(!disabled.isActive)
+    #expect(disabled.accepts(costs: unknown, dailyProfitPotential: nil))
+
+    let roi = ManufacturingOpportunityMinimumResultFilter(
+      minimumReturnOnInvestmentPercent: 15
+    )
+    #expect(roi.accepts(costs: known, dailyProfitPotential: nil))
+    #expect(
+      !ManufacturingOpportunityMinimumResultFilter(
+        minimumReturnOnInvestmentPercent: 15.5
+      ).accepts(costs: known, dailyProfitPotential: nil)
+    )
+    #expect(!roi.accepts(costs: unknown, dailyProfitPotential: nil))
+
+    let iskPerHour = ManufacturingOpportunityMinimumResultFilter(
+      minimumISKPerHour: 500_000
+    )
+    #expect(iskPerHour.accepts(costs: known, dailyProfitPotential: nil))
+    #expect(
+      !ManufacturingOpportunityMinimumResultFilter(minimumISKPerHour: 500_001)
+        .accepts(costs: known, dailyProfitPotential: nil)
+    )
+
+    // The profit metric never evaluates the daily profit potential.
+    var evaluated = false
+    func daily(_ value: Double?) -> Double? {
+      evaluated = true
+      return value
+    }
+    let profit = ManufacturingOpportunityMinimumResultFilter(
+      profitMetric: .profit,
+      minimumProfit: 2_000_000
+    )
+    // Called outside #expect, which evaluates arguments for its diagnostics.
+    let acceptedByProfit = profit.accepts(costs: known, dailyProfitPotential: daily(0))
+    #expect(acceptedByProfit)
+    #expect(!evaluated)
+    #expect(!profit.accepts(costs: unknown, dailyProfitPotential: daily(5_000_000)))
+
+    let dailyFilter = ManufacturingOpportunityMinimumResultFilter(
+      profitMetric: .dailyProfitPotential,
+      minimumProfit: 2_000_000
+    )
+    #expect(dailyFilter.accepts(costs: unknown, dailyProfitPotential: daily(2_000_000)))
+    #expect(evaluated)
+    #expect(!dailyFilter.accepts(costs: known, dailyProfitPotential: daily(1_999_999)))
+    #expect(!dailyFilter.accepts(costs: known, dailyProfitPotential: daily(nil)))
+
+    // Negative or non-finite input disables a threshold instead of filtering.
+    let invalid = ManufacturingOpportunityMinimumResultFilter(
+      minimumReturnOnInvestmentPercent: -5,
+      minimumISKPerHour: .nan,
+      minimumProfit: -.infinity
+    )
+    #expect(!invalid.isActive)
+    #expect(invalid.accepts(costs: unknown, dailyProfitPotential: nil))
+  }
+
+  @Test
+  func blueprintAvailabilityCombinesMarketOwnAndContractSources() throws {
+    let all = ManufacturingOpportunityBlueprintSourceIndex(
+      marketBlueprintTypeIDs: [1],
+      ownedBlueprintTypeIDs: [2],
+      contractBlueprintTypeIDs: [2, 3]
+    )
+    #expect(all.availability(blueprintTypeID: 1) == .available(.market))
+    #expect(all.availability(blueprintTypeID: 2) == .available([.ownAssets, .contracts]))
+    #expect(all.availability(blueprintTypeID: 3) == .available(.contracts))
+    #expect(all.availability(blueprintTypeID: 4) == .missing)
+
+    // A source that is not loaded never turns "not found" into "missing".
+    let partial = ManufacturingOpportunityBlueprintSourceIndex(
+      marketBlueprintTypeIDs: [1],
+      ownedBlueprintTypeIDs: nil,
+      contractBlueprintTypeIDs: []
+    )
+    #expect(partial.availability(blueprintTypeID: 1) == .available(.market))
+    #expect(partial.availability(blueprintTypeID: 4) == .unknown(notLoaded: .ownAssets))
+    #expect(
+      ManufacturingOpportunityBlueprintSourceIndex.unloaded.availability(blueprintTypeID: 4)
+        == .unknown(notLoaded: .all)
+    )
+
+    typealias Filter = ManufacturingOpportunityBlueprintAvailabilityFilter
+    for availability in [
+      all.availability(blueprintTypeID: 1), .missing, .unknown(notLoaded: .market),
+    ] {
+      #expect(Filter.all.accepts(availability))
+    }
+    #expect(Filter.available.accepts(.available(.contracts)))
+    #expect(!Filter.available.accepts(.missing))
+    #expect(!Filter.available.accepts(.unknown(notLoaded: .market)))
+    #expect(Filter.missing.accepts(.missing))
+    #expect(!Filter.missing.accepts(.available(.market)))
+    #expect(!Filter.missing.accepts(.unknown(notLoaded: .contracts)))
+  }
+
+  @Test
+  func blueprintSourcesReadBPOOrdersContractsAndOwnBlueprints() {
+    let bpo = PublicContractSearchResult(
+      contractID: 50,
+      recordID: 50,
+      regionID: 10_000_002,
+      regionName: "The Forge",
+      contractType: "item_exchange",
+      price: 5_000_000,
+      dateIssued: Date(timeIntervalSince1970: 1_800_000_000),
+      dateExpired: Date(timeIntervalSince1970: 1_800_086_400),
+      typeID: 31,
+      isIncluded: true,
+      quantity: 1,
+      isBlueprintCopy: false,
+      materialEfficiency: 10,
+      timeEfficiency: 20,
+      runs: -1,
+      offeredLineCount: 1,
+      requestedLineCount: 0
+    )
+    let bundle = PublicContractSearchResult(
+      contractID: 51,
+      recordID: 51,
+      regionID: 10_000_002,
+      regionName: "The Forge",
+      contractType: "item_exchange",
+      price: 5_000_000,
+      dateIssued: Date(timeIntervalSince1970: 1_800_000_000),
+      dateExpired: Date(timeIntervalSince1970: 1_800_086_400),
+      typeID: 33,
+      isIncluded: true,
+      quantity: 1,
+      isBlueprintCopy: true,
+      materialEfficiency: 0,
+      timeEfficiency: 0,
+      runs: 10,
+      offeredLineCount: 3,
+      requestedLineCount: 0
+    )
+    #expect(
+      ManufacturingOpportunityBlueprintSourceIndex.contractBlueprintTypeIDs(
+        offers: [
+          30: [bpcOffer(contractID: 1, blueprintTypeID: 30, runs: 5, price: 100)],
+          31: [bpo],
+          33: [bundle],
+        ]
+      ) == [30, 31]
+    )
+
+    let source = SourceIdentity(provider: "Fixture", version: "1")
+    func owned(_ typeID: Int64, runs: Int) -> OwnedBlueprintInstance {
+      OwnedBlueprintInstance(
+        id: typeID * 100,
+        blueprintTypeID: typeID,
+        locationID: 60_003_760,
+        quantity: runs == -1 ? -1 : -2,
+        runs: runs,
+        materialEfficiency: 10,
+        timeEfficiency: 20,
+        source: source
+      )
+    }
+    #expect(
+      ManufacturingOpportunityBlueprintSourceIndex.ownedBlueprintTypeIDs(
+        snapshots: [[owned(40, runs: -1)], [owned(41, runs: 3)], []]
+      ) == [40, 41]
+    )
+    #expect(
+      ManufacturingOpportunityBlueprintSourceIndex.ownedBlueprintTypeIDs(snapshots: [])
+        == nil
+    )
   }
 
   private func sortableOpportunityRow(

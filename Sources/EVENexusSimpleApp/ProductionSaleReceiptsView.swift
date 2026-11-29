@@ -116,8 +116,9 @@ struct SaleReceiptsToolbarButton: View {
 }
 
 /// Sort key that keeps a missing value after every known value in ascending
-/// and before every known value in descending order.
-private struct MissingLast<Value: Comparable>: Comparable {
+/// and before every known value in descending order. Shared by native tables
+/// (also the Jump Freighter service routes).
+struct MissingLast<Value: Comparable>: Comparable {
   let value: Value?
   static func < (lhs: Self, rhs: Self) -> Bool {
     switch (lhs.value, rhs.value) {

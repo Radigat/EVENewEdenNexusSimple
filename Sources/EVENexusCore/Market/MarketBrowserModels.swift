@@ -242,8 +242,10 @@ public struct ManufacturingOpportunityCostSheet: Codable, Equatable, Sendable {
   public var includesInstallation: Bool
   public var includesSalesTax: Bool
   public var includesBrokerFee: Bool
+  /// Prices the Blueprint share of manufacturing rows without their own BPC
+  /// route from the median per-run price of public BPC contracts
+  /// (owner decision 28.11.2026; replaces the manual ISK per run).
   public var includesBlueprintAllocation: Bool
-  public var blueprintAllocationPerRun: Double?
   public var includesHauling: Bool
   public var haulingCostPerBatch: Double?
 
@@ -252,7 +254,6 @@ public struct ManufacturingOpportunityCostSheet: Codable, Equatable, Sendable {
     includesSalesTax: Bool = true,
     includesBrokerFee: Bool = true,
     includesBlueprintAllocation: Bool = false,
-    blueprintAllocationPerRun: Double? = nil,
     includesHauling: Bool = false,
     haulingCostPerBatch: Double? = nil
   ) {
@@ -260,9 +261,86 @@ public struct ManufacturingOpportunityCostSheet: Codable, Equatable, Sendable {
     self.includesSalesTax = includesSalesTax
     self.includesBrokerFee = includesBrokerFee
     self.includesBlueprintAllocation = includesBlueprintAllocation
-    self.blueprintAllocationPerRun = blueprintAllocationPerRun
     self.includesHauling = includesHauling
     self.haulingCostPerBatch = haulingCostPerBatch
+  }
+}
+
+/// Median per-run price of the attributable BPC contracts of one Blueprint
+/// type. Each contract counts once; the median keeps single overpriced
+/// contracts from distorting the allocation.
+public struct ManufacturingOpportunityBlueprintContractPrice: Equatable,
+  Sendable
+{
+  public let medianPricePerRun: Double
+  public let contractCount: Int
+
+  public init(medianPricePerRun: Double, contractCount: Int) {
+    self.medianPricePerRun = medianPricePerRun
+    self.contractCount = contractCount
+  }
+
+  /// `nil` without an attributable BPC contract. Offers must already be
+  /// limited to the selected contract regions.
+  public static func median(
+    offers: [PublicContractSearchResult]
+  ) -> Self? {
+    let perRunByContract = Dictionary(
+      grouping: offers.filter {
+        $0.isAttributableBlueprintOffer && $0.isBlueprintCopy == true
+          && ($0.runs ?? 0) > 0 && $0.effectiveContractPrice != nil
+      },
+      by: \.contractID
+    ).compactMap { _, duplicates -> Double? in
+      guard
+        let offer = duplicates.min(by: { $0.recordID < $1.recordID }),
+        let price = offer.effectiveContractPrice,
+        let runs = offer.runs, runs > 0
+      else { return nil }
+      let perRun = price / Double(runs)
+      return perRun.isFinite && perRun >= 0 ? perRun : nil
+    }.sorted()
+    guard !perRunByContract.isEmpty else { return nil }
+    let middle = perRunByContract.count / 2
+    let median =
+      perRunByContract.count.isMultiple(of: 2)
+      ? (perRunByContract[middle - 1] + perRunByContract[middle]) / 2
+      : perRunByContract[middle]
+    guard median.isFinite else { return nil }
+    return Self(
+      medianPricePerRun: median,
+      contractCount: perRunByContract.count
+    )
+  }
+}
+
+/// Blueprint allocation of a manufacturing row without its own BPC route,
+/// priced from the median per-run price of public BPC contracts. Without an
+/// attributable contract the row is calculated without a Blueprint share and
+/// marked "BPC cost missing" (owner decision 28.11.2026).
+public struct ManufacturingOpportunityBlueprintAllocation: Equatable,
+  Sendable
+{
+  /// `nil`: no attributable BPC contract in the selected contract regions.
+  public let price: ManufacturingOpportunityBlueprintContractPrice?
+  public let runs: Int
+  /// Median per run × runs; `0` while the BPC cost is missing.
+  public let cost: Double
+  /// The contract index is incomplete, so the median is provisional.
+  public let isProvisional: Bool
+
+  public var isMissing: Bool { price == nil }
+
+  public init(
+    price: ManufacturingOpportunityBlueprintContractPrice?,
+    runs: Int,
+    isProvisional: Bool
+  ) {
+    self.price = price
+    self.runs = max(0, runs)
+    let value = price.map { $0.medianPricePerRun * Double(max(0, runs)) } ?? 0
+    self.cost = value.isFinite && value >= 0 ? value : 0
+    self.isProvisional = price != nil && isProvisional
   }
 }
 
@@ -289,6 +367,10 @@ public struct ManufacturingOpportunityCostProjection: Equatable, Sendable {
   /// projection was made without a contract context.
   public var blueprintAcquisition: ManufacturingOpportunityBlueprintAcquisition? =
     nil
+  /// Blueprint allocation from the BPC contract median; `nil` while the
+  /// allocation is off, for reactions and when a BPC route prices the share.
+  public var blueprintContractAllocation: ManufacturingOpportunityBlueprintAllocation? =
+    nil
 }
 
 /// Public-contract inputs for opportunity rows: the local universe-wide
@@ -310,8 +392,12 @@ public struct ManufacturingOpportunityContractContext: Sendable {
   /// the estimate is not available yet, never free.
   public let inventionEstimates: [Int64: ManufacturingOpportunityInventionEstimate]
   /// The user declared own BPCs: the purchase is not priced, the optional
-  /// manual Blueprint allocation applies instead.
+  /// Blueprint allocation applies instead.
   public let usesOwnBlueprintRights: Bool
+  /// Median BPC contract price per run of every manufacturing Blueprint in
+  /// the same region scope; a missing entry means no attributable contract.
+  public let blueprintContractPrices:
+    [Int64: ManufacturingOpportunityBlueprintContractPrice]
 
   public init(
     references: PublicContractReferenceSnapshot?,
@@ -320,7 +406,9 @@ public struct ManufacturingOpportunityContractContext: Sendable {
     loyaltyStoreBlueprintTypeIDs: Set<Int64> = [],
     loyaltyStoreBlueprintOffers: [Int64: [LoyaltyStoreBlueprintOffer]] = [:],
     inventionEstimates: [Int64: ManufacturingOpportunityInventionEstimate] = [:],
-    usesOwnBlueprintRights: Bool = false
+    usesOwnBlueprintRights: Bool = false,
+    blueprintContractPrices:
+      [Int64: ManufacturingOpportunityBlueprintContractPrice] = [:]
   ) {
     self.references = references
     self.contractFeeRate = contractFeeRate
@@ -329,6 +417,7 @@ public struct ManufacturingOpportunityContractContext: Sendable {
     self.loyaltyStoreBlueprintOffers = loyaltyStoreBlueprintOffers
     self.inventionEstimates = inventionEstimates
     self.usesOwnBlueprintRights = usesOwnBlueprintRights
+    self.blueprintContractPrices = blueprintContractPrices
   }
 }
 
@@ -743,7 +832,6 @@ public enum ManufacturingOpportunityContractProjector {
 public enum ManufacturingOpportunitySortColumn: String, CaseIterable,
   Sendable
 {
-  case task
   case item
   case demand
   case quantity
@@ -821,8 +909,6 @@ public struct ManufacturingOpportunitySortDescriptor: Equatable, Sendable {
     rhsCosts: ManufacturingOpportunityCostProjection
   ) -> Bool {
     switch column {
-    case .task:
-      return byName(lhs, rhs)
     case .item:
       return compareText(lhs.productName, rhs.productName, lhs, rhs)
     case .demand:
@@ -2016,6 +2102,14 @@ public enum OpportunityCoalitionTransportBasis: Codable, Sendable {
     coalitionHub: ProcurementLocation,
     rate: JumpFreighterServiceRate
   )
+  /// Contract prices resolved from the logistics settings: matching Jump
+  /// Freighter service routes, a fallback with a notice, or the bundled
+  /// charge mode (owner decisions 28.11.2026).
+  case contract(
+    homeHub: ProcurementLocation,
+    coalitionHub: ProcurementLocation,
+    pricing: LogisticsContractPricing
+  )
   /// No usable transport; profit stays unavailable.
   case unavailable(homeHub: ProcurementLocation?, code: String, message: String)
 
@@ -2023,6 +2117,7 @@ public enum OpportunityCoalitionTransportBasis: Codable, Sendable {
     switch self {
     case .courier(let homeHub, _, _, _): homeHub
     case .jumpFreighterService(let homeHub, _, _): homeHub
+    case .contract(let homeHub, _, _): homeHub
     case .jumpFreighter(let homeHub, _, _, _): homeHub
     case .unavailable(let homeHub, _, _): homeHub
     }
@@ -2113,6 +2208,38 @@ public enum OpportunityCoalitionTransportBasis: Codable, Sendable {
           collateralRate: collateralRate,
           provider: .jumpFreighterService
         )
+      )
+      guard !result.warnings.contains(where: { $0.severity == .blocking })
+      else { return (nil, result.warnings) }
+      let total = result.legs.reduce(0) { $0 + $1.roundedCharge }
+      return total.isFinite && total >= 0 ? (total, result.warnings) : (nil, result.warnings)
+    case .contract(let homeHub, let coalitionHub, let pricing):
+      if selfJumps {
+        return (
+          nil,
+          [
+            pricing.provider == .profileCourier
+              ? DomainWarning(
+                code: "capital-self-jump.disabled",
+                message:
+                  "At least one produced capital must self-jump from the Home Hub to the Coalition Hub. Enable jump logistics to calculate its DOTLAN route and fuel; the hull is not treated as courier cargo.",
+                severity: .blocking
+              )
+              : DomainWarning(
+                code: "capital-self-jump.contract-leg",
+                message:
+                  "At least one produced capital must self-jump from the Home Hub to the Coalition Hub. The Home → Coalition leg uses a Jump Freighter service, so the hull is not treated as service cargo.",
+                severity: .blocking
+              )
+          ]
+        )
+      }
+      let result = LogisticsCostCalculator.calculateLegs(
+        kind: .outboundProducts,
+        origin: homeHub.name,
+        destination: coalitionHub.name,
+        cargo: cargo,
+        pricing: pricing
       )
       guard !result.warnings.contains(where: { $0.severity == .blocking })
       else { return (nil, result.warnings) }
@@ -2346,6 +2473,13 @@ public enum ManufacturingOpportunityError: Error, Equatable, Sendable {
 }
 
 public enum ManufacturingOpportunityAnalyzer {
+  public static let blueprintCostScopeWarningCode =
+    "manufacturing-opportunity.blueprint-cost-scope"
+  /// Current wording of the Blueprint cost scope; saved scans keep their
+  /// old message, so the view shows this text for the code instead.
+  public static let blueprintCostScopeMessage =
+    "Ordinary manufacturing Blueprints are excluded unless Blueprint allocation is enabled under Costs and budget; it then uses the median price per run of BPC contracts in the selected contract regions. Without such a contract the row is calculated without a Blueprint share and marked as BPC cost missing. Reactions do not use Blueprint allocation. Logistics, installation, sales tax and broker fee use the saved Profile configuration automatically."
+
   public static func analyze(
     definitions: [BlueprintDefinition],
     typeNames: [Int64: String],
@@ -2485,9 +2619,8 @@ public enum ManufacturingOpportunityAnalyzer {
     }
     var warnings = [
       DomainWarning(
-        code: "manufacturing-opportunity.blueprint-cost-scope",
-        message:
-          "Blueprint acquisition or allocation for manufacturing candidates remains excluded until an explicit amount is entered under Costs and budget. Reactions do not use Blueprint allocation. Logistics, installation, sales tax and broker fee use the saved Profile configuration automatically.",
+        code: blueprintCostScopeWarningCode,
+        message: blueprintCostScopeMessage,
         severity: .warning,
         source: sdeSource
       )
@@ -4230,6 +4363,8 @@ public enum ManufacturingOpportunityScenarioProjector {
     return finite(Double(row.producedQuantity) / Double(demand))
   }
 
+  /// Without a contract context no BPC contract price is known, so an
+  /// enabled Blueprint allocation is reported as missing.
   public static func costs(
     for row: ManufacturingOpportunityRow,
     sheet: ManufacturingOpportunityCostSheet
@@ -4251,6 +4386,22 @@ public enum ManufacturingOpportunityScenarioProjector {
     return projection
   }
 
+  /// Blueprint allocation from the BPC contract median of the row's
+  /// Blueprint; `nil` while the allocation is off or for reactions.
+  public static func blueprintContractAllocation(
+    for row: ManufacturingOpportunityRow,
+    sheet: ManufacturingOpportunityCostSheet,
+    contract: ManufacturingOpportunityContractContext?
+  ) -> ManufacturingOpportunityBlueprintAllocation? {
+    guard sheet.includesBlueprintAllocation, row.supportsBlueprintEfficiency
+    else { return nil }
+    return ManufacturingOpportunityBlueprintAllocation(
+      price: contract?.blueprintContractPrices[row.blueprintTypeID],
+      runs: row.runs,
+      isProvisional: !(contract?.references?.hasCompleteSearchCoverage ?? false)
+    )
+  }
+
   /// Market costs plus the public-contract sale of the same scenario.
   public static func costs(
     for row: ManufacturingOpportunityRow,
@@ -4264,7 +4415,8 @@ public enum ManufacturingOpportunityScenarioProjector {
       for: row,
       sheet: sheet,
       logisticsCost: logistics.cost,
-      blueprintAcquisition: acquisition
+      blueprintAcquisition: acquisition,
+      contract: contract
     )
     projection.onwardTransportCost = logistics.onwardTransportCost
     projection.blueprintAcquisition = acquisition
@@ -4510,7 +4662,8 @@ public enum ManufacturingOpportunityScenarioProjector {
       }
       homeHopPricing = LogisticsContractPricing(
         iskPerCubicMeter: rate,
-        maximumContractVolumeM3: maximumVolume
+        maximumContractVolumeM3: maximumVolume,
+        chargeMode: configuration.contractChargeMode
       )
     }
     guard warehouseIsAvailable else {
@@ -4637,26 +4790,30 @@ public enum ManufacturingOpportunityScenarioProjector {
     for row: ManufacturingOpportunityRow,
     sheet: ManufacturingOpportunityCostSheet,
     logisticsCost: Double?,
-    blueprintAcquisition: ManufacturingOpportunityBlueprintAcquisition? = nil
+    blueprintAcquisition: ManufacturingOpportunityBlueprintAcquisition? = nil,
+    contract: ManufacturingOpportunityContractContext? = nil
   ) -> ManufacturingOpportunityCostProjection {
     let installation = selected(
       sheet.includesInstallation,
       value: row.installationCost
     )
-    // A priced or unavailable BPC purchase replaces the manual allocation so
-    // the Blueprint is never charged twice.
-    let blueprintAllocation: Double? =
-      switch blueprintAcquisition?.state {
-      case .contract?, .loyaltyStore?, .invention?, .unavailable?:
-        blueprintAcquisition?.cost
-      case .notRequired?, .ownRights?, nil:
-        row.supportsBlueprintEfficiency
-          ? selectedProduct(
-            sheet.includesBlueprintAllocation,
-            value: sheet.blueprintAllocationPerRun,
-            multiplier: Double(row.runs)
-          ) : 0
-      }
+    // A priced or unavailable BPC purchase replaces the allocation so the
+    // Blueprint is never charged twice. A missing contract median keeps the
+    // row calculated without a Blueprint share; the allocation marks it.
+    let contractAllocation: ManufacturingOpportunityBlueprintAllocation?
+    let blueprintAllocation: Double?
+    switch blueprintAcquisition?.state {
+    case .contract?, .loyaltyStore?, .invention?, .unavailable?:
+      contractAllocation = nil
+      blueprintAllocation = blueprintAcquisition?.cost
+    case .notRequired?, .ownRights?, nil:
+      contractAllocation = blueprintContractAllocation(
+        for: row,
+        sheet: sheet,
+        contract: contract
+      )
+      blueprintAllocation = contractAllocation?.cost ?? 0
+    }
     let totalCost = sum([
       row.materialCost,
       installation,
@@ -4686,7 +4843,7 @@ public enum ManufacturingOpportunityScenarioProjector {
         $0 > 0 ? finite(acceptedProfit / $0) : nil
       }
     }
-    return ManufacturingOpportunityCostProjection(
+    var projection = ManufacturingOpportunityCostProjection(
       materialCost: row.materialCost,
       installationCost: installation,
       blueprintAllocation: blueprintAllocation,
@@ -4701,6 +4858,8 @@ public enum ManufacturingOpportunityScenarioProjector {
       iskPerHour: iskPerHour,
       iskPerCubicMeter: iskPerCubicMeter
     )
+    projection.blueprintContractAllocation = contractAllocation
+    return projection
   }
 
   private static func unavailableLogistics(
@@ -4826,18 +4985,6 @@ public enum ManufacturingOpportunityScenarioProjector {
     return value
   }
 
-  private static func selectedProduct(
-    _ isIncluded: Bool,
-    value: Double?,
-    multiplier: Double
-  ) -> Double? {
-    guard isIncluded else { return 0 }
-    guard let value, value.isFinite, value >= 0,
-      multiplier.isFinite, multiplier >= 0
-    else { return nil }
-    return finite(value * multiplier)
-  }
-
   private static func allocatedValue(
     quantity: Int64,
     unitPrice: Double?
@@ -4899,6 +5046,210 @@ public enum ManufacturingOpportunityAverageDemandFilter {
     guard minimumAverageDailyDemand > 0 else { return true }
     guard let averageDailyDemand else { return false }
     return averageDailyDemand >= minimumAverageDailyDemand
+  }
+}
+
+/// Figure compared by the minimum-profit filter: the row's market profit or
+/// its daily profit potential, never both (owner decision 28.11.2026).
+public enum ManufacturingOpportunityProfitThresholdMetric: String,
+  CaseIterable, Identifiable, Sendable
+{
+  case profit
+  case dailyProfitPotential
+
+  public var id: Self { self }
+}
+
+/// Minimum ROI, ISK per hour and profit or daily profit potential of the
+/// opportunity filters, applied to the market figures of a row. Like the
+/// demand filter, zero disables a threshold and keeps unavailable values; a
+/// positive threshold requires a known value at or above it.
+public struct ManufacturingOpportunityMinimumResultFilter: Hashable, Sendable {
+  /// Minimum ROI in percent (15 = 15 %).
+  public var minimumReturnOnInvestmentPercent: Double
+  public var minimumISKPerHour: Double
+  public var profitMetric: ManufacturingOpportunityProfitThresholdMetric
+  public var minimumProfit: Double
+
+  public init(
+    minimumReturnOnInvestmentPercent: Double = 0,
+    minimumISKPerHour: Double = 0,
+    profitMetric: ManufacturingOpportunityProfitThresholdMetric = .profit,
+    minimumProfit: Double = 0
+  ) {
+    self.minimumReturnOnInvestmentPercent = Self.sanitized(
+      minimumReturnOnInvestmentPercent
+    )
+    self.minimumISKPerHour = Self.sanitized(minimumISKPerHour)
+    self.profitMetric = profitMetric
+    self.minimumProfit = Self.sanitized(minimumProfit)
+  }
+
+  public static let disabled = Self()
+
+  public var isActive: Bool {
+    minimumReturnOnInvestmentPercent > 0 || minimumISKPerHour > 0
+      || minimumProfit > 0
+  }
+
+  /// `dailyProfitPotential` is evaluated only while that metric is active.
+  public func accepts(
+    costs: ManufacturingOpportunityCostProjection,
+    dailyProfitPotential: @autoclosure () -> Double?
+  ) -> Bool {
+    guard isActive else { return true }
+    if minimumReturnOnInvestmentPercent > 0 {
+      guard let roi = costs.returnOnInvestment, roi.isFinite,
+        roi * 100 >= minimumReturnOnInvestmentPercent
+      else { return false }
+    }
+    if minimumISKPerHour > 0 {
+      guard let iskPerHour = costs.iskPerHour, iskPerHour.isFinite,
+        iskPerHour >= minimumISKPerHour
+      else { return false }
+    }
+    if minimumProfit > 0 {
+      let value: Double? =
+        switch profitMetric {
+        case .profit: costs.profit
+        case .dailyProfitPotential: dailyProfitPotential()
+        }
+      guard let value, value.isFinite, value >= minimumProfit else {
+        return false
+      }
+    }
+    return true
+  }
+
+  /// Negative, infinite or NaN input disables the threshold.
+  public static func sanitized(_ value: Double) -> Double {
+    value.isFinite && value > 0 ? value : 0
+  }
+}
+
+/// Places where a row's Blueprint or reaction formula can be obtained
+/// (owner decision 28.11.2026): a BPO sell order at the Main Hub, an own BPO
+/// or BPC of any character, or an attributable BPC or BPO contract in the
+/// selected contract regions. Invention and Loyalty Store do not count.
+public struct ManufacturingOpportunityBlueprintSources: OptionSet, Hashable,
+  Sendable
+{
+  public let rawValue: Int
+
+  public init(rawValue: Int) { self.rawValue = rawValue }
+
+  public static let market = Self(rawValue: 1 << 0)
+  public static let ownAssets = Self(rawValue: 1 << 1)
+  public static let contracts = Self(rawValue: 1 << 2)
+  public static let all: Self = [.market, .ownAssets, .contracts]
+}
+
+public enum ManufacturingOpportunityBlueprintAvailability: Equatable,
+  Sendable
+{
+  /// Found in at least one source.
+  case available(ManufacturingOpportunityBlueprintSources)
+  /// All three sources are loaded and none offers the Blueprint.
+  case missing
+  /// Not found in the loaded sources while the listed sources are not
+  /// loaded; never treated as missing.
+  case unknown(notLoaded: ManufacturingOpportunityBlueprintSources)
+}
+
+/// Blueprint type IDs per source; `nil` while a source is not loaded (no
+/// Main-Hub scan, no Blueprint sync, contract index not ready).
+public struct ManufacturingOpportunityBlueprintSourceIndex: Equatable,
+  Sendable
+{
+  public var marketBlueprintTypeIDs: Set<Int64>?
+  public var ownedBlueprintTypeIDs: Set<Int64>?
+  public var contractBlueprintTypeIDs: Set<Int64>?
+
+  public init(
+    marketBlueprintTypeIDs: Set<Int64>? = nil,
+    ownedBlueprintTypeIDs: Set<Int64>? = nil,
+    contractBlueprintTypeIDs: Set<Int64>? = nil
+  ) {
+    self.marketBlueprintTypeIDs = marketBlueprintTypeIDs
+    self.ownedBlueprintTypeIDs = ownedBlueprintTypeIDs
+    self.contractBlueprintTypeIDs = contractBlueprintTypeIDs
+  }
+
+  public static let unloaded = Self()
+
+  public func availability(
+    blueprintTypeID: Int64
+  ) -> ManufacturingOpportunityBlueprintAvailability {
+    var found: ManufacturingOpportunityBlueprintSources = []
+    var notLoaded: ManufacturingOpportunityBlueprintSources = []
+    for (source, typeIDs) in [
+      (ManufacturingOpportunityBlueprintSources.market, marketBlueprintTypeIDs),
+      (.ownAssets, ownedBlueprintTypeIDs),
+      (.contracts, contractBlueprintTypeIDs),
+    ] {
+      guard let typeIDs else {
+        notLoaded.insert(source)
+        continue
+      }
+      if typeIDs.contains(blueprintTypeID) { found.insert(source) }
+    }
+    if !found.isEmpty { return .available(found) }
+    return notLoaded.isEmpty ? .missing : .unknown(notLoaded: notLoaded)
+  }
+
+  /// Main-Hub sell orders of the given Blueprint types (BPOs; BPCs cannot be
+  /// listed on the market).
+  public static func marketBlueprintTypeIDs(
+    summary: MarketOrderSummarySnapshot,
+    blueprintTypeIDs: Set<Int64>
+  ) -> Set<Int64> {
+    blueprintTypeIDs.filter {
+      summary.pricesByType[$0]?.bestSellPrice != nil
+    }
+  }
+
+  /// Blueprint types with an attributable BPC or BPO contract.
+  public static func contractBlueprintTypeIDs(
+    offers: [Int64: [PublicContractSearchResult]]
+  ) -> Set<Int64> {
+    Set(
+      offers.compactMap { typeID, offers in
+        offers.contains { $0.isAttributableBlueprintOffer } ? typeID : nil
+      }
+    )
+  }
+
+  /// Blueprint types of every own BPO or BPC; `nil` without any Blueprint
+  /// snapshot, because then nothing is known about own Blueprints.
+  public static func ownedBlueprintTypeIDs(
+    snapshots: [[OwnedBlueprintInstance]]
+  ) -> Set<Int64>? {
+    guard !snapshots.isEmpty else { return nil }
+    return Set(snapshots.flatMap { $0.map(\.blueprintTypeID) })
+  }
+}
+
+/// "Blueprint" result filter: all rows, rows with a Blueprint source, or rows
+/// whose Blueprint is missing in all three sources. Rows with unknown
+/// availability appear only under `all`.
+public enum ManufacturingOpportunityBlueprintAvailabilityFilter: String,
+  CaseIterable, Identifiable, Sendable
+{
+  case all
+  case available
+  case missing
+
+  public var id: Self { self }
+
+  public func accepts(
+    _ availability: ManufacturingOpportunityBlueprintAvailability
+  ) -> Bool {
+    switch (self, availability) {
+    case (.all, _): true
+    case (.available, .available): true
+    case (.missing, .missing): true
+    default: false
+    }
   }
 }
 

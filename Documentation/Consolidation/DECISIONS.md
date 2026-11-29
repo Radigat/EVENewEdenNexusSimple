@@ -883,3 +883,403 @@ ist mit Hinweis gesperrt. Die je Eingabezeile gemerkte Verkaufswahl
 (`PlannerProductDecisionDraft`, Schlüssel „Zeile:Produkt“) rückt bei jedem
 Entfernen in Schritt 3 und 4 mit; ohne das verloren die Produkte unter der
 entfernten Zeile nach der Neuberechnung ihre Verkaufswahl und Allianzeingabe.
+
+## 28.11.2026: Industrie – Produktionsstatistik aus ESI-Charakterjobs
+
+Anlass: Der Eigentümer möchte aus den ESI-Abrufen der Charakterslots eine
+dauerhafte („ewige“) Statistik der produzierten Items: Kategorie (Fertigung,
+Erfindung, Reaktion usw.), Item, Anzahl der Runs und Anzahl der daraus
+produzierten Items. Planerdaten werden ausdrücklich nicht übernommen, nur
+ESI. Beschreibung: [PRODUCT.md](../../PRODUCT.md), Abschnitt
+„Produktionsstatistik“.
+
+Antworten des Eigentümers auf die Rückfragen:
+
+1. Es zählen nur ausgelieferte Jobs (`delivered`). Abgebrochene und
+   zurückgesetzte Jobs zählen nie.
+2. Mengen: Fertigung und Reaktion = Runs × Ausbringung je Run laut aktivem
+   SDE; Erfindung: Runs = Versuche, Items = erfolgreiche Runs (erfundene
+   T2-Kopien); Kopieren: Runs = Items = Anzahl Kopien; ME/TE-Forschung:
+   Runs = Stufen, Items „—“ (kein Produkt).
+3. Ort: eigener Seitenleisten-Bereich „Produktionsstatistik“ in der Gruppe
+   Industrie, direkt nach „Produktionsübersicht“.
+4. Filter Charakter und Zeitraum (Gesamt, 30, 90, 365 Tage nach
+   Fertigstellungsdatum) sowie die Zusatzspalten „Jobs“ und „Zuletzt“.
+5. Startsortierung: Kategorie, darin Item A–Z.
+6. Beim Trennen eines Charakters bleibt seine Statistik erhalten.
+7. Nur Charakterjobs, keine Corporation-Jobs (kein neuer Scope).
+
+Von Claude festgelegt:
+- Speicherung in einer eigenen SQLite-Datei
+  `industry/industry-job-history.sqlite` (nie der SwiftData-Store),
+  Schlüssel Job-ID.
+- Endstatus werden nie durch einen laufenden Stand überschrieben, ein neuerer
+  laufender Stand nie durch einen älteren (Zeitpunkt des Abrufs); erfolgreiche
+  Runs und Fertigstellungsdatum nie durch einen fehlenden Wert.
+- Erfassung in `syncCharacter` und zusätzlich in `connectCharacter`; beim
+  Öffnen der Ansicht einmalige Übernahme der gespeicherten Job-Snapshots.
+- Eine Zeile mit mindestens einem unbekannten Job zeigt „–“ statt einer
+  Teilsumme. Jobs unbekannter Aktivität werden gezählt und als Hinweis
+  ausgewiesen, nicht geraten.
+- Zeitraumfilter nach Fertigstellungsdatum, ohne dieses nach Endedatum.
+- Bei Erfindung und Kopieren ist das Item das ESI-Produkt (erfundene bzw.
+  kopierte Blaupause), bei Forschung die erforschte Blaupause.
+- Absteigende Kategorie hält die Items darin weiter A–Z.
+- Kopierziel für den gewählten Charakternamen neben der Auswahl; Spalten
+  heißen auf Deutsch „Kategorie, Gegenstand, Runs, Produzierte Items, Jobs,
+  Zuletzt“ (vorhandene Übersetzungen für Kategorie, Gegenstand und die
+  Aktivitäten, etwa „Erfindung“).
+
+### Ergänzung 28.11.2026: Wert und Kategorienfilter
+
+Anlass: Der Eigentümer möchte eine Größenvorstellung, was die produzierten
+Items wert sind (keine Gewinnrechnung, keine Kosten), sortierbar, und einen
+Filter nach Kategorie.
+
+Antworten des Eigentümers auf die Rückfragen:
+
+1. Wert = produzierte Items × höchster Buy-Preis am Main Hub; nur Fertigung
+   und Reaktion. Ohne Buy-Order am Main Hub gilt der ESI-Durchschnittspreis
+   als gekennzeichneter Ersatz.
+2. Kategorienfilter als Mehrfachauswahl, zu Beginn alle.
+3. Der Gesamtwert der gefilterten Zeilen steht in der Statuszeile.
+4. Ein Gewinn aus Kauf-/Verkaufshistorie kommt später als eigener Schritt.
+
+Von Claude festgelegt: Preis vom letzten Marktbestand-Punkt des Main Hubs
+(heutiger Preis); ESI-Ersatz wie im Dashboard (Durchschnittspreis, ohne diesen
+Referenzpreis), mit „*“ und grauer Schrift; Rundung mit Tsd./Mio./Mrd./Bio. und
+einer Nachkommastelle, Sortierung nach dem ungerundeten Wert; Zeilen mit
+unbekannten Items oder ohne Preis zählen nicht zum Gesamtwert, ihre Zahl wird
+gezeigt; Schnellwahl „Nur Fertigung und Reaktion“ im Kategorienmenü; Jobs
+unbekannter Aktivität nur bei allen Kategorien gemeldet; Zähltexte in der Form
+„Zeilen ohne Preis: 1“.
+
+### Ergänzung 28.11.2026: Jobkosten, Materialwert und Rohertrag
+
+Anlass: Nach der Prüfung der vorhandenen Historie beauftragt der Eigentümer
+zwei Wege: C (exakte ESI-Jobkosten) und A (geschätzter Rohertrag je Job zum
+Produktionszeitpunkt). Ein realisierter Gewinn aus Wallet-Käufen und
+-Verkäufen (Weg B) ist nicht beauftragt.
+
+Antworten des Eigentümers auf die Rückfragen:
+
+1. Preise am Produktionstag: Produkt am Fertigstellungstag, Material am
+   Starttag, jeweils ESI-Tagesdurchschnitt der Main-Hub-Region; je
+   ausgeliefertem Job einmal berechnet und eingefroren.
+2. Materialmenge mit der ME der Blaupause aus dem Blueprint-Snapshot, sonst
+   ME-Vorgabe wie beim Hammer; keine Struktur- oder Rig-Boni.
+3. Jobkosten für alle Kategorien; Materialwert und Rohertrag nur für
+   Fertigung und Reaktion.
+4. Drei Spalten (Jobkosten, Materialwert, Rohertrag) plus Summe in der
+   Statuszeile.
+
+Von Claude festgelegt: ohne Handel am Tag gilt der letzte Handelstag bis 7
+Tage davor, sonst ist der Preis unbekannt und wird so eingefroren; ein Job,
+dessen Preisreihe nicht geladen werden konnte, bleibt unbewertet und wird
+erneut versucht; ein Job ohne Rezept im aktiven SDE wird nicht bewertet;
+Materialmengen über die vorhandene Planer-Regel
+(`IndustryPlanner.manufacturingMaterialQuantity`, Strukturfaktor 1); der
+Abruf nutzt dieselbe ESI-Markthistorie wie das Handelsvolumen (gemeinsamer
+Antwort-Cache, höchstens vier gleichzeitige Anfragen); Jobkosten ohne „≈“,
+Materialwert und Rohertrag mit „≈“; negativer Rohertrag rot; Speicherschema
+2 mit `cost`, `blueprint_id` und der Tabelle `job_valuations`, deren Zeilen
+nie überschrieben werden.
+
+### Ergänzung 28.11.2026: BPC-Kosten aus öffentlichen Verträgen
+
+Anlass: Der Eigentümer möchte die Regel „Jobs, deren Blaupause das aktive SDE
+nicht kennt, bleiben unbewertet“ ersetzen durch BPC-Kosten als Durchschnitt
+aus den öffentlichen Verträgen mit BPC, ohne Angebote 0 ISK mit Warnung.
+
+Antworten des Eigentümers auf die Rückfragen:
+
+1. BPC-Kosten gelten für alle Fertigungsjobs mit Kopie: Kopie laut
+   Blueprint-Snapshot oder dort nicht mehr vorhanden (verbrauchte Kopie);
+   Originale kosten nichts. Die wörtliche Regel für Blaupausen, die das SDE
+   nicht kennt, bleibt deshalb unverändert.
+2. Durchschnitt von Vertragspreis ÷ Runs der Kopie über alle passenden
+   Angebote × Runs des Jobs.
+3. Ist der Vertragsindex nicht bereit, wird gewartet und nicht eingefroren;
+   0 ISK mit Warnung nur, wenn der fertige Index keine passende Kopie enthält.
+4. Eigene Spalte „BPC-Kosten“; die Kosten gehen in den Rohertrag ein.
+
+Von Claude festgelegt: „bereit“ heißt Store bereit und
+`hasCompleteSearchCoverage` (vollständig und frisch, wie für alle
+Industrie-Nutzer des Index); passende Angebote nach der vorhandenen Regel
+`isAttributableBlueprintOffer` mit `isBlueprintCopy`, im eingestellten
+Regionsbereich, höchstens 500 je Blaupause; Snapshot-Art „unbekannt“ zählt wie
+eine Kopie; nur Fertigung (Reaktionsformeln werden nicht kopiert); die
+Ermittlung wird je Job einmal eingefroren, auch mit 0 ISK; eigene Tabelle
+`job_blueprint_copy_costs` (Speicherschema 3); „Zuletzt“ zeigt nur noch das
+Datum, damit die Tabelle mit elf Spalten passt.
+
+### Ergänzung 28.11.2026: 30-Tage-Durchschnitt statt Tagespreis
+
+Anlass: Der Eigentümer fragt, warum die Ark nicht richtig berechnet wird.
+Befund: Die Rechnung folgte der Regel exakt. Die Amarr-T2-Kapitalkomponenten
+werden in The Forge aber nur an etwa 100 bis 125 Tagen im Jahr gehandelt:
+Ein Job blieb ohne Materialwert (kein Handel in den 7 Tagen vor dem Start),
+und einzelne Tagespreise beruhen auf sehr wenigen Stück. Das Minus der
+bewerteten Arks entsteht vor allem, weil selbst gebaute Komponenten zum
+Marktpreis zählen (offene Folgefrage „Eigenfertigung zu Eigenkosten“). Der
+Eigentümer wählt als erste Korrektur den 30-Tage-Durchschnitt.
+
+Antworten des Eigentümers auf die Rückfragen:
+
+1. Nach Volumen gewichtet über die 30 Tage bis einschließlich Start- bzw.
+   Fertigstellungstag; Tage ohne Handel zählen nicht.
+2. Die mit dem Tagespreis eingefrorenen Bewertungen werden einmal neu
+   berechnet und danach wieder eingefroren.
+
+Von Claude festgelegt: Regel-Version je Bewertung (1 = Tagespreis, 2 =
+30-Tage-Durchschnitt, Speicherschema 4, bestehende Zeilen gelten als 1); eine
+Bewertung einer älteren Regel wird beim nächsten Öffnen genau einmal ersetzt,
+bis dahin zählt sie als offen und wird nicht mit neuen Werten gemischt; ohne
+Handel im Fenster bleibt der Preis unbekannt und wird so eingefroren; Tage mit
+Volumen 0 zählen nicht; Stichtag der Bewertung ist das Fensterende.
+
+### Ergänzung 28.11.2026: Eigenfertigung zu Eigenkosten
+
+Anlass: Folgefrage aus dem Ark-Befund. Selbst gebaute Vorprodukte (bei der Ark
+alle T2-Kapitalkomponenten, Capital Jump Drives und die Providence) zählten
+zum Marktpreis; die Ark-Zeile zeigte deshalb nur die Marge des letzten
+Schritts.
+
+Antworten des Eigentümers auf die Rückfragen:
+
+1. Zwei Roherträge: „Rohertrag (Markt)“ wie bisher mit Summe ohne
+   Doppelzählung, neue Spalte „Rohertrag (Kette)“ mit Eigenkosten ohne Summe;
+   der Materialwert bleibt Marktwert, der Wert zu Eigenkosten steht im Tooltip.
+2. Eigenkosten eines Materials: Ø der eigenen Jobs dieses Materials, fertig in
+   den 30 Tagen vor dem Start, nach Stückzahl gewichtet; ohne solche Jobs
+   Marktpreis.
+3. Herstellkosten je Stück = Material (selbst wieder zu Eigenkosten, ganze
+   Kette) + Jobkosten + BPC-Kosten.
+4. Die vorhandenen Bewertungen werden einmal neu berechnet.
+
+Von Claude festgelegt: Regel-Version 3, Speicherschema 5
+(`own_material_value`, `own_cost_material_count`); Bewertung in der
+Reihenfolge der Fertigstellung; ein Job wartet, solange ein eigener
+Vorprodukt-Job im Fenster nicht nach aktueller Regel bewertet ist oder (bei
+Fertigung) keine BPC-Kosten hat; eigene Jobs ohne Jobkosten, ohne vollständigen
+Materialwert oder ohne bewertbares Rezept werden ausgelassen; das Fenster
+umfasst Jobs, die bis einschließlich zum Start fertig wurden; Jobs mit Original
+bekommen ihre BPC-Kosten (0) sofort ohne Vertragsindex, damit Ketten nicht am
+Index hängen; die BPC-Kosten werden vor der Bewertung ermittelt; Material ohne
+Marktpreis, aber mit Eigenkosten, zählt im Wert zu Eigenkosten; Spalten
+nochmals schmaler, damit zwölf Spalten bei 1.400 pt passen.
+
+### Ergänzung 28.11.2026: Boni, alle früheren Jobs, Verkaufspreis, Erfindung
+
+Anlass: Die Ark zeigte im Rohertrag (Kette) weiter rund −2 Mrd., der Eigentümer
+macht aber 0,5–1 Mrd. Gewinn je Ark. Eine Nachrechnung mit seinen Daten (nur
+lesend an Kopien) traf die App-Werte exakt; das Minus kam aus vier Annahmen:
+fehlende Struktur- und Rig-Boni, zu kurzes 30-Tage-Fenster für
+Vorratsproduktion, Markt-Ø statt der tatsächlichen Vertragsverkäufe (6,3–6,4
+statt 6,06–6,3 Mrd.) und BPC-Vertragspreis (121 Mio. je Run) statt eigener
+Erfindung. Mit allen vier Korrekturen ergab die Nachrechnung +0,35 bis +0,56
+Mrd. für die drei späteren Arks.
+
+Antworten des Eigentümers auf die Rückfragen („Alle vier“):
+
+1. Boni aus der konfigurierten Struktur, deren EVE-Struktur-ID zur Anlage des
+   Jobs passt; ohne passende Struktur kein Bonus, mit Hinweis.
+2. Eigenkosten aus allen früheren eigenen Jobs statt nur 30 Tagen.
+3. Produktpreis: Ø eigene Markt- und Einzel-Item-Vertragsverkäufe der 60 Tage
+   nach Fertigstellung, ohne Gebührenabzug, live; sonst eingefrorener Markt-Ø.
+4. BPC-Kosten als Erwartungswert der eigenen Erfindung, wenn die Blaupause
+   selbst erfunden wird; sonst Vertragsdurchschnitt.
+
+Die einmalige Neubewertung war mit „Alle vier“ freigegeben.
+
+Von Claude festgelegt: Bewertungsregel 4 und BPC-Regel 2 (Speicherschema 6
+mit `facility_id`, `material_multiplier(_source)`, `cost_source`,
+`rule_version`); der Bonus wird mit der Bewertung eingefroren (eine später
+konfigurierte Struktur ändert bestehende Bewertungen nicht); Fertigungsbonus
+nach der Fertigungskategorie des Produkts (`materialMultiplier(for:)`),
+Reaktionsbonus `reactionMaterialMultiplier`; „selbst erfunden“ heißt
+mindestens ein eigener Erfindungsjob mit der Blaupause als Produkt, die Skills
+kommen vom Charakter des jüngsten solchen Jobs (fehlen sie, von allen
+Charakteren); die Erfindungskosten nutzen die vorhandene Rechnung der
+Nettowert-Bewertung eigener Kopien (`inventionCost`, Main-Hub-Preise zum
+Zeitpunkt der Bewertung, geschätzte Kopier- und Erfindungsgebühr) und werden
+eingefroren; der Decryptor kommt aus ME/TE der Kopie, bei verbrauchter Kopie
+aus der häufigsten ME/TE der eigenen Kopien dieser Blaupause; doppelte
+Vertragszeilen mehrerer Charaktere zählen einmal; Verkaufspreise nur bei
+Fertigung und Reaktion.
+
+## 28.11.2026: Hub-Chancen – BPC-Umlage aus Vertragsmedian und Mindestwert-Slider
+
+Anlass: Der Eigentümer möchte in den Marktchancen die BPC-Kosten als Umlage
+einbeziehen, als Durchschnittswert der BPCs aus öffentlichen Verträgen; ohne
+Angebot ein Hinweis, dass die BPC-Kosten fehlen. Außerdem Slider-Filter für
+Mindest-ROI, ISK/h und Gewinn bzw. tägliches Gewinnpotenzial mit Umschalter.
+
+Antworten des Eigentümers auf die Rückfragen:
+
+1. Die Vertragsumlage ersetzt die manuelle Eingabe „ISK je Run“. Sie gilt für
+   alle Fertigungszeilen ohne eigene BPC-Route (vor allem T1) und bei „Eigene
+   BPCs vorhanden“; T2/T3, LP-Store, Fraktion und Storyline behalten ihre
+   günstigste Route.
+2. Ohne BPC-Vertrag wird die Zeile ohne BPC-Anteil gerechnet und deutlich mit
+   „BPC-Kosten fehlen“ markiert; sie kann alle Filter passieren. Das weicht
+   bewusst von der sonstigen Regel ab, fehlende Daten nicht wie null zu
+   behandeln; die Markierung hält den fehlenden Zustand sichtbar.
+3. „Durchschnittswert“ ist der Median je Run (robust gegen überteuerte
+   Verträge). Die Produktionsstatistik nutzt nach eigenem Eigentümerentscheid
+   vom selben Tag weiter den arithmetischen Durchschnitt.
+4. Stufen-Slider mit Zahlenfeld: ROI 0–100 % in 1-%-Schritten, ISK-Werte in
+   Stufen 0, 100 Tsd., 250 Tsd., 500 Tsd., 1 Mio., 2,5 Mio. … bis 1 Mrd.; das
+   Feld erlaubt genaue Werte auch darüber.
+
+Von Claude festgelegt: zuordenbare BPC-Verträge nach
+`isAttributableBlueprintOffer` mit `isBlueprintCopy`, im Regionsbereich der
+öffentlichen Verträge, höchstens 500 je Blaupause, jeder Vertrag einmal mit
+Preis / Runs unabhängig von ME und TE; die Mediane werden für alle
+Fertigungszeilen geladen, unabhängig vom Schalter; ist der Vertragsindex nicht
+bereit, gelten alle Zeilen als „BPC-Kosten fehlen“; bei unvollständigem Index
+ist der Median vorläufig (≈). Für die Mindestwerte gilt die Regel des
+„Mindestwert Ø Tagesbedarf“ (0 aus, positiver Wert nur bekannte Werte), sie
+filtern nur Marktkennzahlen, nicht Vertragspreis oder -gewinn, werden je Hub
+gespeichert und gelten auch für die Dashboard-Top-5; der Gewinn-Slider hat
+einen gemeinsamen Wert für beide Kennzahlen; „Filter löschen“ setzt die
+Mindestwerte auf 0 und lässt den Umschalter stehen; der Slider übernimmt beim
+Loslassen, das Feld mit Return oder beim Verlassen; negative oder ungültige
+Eingaben schalten den Filter aus. Der alte gespeicherte Betrag
+(`market-opportunities.cost.blueprint-per-run`) bleibt in den
+UserDefaults, wird aber nicht mehr gelesen. Der Scan-Hinweis zum
+Blueprint-Umfang zeigt auch für ältere gespeicherte Scans den aktuellen Text.
+
+### Ergänzung 28.11.2026: Hub-Chancen – Filter „Blaupause fehlt“
+
+Auftrag des Eigentümers: Filter für Items, deren Blaupause weder am Markt,
+in den eigenen Assets noch in öffentlichen Verträgen zu finden ist.
+Antworten auf die Rückfragen: Auswahlfeld „Alle / Vorhanden / Fehlt“; als
+vorhanden zählen BPO oder BPC (Markt: BPO-Verkaufsorder am Main Hub im letzten
+Scan; Verträge: zuordenbare BPC- oder BPO-Verträge in den gewählten
+Vertragsregionen; Assets: eigene BPO oder BPC aller Charaktere, an jedem
+Standort); nur diese drei Quellen, Erfindung und LP-Store zählen nicht,
+Reaktionsformeln werden wie Blaupausen geprüft.
+Die Frage nach nicht geladenen Quellen blieb unbeantwortet; der Eigentümer
+sagte „fortsetzen“. Umgesetzt ist die vorgeschlagene Empfehlung: Fehlt eine
+Quelle (kein Main-Hub-Scan, kein Blueprint-Sync, Vertragsindex nicht bereit)
+und die Blaupause ist in den übrigen nicht gefunden, gilt sie als unbekannt
+und erscheint nur unter „Alle Blaupausen“; unter dem Auswahlfeld steht, was
+nicht geladen ist.
+
+Von Claude festgelegt: Markt ist für alle drei Hub-Ansichten der Main Hub
+(dort wird eingekauft); eigene Blaupausen gelten als geladen, sobald
+mindestens ein Charakter einen lesbaren Blueprint-Snapshot hat;
+Corporation-Blaupausen gibt es im Sync nicht und zählen daher nicht; ein
+Vertrag zählt nach `isAttributableBlueprintOffer` (BPC oder BPO, genau ein
+Item); das Auswahlfeld steht in der Karte „Ergebnis“ und gilt je Hub sowie
+für die Dashboard-Top-5; die Zeilendetails nennen die Quellen.
+
+### Ergänzung 28.11.2026: Logistik – JF-Service-Routen, Mindestpreis und Sammelfracht
+
+Auftrag des Eigentümers (Screenshots des GDSO-Hauling-Rechners): Routen und
+Preise von Jump-Freighter-Diensten in den Logistikeinstellungen pflegen und
+simulieren; die Kosten sollen überall einfließen, wo Logistik gerechnet wird.
+Der Mindestpreis soll Einzelprodukte im Planer nicht verzerren, dafür braucht
+es einen Schalter. GDSO rechnet serverseitig; das Ergebnis nennt
+„ISK/m³ or % collateral“ und den Mindestpreis.
+
+Antworten auf die Rückfragen:
+
+- Formel je Route wählbar („höherer Wert“ oder „Summe“), neue Routen mit
+  „höherer Wert“; danach Mindestpreis, dann Rush.
+- Mindestpreis: Vorgabe in den Logistikeinstellungen, im Planer je Plan in
+  Schritt 1 überschreibbar („Sammelfracht: nur anteilige Kosten“); alle anderen
+  Bereiche folgen der Vorgabe. Sammelfracht schaltet auch die 1-Mio.-Rundung
+  des Profil-Kuriers ab.
+- Zuordnung automatisch über Sonnensysteme (nur Systeme, keine Regionen); bei
+  mehreren passenden Routen die für die Fracht günstigste.
+- Bisherige JF-Service-Preise je Etappe bleiben als Ersatzwert, der nur ohne
+  passende Route gilt.
+- Rush je Etappe und Vergleichsmarkt, immer voll je Vertrag (auch bei
+  Sammelfracht); Routen ohne Rush scheiden für eine Rush-Etappe aus.
+- Max-Collateral: auf Verträge aufteilen; ein Einzelitem darüber blockiert.
+- Rechner: Route wählen, Volumen und Collateral eingeben, Rush ankreuzen, ohne
+  Ladelisten-Übernahme. Extras: Aktiv/Inaktiv, Anbieter, Gruppe.
+
+Von Claude festgelegt und im freigegebenen Plan genannt: Stückschätzungen
+(Handel-Kacheln, Doktrin-Import/Stück, Einkaufsort-Wahl, Build/Buy- und
+Reaktions-Vorbewertung) rechnen ohne Mindestpreis, Rundung und Rush. Eine
+Rush-Etappe ohne passende Rush-Route nutzt den Ersatzwert ohne Rush mit
+Hinweis. Der Rechner teilt über einem Limit gleichmäßig auf. Zugeordnet wird
+nach den Hub-Rollen der Etappe. Die Einkaufsort-Wahl behält bei Kurier und
+Ersatzwert ihren bisherigen Summen-Aufschlag.
+
+Bei der Umsetzung zusätzlich festgelegt: Die Hub-Systeme werden beim Rechnen
+aus der Production Basis aufgelöst (`ProductionBasis.resolvedLogistics`) und
+mit Hub-Chancen-Scans eingefroren, statt jede Rechenstelle umzubauen. Ein Hub
+ohne bekanntes System passt zu keiner Route. Die Logistik-Einstellungsseite ist
+1.280 pt breit (sonst 1.040 pt), damit die Routentabelle alle Felder
+nebeneinander zeigt; Beträge stehen dort kompakt mit exaktem Wert als Tooltip.
+„Zurücksetzen“ der Logistikeinstellungen leert wie bisher den ganzen Entwurf,
+also auch die Routen. Die Golden-Master-Dateien des Planers wurden neu
+aufgenommen; sie vergleichen per Reflection und erhielten nur neue `null`-Felder,
+kein bestehender Wert änderte sich.
+
+### Ergänzung 28.11.2026: Hub-Chancen – Filterraster in vier Spalten und Info-Overlay
+
+Auftrag: Filterkarten ohne leeren Platz anordnen, Informationen als Overlay
+über eine Schaltfläche neben „Update“. Eigentümerentscheide per Rückfrage:
+
+- Vier Spalten: Produkte über Produktionsklasse, Katalog über Ergebnis,
+  Mindestwerte (mit „Mindestwert Ø Tagesbedarf“, vorher in Ergebnis), Kosten
+  und Budget über Favoriten. Schmaler bricht das Raster um, Karten einer Zeile
+  sind gleich hoch.
+- Ins Overlay wandern alle Erklärungen der Filterkarten (bisher ⓘ-Popover und
+  graue Hinweistexte). Warnungen zum aktuellen Datenstand bleiben in den
+  Karten; „Datenbasis und Erläuterungen“ bleibt unverändert.
+
+Von Claude festgelegt: Das Overlay folgt dem Muster „So rechnet der Planer“
+(abgedunkelte Arbeitsfläche, Panel, ✕/Esc/Klick daneben) und heißt „So wirken
+die Filter“. Beim Umbruch bleibt die Kartenreihenfolge, es gibt möglichst wenige
+Zeilen, die breiteste Zeile wird möglichst schmal (also 2 + 2 statt 3 + 1), und
+jede Zeile füllt die volle Breite. Produktarten stehen in drei Spalten. Die
+Hilfetexte bleiben zusätzlich als Tooltip an Karten und Schaltern. Die
+Erklärung zu „Ergebnis“ verlor den Satz zum Tagesbedarf, der als eigener Punkt
+unter „Mindestwerte“ steht; die alten Textschlüssel bleiben in den
+Sprachdateien. Die Höhenreserve des oberen Bereichs blieb unverändert.
+
+### Ergänzung 29.11.2026: Hub-Chancen – Datengrundlage als Overlay
+
+Auftrag: „Datengrundlage und Erklärungen“ ebenfalls als Overlay mit
+Schaltfläche neben „Update“. Eigentümerentscheide per Rückfrage:
+
+- Allgemeine Hinweise wandern ins Overlay, echte Warnungen bleiben sichtbar.
+- Der Stand des Scans („Aktualisiert …“) steht dauerhaft im Seitenkopf und
+  zusätzlich im Overlay.
+
+Von Claude festgelegt: „Allgemeiner Hinweis“ heißt Stufe `information` oder der
+Code `manufacturing-opportunity.blueprint-cost-scope`. Diese Regel zur
+Blueprint-Umlage ist intern eine Warnung, beschreibt aber eine feste
+Rechenregel und war eine der beiden Zeilen im Screenshot des Eigentümers.
+Alles andere (blockierend, übrige Warnungen, unaufgelöste Produktionsorte,
+Nachfragefehler) bleibt in einer schmalen Warnfläche über dem Kalkulator. Die
+Schaltfläche heißt „Datengrundlage“, steht rechts neben „So wirken die
+Filter“ und ist ohne Scan ausgegraut. Beide Overlays teilen ein Gerüst
+(`OpportunityInfoOverlay`), höchstens eines ist offen. Weil die feste
+Höhenreserve für den Datengrundlage-Block entfiel, folgt der obere Bereich
+jetzt seiner gemessenen Inhaltshöhe (höchstens 420 pt und 48 % der Seite);
+der gespeicherte Aufklappzustand `market-opportunities.analysis-basis-expanded`
+wird nicht mehr gelesen, der Schlüssel bleibt unangetastet.
+
+### Ergänzung 29.11.2026: Hub-Chancen – Planer-Übergabe über den Hammer
+
+Auftrag (Eigentümer-Screenshot Main-Hub-Chancen): „Zum Planner hinzufügen“
+entfernen, dafür gibt es den Hammer. Eigentümerentscheid per Rückfrage: Der
+Hammer in den Hub-Chancen übernimmt die bisherige Übergabe der Zeile (Menge,
+Runs, ME, TE, Zielmarkt) und hängt sie direkt an den Planer-Entwurf an. Damit
+weicht er dort bewusst von der Hammer-Regel vom 09.11.2026 (Item vorwählen,
+Runs leer) ab; `AGENTS.md` nennt die Ausnahme.
+
+Von Claude festgelegt: Die Spalte „Aufgabe“ entfällt in allen drei
+Hub-Chancen samt Sortierspalte `task`; die Sortierung war nicht gespeichert.
+Sichtbar ist der Hammer nach denselben Regeln wie überall (Router, Zielindex
+aus dem SDE). Sein Tooltip nennt die Übergabe der Zeile mit dem bisherigen Text
+der Schaltfläche; der Tooltip der Spalte „Gegenstand“ erwähnt den Hammer. Die
+Texte „Add to Planner“ und der Tooltip der Spalte „Aufgabe“ sind aus beiden
+Sprachdateien entfernt.

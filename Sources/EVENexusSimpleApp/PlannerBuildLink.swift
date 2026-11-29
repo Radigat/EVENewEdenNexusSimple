@@ -39,6 +39,14 @@ final class PlannerBuildRouter {
     guard let productTypeID = productTypeID(for: typeID) else { return }
     request = PlannerBuildRequest(productTypeID: productTypeID)
   }
+
+  /// A hammer click: a hub-opportunity row hands over its own values instead
+  /// of preselecting the item; both only for types with a link.
+  func open(typeID: Int64, rowHandoff: (() -> Void)?) {
+    guard let rowHandoff else { return open(typeID: typeID) }
+    guard productTypeID(for: typeID) != nil else { return }
+    rowHandoff()
+  }
 }
 
 private struct PlannerBuildRouterKey: EnvironmentKey {
@@ -75,6 +83,10 @@ struct PlannerBuildButton: View {
   let typeID: Int64
   let name: String
   var accessibilityIdentifier: String? = nil
+  /// Hub-opportunity rows only (owner decision 29.11.2026): the hammer hands
+  /// the row's quantity, Runs, ME, TE and target market to the Planner draft
+  /// instead of preselecting the item. Visibility follows the same targets.
+  var rowHandoff: (() -> Void)? = nil
 
   @Environment(\.plannerBuildRouter) private var router
   @Environment(\.plannerBuildClosesPresentation) private var closePresentation
@@ -83,9 +95,15 @@ struct PlannerBuildButton: View {
     if let router, router.productTypeID(for: typeID) != nil {
       ItemLinkSymbol(systemName: "hammer") {
         closePresentation?()
-        router.open(typeID: typeID)
+        router.open(typeID: typeID, rowHandoff: rowHandoff)
       }
-      .nameTooltip(AppLocalization.text("Build in Planner"))
+      .nameTooltip(
+        AppLocalization.text(
+          rowHandoff == nil
+            ? "Build in Planner"
+            : "Adds this row's visible quantity, Runs, ME and TE as a new line to the Planner draft. Concrete Blueprint sources are selected and verified there."
+        )
+      )
       .accessibilityLabel("Build in Planner")
       .accessibilityValue(Text(verbatim: name))
       .accessibilityHint(

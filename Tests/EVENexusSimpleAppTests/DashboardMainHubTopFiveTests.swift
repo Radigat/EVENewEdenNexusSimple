@@ -128,6 +128,81 @@ struct DashboardMainHubTopFiveTests {
     #expect(!accepts(demand: nil, minimumDemand: 1))
   }
 
+  @Test
+  func visibilityFilterAppliesTheMinimumValues() {
+    func accepts(
+      profit: Double? = 10,
+      daily: Double? = nil,
+      minimum: ManufacturingOpportunityMinimumResultFilter
+    ) -> Bool {
+      ManufacturingOpportunityVisibilityFilter.accepts(
+        costs: costs(profit: profit),
+        purchaseCashRequirement: 50,
+        averageDailyDemand: 20,
+        valueFilter: .all,
+        maximumMaterialPurchaseISK: nil,
+        minimumAverageDailyDemand: 0,
+        minimumResult: minimum,
+        dailyProfitPotential: daily
+      )
+    }
+    // ROI 10 / 101 ≈ 9.9 %.
+    #expect(accepts(minimum: .init(minimumReturnOnInvestmentPercent: 9)))
+    #expect(!accepts(minimum: .init(minimumReturnOnInvestmentPercent: 10)))
+    #expect(!accepts(profit: nil, minimum: .init(minimumReturnOnInvestmentPercent: 1)))
+    #expect(accepts(profit: nil, minimum: .disabled))
+    // The test costs have no ISK per hour, so a positive minimum hides them.
+    #expect(!accepts(minimum: .init(minimumISKPerHour: 1)))
+    #expect(accepts(minimum: .init(profitMetric: .profit, minimumProfit: 10)))
+    #expect(!accepts(minimum: .init(profitMetric: .profit, minimumProfit: 11)))
+    #expect(
+      accepts(daily: 40, minimum: .init(profitMetric: .dailyProfitPotential, minimumProfit: 40))
+    )
+    #expect(
+      !accepts(daily: nil, minimum: .init(profitMetric: .dailyProfitPotential, minimumProfit: 1))
+    )
+  }
+
+  @Test
+  func visibilityFilterAppliesTheBlueprintAvailability() {
+    func accepts(
+      _ filter: ManufacturingOpportunityBlueprintAvailabilityFilter,
+      _ availability: ManufacturingOpportunityBlueprintAvailability
+    ) -> Bool {
+      ManufacturingOpportunityVisibilityFilter.accepts(
+        costs: costs(profit: 10),
+        purchaseCashRequirement: 50,
+        averageDailyDemand: 20,
+        valueFilter: .all,
+        maximumMaterialPurchaseISK: nil,
+        minimumAverageDailyDemand: 0,
+        blueprintFilter: filter,
+        blueprintAvailability: availability
+      )
+    }
+    #expect(accepts(.all, .missing))
+    #expect(accepts(.available, .available(.ownAssets)))
+    #expect(!accepts(.available, .missing))
+    #expect(accepts(.missing, .missing))
+    #expect(!accepts(.missing, .unknown(notLoaded: .contracts)))
+    #expect(!accepts(.available, .unknown(notLoaded: .market)))
+  }
+
+  @Test
+  func thresholdSliderStepsStayOnTheLowerStepForTypedValues() {
+    let steps = OpportunityThresholdSteps.isk
+    #expect(steps.first == 0 && steps.last == 1_000_000_000)
+    #expect(steps == steps.sorted())
+    #expect(OpportunityThresholdSteps.index(of: 0, in: steps) == 0)
+    #expect(OpportunityThresholdSteps.index(of: 1_000_000, in: steps) == 4)
+    #expect(OpportunityThresholdSteps.index(of: 3_000_000, in: steps) == 5)
+    #expect(OpportunityThresholdSteps.index(of: 5_000_000_000, in: steps) == steps.count - 1)
+    let percent = OpportunityThresholdSteps.returnOnInvestmentPercent
+    #expect(percent.count == 101 && percent.last == 100)
+    #expect(OpportunityThresholdSteps.index(of: 12.5, in: percent) == 12)
+    #expect(OpportunityThresholdSteps.index(of: 250, in: percent) == 100)
+  }
+
   // MARK: Stored settings of the Main-Hub view
 
   @Test
@@ -141,6 +216,8 @@ struct DashboardMainHubTopFiveTests {
     #expect(settings.productFamilies == Set(ManufacturingOpportunityProductFamily.allCases))
     #expect(settings.valueFilter == .all)
     #expect(settings.maximumMaterialPurchaseISK == nil)
+    #expect(settings.minimumResult == .disabled)
+    #expect(settings.blueprintAvailability == .all)
   }
 
   @Test
@@ -160,6 +237,11 @@ struct DashboardMainHubTopFiveTests {
     store.set("Ship", forKey: Key.category)
     store.set("Frigate", forKey: Key.group)
     store.set("hob", forKey: Key.searchText)
+    store.set(12.5, forKey: Key.minimumReturnOnInvestmentPercent)
+    store.set(2_500_000.0, forKey: Key.minimumISKPerHour)
+    store.set("dailyProfitPotential", forKey: Key.profitThresholdMetric)
+    store.set(-3.0, forKey: Key.minimumProfit)
+    store.set("missing", forKey: Key.blueprintAvailability)
     let settings = ManufacturingOpportunityStoredSettings.mainHub(from: store)
     #expect(settings.minimumAverageDailyDemand == 0)
     #expect(settings.favoriteIDs == [3, 7])
@@ -171,6 +253,12 @@ struct DashboardMainHubTopFiveTests {
     #expect(settings.selectedCategory == "Ship")
     #expect(settings.selectedGroup == "Frigate")
     #expect(settings.searchText == "hob")
+    #expect(settings.minimumResult.minimumReturnOnInvestmentPercent == 12.5)
+    #expect(settings.minimumResult.minimumISKPerHour == 2_500_000)
+    #expect(settings.minimumResult.profitMetric == .dailyProfitPotential)
+    // A negative stored minimum disables the filter instead of filtering.
+    #expect(settings.minimumResult.minimumProfit == 0)
+    #expect(settings.blueprintAvailability == .missing)
 
     store.set("not a filter", forKey: Key.valueFilter)
     #expect(ManufacturingOpportunityStoredSettings.mainHub(from: store).valueFilter == .all)

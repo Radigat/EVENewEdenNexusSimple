@@ -20,8 +20,6 @@ struct StockSaleComparisonView: View {
   private var costIncludesBlueprint = false
   @AppStorage("market-opportunities.cost.builds-intermediates", store: AppDefaults.store)
   private var buildsIntermediates = true
-  @AppStorage("market-opportunities.cost.blueprint-per-run", store: AppDefaults.store)
-  private var blueprintCostPerRunText = ""
   @AppStorage("market-opportunities.cost.blueprint.own-rights", store: AppDefaults.store)
   private var usesOwnBlueprintRights = false
 
@@ -87,17 +85,9 @@ struct StockSaleComparisonView: View {
       guard let analysis else { return }
       // Same type sets as the Hub opportunities, so the shared runtime
       // caches are reused instead of replaced.
-      let loyaltyStoreBlueprints = runtime.loyaltyStoreOfferedTypeIDSet
-      await runtime.loadOpportunityContractReferences(
-        typeIDs: Set(analysis.rows.map(\.productTypeID)),
-        blueprintTypeIDs: Set(
-          analysis.rows.filter {
-            ManufacturingOpportunityBlueprintAcquisitionProjector.requiresAcquisition(
-              row: $0,
-              loyaltyStoreBlueprintTypeIDs: loyaltyStoreBlueprints
-            )
-          }.map(\.blueprintTypeID)
-        )
+      await OpportunityAcquisitionInputs.loadContractReferences(
+        runtime: runtime,
+        analysis: analysis
       )
       await runtime.loadOpportunityInventionEstimates(
         blueprintTypeIDs: Set(
@@ -331,11 +321,9 @@ struct StockSaleComparisonView: View {
       "Hub opportunity settings: build intermediates yourself %@ · own BPCs available %@ · Blueprint allocation %@.",
       AppLocalization.text(buildsIntermediates ? "on" : "off"),
       AppLocalization.text(usesOwnBlueprintRights ? "on" : "off"),
-      costIncludesBlueprint
-        ? (blueprintCostPerRun.map {
-          AppLocalization.format("%@ ISK per run", formatNumber($0))
-        } ?? AppLocalization.text("invalid"))
-        : AppLocalization.text("off")
+      AppLocalization.text(
+        costIncludesBlueprint ? "median of the BPC contracts" : "off"
+      )
     )
   }
 
@@ -750,18 +738,11 @@ struct StockSaleComparisonView: View {
     }
   }
 
-  private var blueprintCostPerRun: Double? {
-    OpportunityCostInputs.parseNonnegativeISK(blueprintCostPerRunText)
-  }
-
   private var contractContext: ManufacturingOpportunityContractContext {
-    ManufacturingOpportunityContractContext(
-      references: runtime.opportunityContractReferences,
-      contractFeeRate: runtime.publicContractFeeRate(for: hubRole),
-      blueprintOffers: runtime.opportunityBlueprintOffers,
-      loyaltyStoreBlueprintTypeIDs: runtime.loyaltyStoreOfferedTypeIDSet,
+    OpportunityAcquisitionInputs.contractContext(
+      runtime: runtime,
+      role: hubRole,
       loyaltyStoreBlueprintOffers: loyaltyStoreBlueprintOffers,
-      inventionEstimates: runtime.opportunityInventionEstimates,
       usesOwnBlueprintRights: usesOwnBlueprintRights
     )
   }
@@ -790,8 +771,7 @@ struct StockSaleComparisonView: View {
     let snapshot = analysis
     let rowsByType = scanRowsAnalysisID == snapshot?.id ? scanRowsByType : [:]
     let sheet = OpportunityCostInputs.costSheet(
-      includesBlueprint: costIncludesBlueprint,
-      blueprintCostPerRun: blueprintCostPerRun
+      includesBlueprint: costIncludesBlueprint
     )
     let contract = contractContext
     let fees = runtime.tradeHubFees(for: hubRole)

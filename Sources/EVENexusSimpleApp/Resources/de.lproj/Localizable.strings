@@ -2574,8 +2574,7 @@
 "Region selection saved. Newly selected regions are fetched with the next automatic update." = "Regionsauswahl gespeichert. Neu gewählte Regionen werden mit der nächsten automatischen Aktualisierung geladen.";
 "The EVE region list could not be loaded. The saved contract region selection is unchanged." = "Die EVE-Regionsliste konnte nicht geladen werden. Die gespeicherte Vertragsregionsauswahl bleibt unverändert.";
 "The contract region selection could not be saved. The previous selection remains active." = "Die Vertragsregionsauswahl konnte nicht gespeichert werden. Die bisherige Auswahl bleibt aktiv.";
-"Task: Build transfers the row with its quantity, Runs, ME and TE to the Planner. Click to sort." = "Aufgabe: „Bauen“ übergibt die Zeile mit Menge, Runs, ME und TE an den Planer. Zum Sortieren klicken.";
-"Item: the manufactured or reacted product. Click the name to copy it. Click to sort." = "Gegenstand: das hergestellte oder reagierte Produkt. Ein Klick auf den Namen kopiert ihn. Zum Sortieren klicken.";
+"Item: the manufactured or reacted product. Click the name to copy it; the hammer hands the row with its quantity, Runs, ME and TE to the Planner. Click to sort." = "Gegenstand: das hergestellte oder reagierte Produkt. Ein Klick auf den Namen kopiert ihn; der Hammer übergibt die Zeile mit Menge, Runs, ME und TE an den Planer. Zum Sortieren klicken.";
 "Quantity: units produced by the row's Runs, using the SDE output per run. Click to sort." = "Menge: produzierte Einheiten aus den Runs der Zeile mit der SDE-Ausgabe je Run. Zum Sortieren klicken.";
 "Duration: production time of all Runs with the row's TE and the facility time bonus, without skills or slot planning. Click to sort." = "Dauer: Produktionszeit aller Runs mit der TE der Zeile und dem Zeitbonus der Anlage, ohne Skills und Slot-Planung. Zum Sortieren klicken.";
 "Group: SDE item group of the product. Click to sort." = "Gruppe: SDE-Gegenstandsgruppe des Produkts. Zum Sortieren klicken.";
@@ -2871,8 +2870,7 @@
 "Target hub %lld d (region)" = "Zielhub %lld T (Region)";
 "Regional ESI market history used as the target hub's volume, because the target hub is marked as the only market of its region in Market Settings. Up to yesterday (UTC); buy and sell side are not separated." = "Regionale ESI-Markthistorie als Volumen des Zielhubs, weil der Zielhub in den Markteinstellungen als einziger Markt der Region markiert ist. Bis gestern (UTC); Kauf- und Verkaufsseite sind nicht getrennt.";
 
-/* Hub opportunities: Add to Planner (24.10.2026) */
-"Add to Planner" = "Zum Planner hinzufügen";
+/* Hub opportunities: the hammer hands the row to the Planner (29.11.2026) */
 "Adds this row's visible quantity, Runs, ME and TE as a new line to the Planner draft. Concrete Blueprint sources are selected and verified there." = "Fügt die sichtbare Menge, Runs, ME und TE dieser Zeile als neue Zeile an den Planner-Entwurf an. Die konkreten Bauplanquellen werden dort ausgewählt und geprüft.";
 
 /* Hub opportunities: build intermediates yourself (24.10.2026) */
@@ -3300,7 +3298,7 @@
 
 /* Planer: Schritte, Rentabilität und mehrere Produkte */
 "The Planner leads through eight steps and calculates only on click. Hover over a step or an arrow for its explanation." = "Der Planer führt durch acht Schritte und rechnet nur auf Klick. Fahre über einen Schritt oder Pfeil für die Erklärung.";
-"One line per job: product, quantity, ME and TE, optionally a BPC or BPO with its cost. The hammer beside an item elsewhere in the app selects it here for adding." = "Eine Zeile je Auftrag: Produkt, Menge, ME und TE, optional eine BPC oder BPO mit Kosten. Der Hammer neben einem Item in anderen Bereichen wählt es hier zum Hinzufügen aus.";
+"One line per job: product, quantity, ME and TE, optionally a BPC or BPO with its cost. The hammer elsewhere selects an item here; in hub opportunities it appends the whole row." = "Eine Zeile je Auftrag: Produkt, Menge, ME und TE, optional BPC oder BPO mit Kosten. Der Hammer wählt anderswo ein Item hier aus; in den Hub-Chancen hängt er die ganze Zeile an.";
 "Yes or no. With yes, use the combined warehouse or enter stock by hand; manual stock replaces the warehouse. With no, the plan uses no stock." = "Ja oder Nein. Bei Ja gilt das kombinierte Lager oder ein Bestand von Hand; der ersetzt das Lager. Bei Nein rechnet der Plan ohne Bestand.";
 "With yes, stock is used first. A manual list replaces the warehouse in every calculation pass, including Blueprint runs. Step 4 shows what the market tops up." = "Bei Ja wird zuerst der Bestand verbraucht. Eine manuelle Liste ersetzt das Lager in jedem Rechengang, auch für die Blueprint-Runs. Schritt 4 zeigt, was der Markt ergänzt.";
 "Manual stock is in use. It replaces the combined warehouse in this calculation." = "Manueller Bestand ist aktiv. Er ersetzt in dieser Berechnung das kombinierte Lager.";
@@ -3759,3 +3757,224 @@
 /* Doctrine stock: top list current stock and difference (28.11.2026) */
 "Difference" = "Differenz";
 "Current stock minus target: below 0 (red) too few, 0 or more (green) enough. “–” without a target." = "Ist minus Soll: unter 0 (rot) zu wenig, ab 0 (grün) genug. „–“ ohne Soll.";
+
+/* Production statistics from ESI character industry jobs (28.11.2026) */
+"Production statistics" = "Produktionsstatistik";
+"Items your characters really produced according to ESI: delivered character industry jobs only, no planner data. ESI returns completed jobs for about 90 days only; jobs completed before the first capture are missing." = "Items, die die Charaktere laut ESI wirklich produziert haben: nur ausgelieferte Charakter-Industriejobs, keine Planerdaten. ESI liefert abgeschlossene Jobs nur etwa 90 Tage rückwirkend; Jobs, die vor der ersten Erfassung abgeschlossen wurden, fehlen.";
+"All characters" = "Alle Charaktere";
+"Period" = "Zeitraum";
+"All time" = "Gesamt";
+"Last 30 days" = "Letzte 30 Tage";
+"Last 90 days" = "Letzte 90 Tage";
+"Last 365 days" = "Letzte 365 Tage";
+"Delivered jobs: %lld · rows: %lld" = "Ausgelieferte Jobs: %lld · Zeilen: %lld";
+"– unknown · — no product (research)" = "– unbekannt · — kein Produkt (Forschung)";
+"The industry jobs could not be stored for the production statistics. Previously stored jobs were not changed." = "Die Industriejobs konnten nicht für die Produktionsstatistik gespeichert werden. Bereits gespeicherte Jobs blieben unverändert.";
+"Delivered jobs with an unknown activity (not counted): %lld" = "Ausgelieferte Jobs mit unbekannter Aktivität (nicht gezählt): %lld";
+"The active SDE provides no output per run; manufacturing and reaction items stay unknown." = "Das aktive SDE liefert keine Ausbringung je Run; Items aus Fertigung und Reaktion bleiben unbekannt.";
+"Loading production statistics…" = "Produktionsstatistik wird geladen …";
+"The production statistics could not be read. Stored jobs were not changed." = "Die Produktionsstatistik konnte nicht gelesen werden. Gespeicherte Jobs blieben unverändert.";
+"No delivered industry jobs in this selection yet. They are recorded with every character sync." = "In dieser Auswahl gibt es noch keine ausgelieferten Industriejobs. Sie werden bei jedem Charakter-Sync erfasst.";
+"Produced items" = "Produzierte Items";
+"Job count" = "Jobs";
+"Last completed" = "Zuletzt";
+"Unknown: the active SDE has no output per run for this blueprint, or ESI reported no successful runs." = "Unbekannt: Das aktive SDE kennt für diese Blaupause keine Ausbringung je Run, oder ESI hat keine erfolgreichen Runs gemeldet.";
+"Research produces no item." = "Forschung erzeugt kein Item.";
+
+/* Production statistics: value and category filter (28.11.2026) */
+"No category" = "Keine Kategorie";
+"Show all categories" = "Alle Kategorien zeigen";
+"Manufacturing and reactions only" = "Nur Fertigung und Reaktion";
+"Shown categories" = "Angezeigte Kategorien";
+"Choose at least one category." = "Mindestens eine Kategorie wählen.";
+"Value (approx.)" = "Wert (ca.)";
+"Total value ≈ %@ ISK" = "Gesamtwert ≈ %@ ISK";
+"Rows without a price: %lld" = "Zeilen ohne Preis: %lld";
+"Rows with the ESI average price (*): %lld" = "Zeilen mit ESI-Durchschnittspreis (*): %lld";
+"Rough order of magnitude, not a profit: produced items × highest buy price at the Main Hub today, without costs." = "Grobe Größenordnung, kein Gewinn: produzierte Items × höchster Buy-Preis am Main Hub heute, ohne Kosten.";
+"Main Hub stock point %@." = "Main-Hub-Bestandspunkt %@.";
+"No market stock point for the Main Hub yet; values use the ESI average price." = "Noch kein Marktbestand-Punkt für den Main Hub; die Werte nutzen den ESI-Durchschnittspreis.";
+"The ESI average prices could not be loaded; items without a Main Hub buy order stay without a value." = "Die ESI-Durchschnittspreise konnten nicht geladen werden; Items ohne Buy-Order am Main Hub bleiben ohne Wert.";
+"* No buy order at the Main Hub: valued with the ESI average price." = "* Keine Buy-Order am Main Hub: bewertet mit dem ESI-Durchschnittspreis.";
+"Produced items × highest buy price at the Main Hub." = "Produzierte Items × höchster Buy-Preis am Main Hub.";
+"Unknown: no price at the Main Hub and from ESI, or the produced items are unknown." = "Unbekannt: kein Preis am Main Hub und von ESI, oder die produzierten Items sind unbekannt.";
+"Only manufacturing and reactions get a value; blueprint copies and research do not." = "Nur Fertigung und Reaktion erhalten einen Wert; Blaupausenkopien und Forschung nicht.";
+
+/* Production statistics: job costs, material value, gross profit (28.11.2026) */
+"Job costs" = "Jobkosten";
+"Material value" = "Materialwert";
+"Gross profit (market)" = "Rohertrag (Markt)";
+"Only manufacturing and reactions get a material value and a gross profit." = "Nur Fertigung und Reaktion erhalten einen Materialwert und einen Rohertrag.";
+"Installation fee plus facility tax of the jobs according to ESI." = "Installationsgebühr plus Anlagensteuer der Jobs laut ESI.";
+"SDE materials with the blueprint's ME (otherwise the ME preset) and the structure and rig bonus of the configured structure of the job's facility, × volume-weighted ESI average of the Main Hub's region over the 30 days up to the start day." = "SDE-Materialien mit der ME der Blaupause (sonst ME-Vorgabe) und dem Struktur- und Rig-Bonus der konfigurierten Struktur der Job-Anlage, × volumengewichteter ESI-Durchschnitt der Main-Hub-Region über die 30 Tage bis zum Starttag.";
+"Produced items × your own average sale price of the 60 days after completion (otherwise the frozen volume-weighted ESI average of the 30 days up to completion) − material value − job costs − BPC costs." = "Produzierte Items × dein eigener Ø-Verkaufspreis der 60 Tage nach Fertigstellung (sonst eingefrorener volumengewichteter ESI-Durchschnitt der 30 Tage bis zur Fertigstellung) − Materialwert − Jobkosten − BPC-Kosten.";
+"Unknown: ESI reported no job cost for at least one job (jobs stored before 28.11.2026)." = "Unbekannt: ESI hat für mindestens einen Job keine Jobkosten gemeldet (vor dem 28.11.2026 gespeicherte Jobs).";
+"Unknown: at least one job has no valuation yet, or a price or the job cost is missing." = "Unbekannt: Mindestens ein Job ist noch nicht bewertet, oder ein Preis bzw. die Jobkosten fehlen.";
+"Valuing jobs: price series %lld of %lld" = "Jobs werden bewertet: Preisreihe %lld von %lld";
+"Gross profit (market) ≈ %@ ISK" = "Rohertrag (Markt) ≈ %@ ISK";
+"Rows without a gross profit: %lld" = "Zeilen ohne Rohertrag: %lld";
+"Jobs without a valuation: %lld" = "Jobs ohne Bewertung: %lld";
+"Without a Main Hub there is no region for the prices at production time; gross profits stay unknown." = "Ohne Main Hub gibt es keine Region für die Preise zum Produktionszeitpunkt; Roherträge bleiben unbekannt.";
+"ESI prices could not be loaded for %lld items; the affected jobs are valued again next time." = "Für %lld Items konnten keine ESI-Preise geladen werden; die betroffenen Jobs werden beim nächsten Mal erneut bewertet.";
+"The valuations could not be stored. Stored jobs were not changed." = "Die Bewertungen konnten nicht gespeichert werden. Gespeicherte Jobs blieben unverändert.";
+
+/* Production statistics: blueprint copy costs from public contracts (28.11.2026) */
+"BPC costs" = "BPC-Kosten";
+"Jobs with a copy without any public contract offer, counted with 0 ISK: %lld" = "Jobs mit Kopie ohne öffentliches Vertragsangebot, mit 0 ISK angesetzt: %lld";
+"Only manufacturing jobs use blueprint copies." = "Nur Fertigungsjobs nutzen Blaupausenkopien.";
+"Jobs with a copy (or a blueprint no longer in the snapshots): expected cost per run of your own invention if you invent this blueprint, otherwise the average public contract price per run of single copies; × job runs. Originals cost nothing." = "Jobs mit Kopie (oder einer Blaupause, die nicht mehr in den Snapshots steht): erwartete Kosten je Run deiner eigenen Erfindung, wenn du diese Blaupause selbst erfindest, sonst Ø öffentlicher Vertragspreis je Run einzelner Kopien; × Job-Runs. Originale kosten nichts.";
+"Unknown: the public contracts index is not complete and fresh yet." = "Unbekannt: Der Index der öffentlichen Verträge ist noch nicht vollständig und aktuell.";
+"Jobs without BPC costs: %lld" = "Jobs ohne BPC-Kosten: %lld";
+"Jobs with a copy but no public contract offer (counted with 0 ISK): %lld" = "Jobs mit Kopie ohne öffentliches Vertragsangebot (mit 0 ISK angesetzt): %lld";
+"The public contracts index is not complete and fresh yet; blueprint copy costs and gross profits of manufacturing jobs wait for it." = "Der Index der öffentlichen Verträge ist noch nicht vollständig und aktuell; BPC-Kosten und Roherträge der Fertigungsjobs warten darauf.";
+
+/* Production statistics: own production costs, chain gross profit (28.11.2026) */
+"Gross profit (chain)" = "Rohertrag (Kette)";
+"With own production costs: ≈ %@ ISK" = "Mit Eigenkosten: ≈ %@ ISK";
+"Like the market gross profit, but materials you produced yourself count at your own production costs (all your earlier own jobs of that material, including their materials, job and BPC costs). Not summed, because those materials have their own rows." = "Wie der Rohertrag (Markt), aber selbst gebaute Materialien zählen zu deinen Eigenkosten (alle deine früheren eigenen Jobs dieses Materials, samt deren Material-, Job- und BPC-Kosten). Ohne Summe, weil diese Materialien eigene Zeilen haben.";
+"Jobs waiting for the valuation or BPC costs of their own intermediate products: %lld" = "Jobs, die auf Bewertung oder BPC-Kosten eigener Vorprodukte warten: %lld";
+
+/* Production statistics: structure bonus, own sale prices, invention costs (28.11.2026) */
+"Jobs with your own sale price: %lld of %lld" = "Jobs mit eigenem Verkaufspreis: %lld von %lld";
+"Jobs with your own sale price: %lld" = "Jobs mit eigenem Verkaufspreis: %lld";
+"Jobs without a configured structure for their facility (valued without structure or rig bonus): %lld" = "Jobs ohne konfigurierte Struktur für ihre Anlage (ohne Struktur- und Rig-Bonus bewertet): %lld";
+
+/* Hub opportunities: BPC contract median allocation and minimum-value sliders (28.11.2026) */
+"Minimum values" = "Mindestwerte";
+"Minimum ROI, ISK per hour and profit use the market figures of the visible table, including the row's Runs, ME and TE. The switch chooses whether the profit slider compares the profit of the row or its daily profit potential. Drag a slider for steps or type an exact value. 0 disables a filter and keeps unavailable values visible; a positive value shows only rows whose known value reaches it." = "Mindest-ROI, Mindest-ISK/h und Mindestgewinn verwenden die Marktwerte der sichtbaren Tabelle einschließlich Runs, ME und TE der Zeile. Der Umschalter legt fest, ob der Gewinn-Slider den Gewinn der Zeile oder ihr tägliches Gewinnpotenzial vergleicht. Den Slider für Stufen ziehen oder einen genauen Wert eintippen. 0 schaltet einen Filter aus und lässt unverfügbare Werte sichtbar; ein positiver Wert zeigt nur Zeilen, deren bekannter Wert ihn erreicht.";
+"Minimum ROI" = "Mindest-ROI";
+"Minimum ISK / h" = "Mindest-ISK/h";
+"Profit filter" = "Gewinnfilter";
+"Choose which figure the profit slider compares: the profit of the row or its daily profit potential." = "Legt fest, welchen Wert der Gewinn-Slider vergleicht: den Gewinn der Zeile oder ihr tägliches Gewinnpotenzial.";
+"Minimum profit" = "Mindestgewinn";
+"Minimum daily profit potential" = "Mindestwert tägliches Gewinnpotenzial";
+"0 disables a filter. A positive value hides rows without a known value." = "0 schaltet einen Filter aus. Ein positiver Wert blendet Zeilen ohne bekannten Wert aus.";
+"Market material replacement value, installation, Profile logistics, sales tax and broker fee are applied automatically from the saved scan and Profile. Blueprint allocation is optional: when enabled, every manufacturing row without its own BPC route is charged the median price per run of the BPC contracts in the selected contract regions; without such a contract the row is calculated without a Blueprint share and marked as BPC cost missing. Reactions have no Blueprint allocation. Maximum material purchases limits only new wallet cash for material shortfalls; Warehouse stock keeps its replacement value but does not consume this limit. Missing market, Warehouse, volume, fee or logistics data remains unavailable and is never replaced by zero." = "Markt-Wiederbeschaffungswert der Materialien, Installation, Profillogistik, Verkaufssteuer und Brokergebühr werden automatisch aus gespeichertem Scan und Profil angewendet. Die Blueprint-Umlage ist optional: Eingeschaltet erhält jede Fertigungszeile ohne eigene BPC-Route den Median-Preis je Run der BPC-Verträge in den gewählten Vertragsregionen; ohne solchen Vertrag wird die Zeile ohne Blueprint-Anteil gerechnet und als „BPC-Kosten fehlen“ markiert. Reaktionen haben keine Blueprint-Umlage. Maximale Materialeinkäufe begrenzen nur neues Wallet-Geld für Materialfehlmengen; Warehouse-Bestand behält seinen Wiederbeschaffungswert, verbraucht dieses Limit aber nicht. Fehlende Markt-, Warehouse-, Volumen-, Gebühren- oder Logistikdaten bleiben unverfügbar und werden nie durch null ersetzt.";
+"Tech II/III, Loyalty Store, Faction and Storyline Blueprints exist only as BPCs. Their acquisition is priced with the cheapest available route: expected invention cost (Tech II/III), the cheapest attributable BPC contracts in the selected contract regions, or the Loyalty Store when a character has enough LP (ISK cost, required items and LP at the self-calculated LP value). Enable this when you already own the BPCs; the acquisition is then not priced and the optional Blueprint allocation (median of the BPC contracts) applies instead." = "Tech-II/III-, Loyalty-Store-, Fraktions- und Storyline-Blaupausen gibt es nur als BPC. Ihre Beschaffung wird über die günstigste verfügbare Route eingepreist: erwartete Erfindungskosten (Tech II/III), die günstigsten zuordenbaren BPC-Verträge in den gewählten Vertragsregionen oder den LP-Store, wenn ein Charakter genug LP hat (ISK-Kosten, Pflichtgegenstände und LP zum selbst berechneten LP-Wert). Einschalten, wenn die BPCs bereits vorhanden sind; die Beschaffung wird dann nicht eingepreist und stattdessen gilt die optionale Blueprint-Umlage (Median der BPC-Verträge).";
+"Charges every manufacturing row without its own BPC route the median price per run of the BPC contracts in the selected contract regions, times the row's runs. Tech II/III, Loyalty Store, Faction and Storyline Blueprints keep their cheapest route. Without a BPC contract the row is calculated without a Blueprint share and marked as BPC cost missing." = "Berechnet jeder Fertigungszeile ohne eigene BPC-Route den Median-Preis je Run der BPC-Verträge in den gewählten Vertragsregionen, multipliziert mit den Runs der Zeile. Tech-II/III-, Loyalty-Store-, Fraktions- und Storyline-Blaupausen behalten ihre günstigste Route. Ohne BPC-Vertrag wird die Zeile ohne Blueprint-Anteil gerechnet und als „BPC-Kosten fehlen“ markiert.";
+"Median price per run of the BPC contracts in the selected contract regions. Rows without a contract are marked as BPC cost missing." = "Median-Preis je Run der BPC-Verträge in den gewählten Vertragsregionen. Zeilen ohne Vertrag sind als „BPC-Kosten fehlen“ markiert.";
+"BPC cost missing" = "BPC-Kosten fehlen";
+"BPC cost missing: no attributable BPC contract for this Blueprint in the selected contract regions. The row is calculated without a Blueprint share, so cost is too low and profit, ROI and ISK rates are too high." = "BPC-Kosten fehlen: Für diese Blaupause gibt es keinen zuordenbaren BPC-Vertrag in den gewählten Vertragsregionen. Die Zeile wird ohne Blueprint-Anteil gerechnet; die Kosten sind daher zu niedrig, Gewinn, ROI und ISK-Raten zu hoch.";
+"Includes %@ Blueprint allocation: median %@ per run from %lld BPC contract(s) × %lld runs." = "Enthält %@ Blueprint-Umlage: Median %@ je Run aus %lld BPC-Vertrag/-Verträgen × %lld Runs.";
+"≈ Provisional: the Public Contracts index is still incomplete." = "≈ Vorläufig: Der Index öffentlicher Verträge ist noch unvollständig.";
+"Total cost: material replacement value plus installation, the Blueprint share and both required Profile logistics legs. Tech II/III, Loyalty Store, Faction and Storyline Blueprints add the cheapest available acquisition (expected invention cost, BPC contracts in the selected contract regions or the Loyalty Store with own LP), charged for the used runs; without a route the cost stays unavailable. Other Blueprints use the optional Blueprint allocation: the median price per run of the BPC contracts; without a contract the row is marked as BPC cost missing. Warehouse stock keeps its replacement value; only the shortfall consumes purchase cash. Click to sort." = "Gesamtkosten: Material-Wiederbeschaffungswert plus Installation, Blueprint-Anteil und beide erforderlichen Wege der Profillogistik. Bei Tech-II/III-, Loyalty-Store-, Fraktions- und Storyline-Blaupausen kommt die günstigste verfügbare Beschaffung hinzu (erwartete Erfindungskosten, BPC-Verträge in den gewählten Vertragsregionen oder LP-Store mit eigenen LP), anteilig für die genutzten Runs; ohne Route bleiben die Kosten unverfügbar. Andere Blaupausen nutzen die optionale Blueprint-Umlage: den Median-Preis je Run der BPC-Verträge; ohne Vertrag ist die Zeile als „BPC-Kosten fehlen“ markiert. Warehouse-Bestand behält seinen Wiederbeschaffungswert; nur die Fehlmenge verbraucht Einkaufsgeld. Zum Sortieren klicken.";
+"Ordinary manufacturing Blueprints are excluded unless Blueprint allocation is enabled under Costs and budget; it then uses the median price per run of BPC contracts in the selected contract regions. Without such a contract the row is calculated without a Blueprint share and marked as BPC cost missing. Reactions do not use Blueprint allocation. Logistics, installation, sales tax and broker fee use the saved Profile configuration automatically." = "Gewöhnliche Fertigungs-Blaupausen bleiben unberücksichtigt, solange die Blueprint-Umlage unter Kosten und Budget ausgeschaltet ist; eingeschaltet verwendet sie den Median-Preis je Run der BPC-Verträge in den gewählten Vertragsregionen. Ohne solchen Vertrag wird die Zeile ohne Blueprint-Anteil gerechnet und als „BPC-Kosten fehlen“ markiert. Reaktionen verwenden keine Blueprint-Umlage. Logistik, Installation, Verkaufssteuer und Brokergebühr nutzen automatisch die gespeicherte Profilkonfiguration.";
+"median of the BPC contracts" = "Median der BPC-Verträge";
+
+/* Hub opportunities: Blueprint availability filter (28.11.2026) */
+"All blueprints" = "Alle Blaupausen";
+"Blueprint available" = "Blaupause vorhanden";
+"Blueprint missing" = "Blaupause fehlt";
+"Available: a BPO sell order at the Main Hub, an own BPO or BPC of any character, or a BPC or BPO contract in the selected contract regions. Missing: none of the three. Invention and Loyalty Store do not count." = "Vorhanden: eine BPO-Verkaufsorder am Main Hub, ein eigenes BPO oder BPC eines Charakters oder ein BPC- oder BPO-Vertrag in den gewählten Vertragsregionen. Fehlt: nichts davon. Erfindung und LP-Store zählen nicht.";
+"Value limits rows by their already calculated profit state. Blueprint keeps rows whose Blueprint is offered at the Main Hub market, owned or on a public contract, or only rows where it is missing in all three; rows whose sources are not loaded appear only under All blueprints. Minimum average daily demand uses the known multi-day average: zero disables the threshold and keeps unavailable averages; a positive number accepts only known averages at or above it. Sorting remains controlled by the clickable table headings and missing values stay distinct from zero." = "Wert begrenzt Zeilen nach ihrem bereits berechneten Gewinnzustand. Blaupause behält Zeilen, deren Blaupause am Main-Hub-Markt angeboten wird, im eigenen Besitz ist oder in einem öffentlichen Vertrag steht, oder nur Zeilen, bei denen sie in allen drei Quellen fehlt; Zeilen mit nicht geladenen Quellen erscheinen nur unter „Alle Blaupausen“. Mindestwert Ø Tagesbedarf verwendet den bekannten Mehrtagesdurchschnitt: Null deaktiviert die Schwelle und behält nicht verfügbare Durchschnitte; eine positive Zahl akzeptiert nur bekannte Durchschnitte ab diesem Wert. Die Sortierung bleibt über die anklickbaren Tabellenüberschriften steuerbar, und fehlende Werte bleiben von Null getrennt.";
+"Main Hub scan" = "Main-Hub-Scan";
+"Blueprint sync" = "Blueprint-Sync";
+"contract index" = "Vertragsindex";
+"Not loaded: %@. Affected rows appear only under All blueprints." = "Nicht geladen: %@. Betroffene Zeilen erscheinen nur unter „Alle Blaupausen“.";
+"Main Hub market (BPO)" = "Main-Hub-Markt (BPO)";
+"own Blueprints" = "eigene Blaupausen";
+"public contracts" = "öffentliche Verträge";
+"Blueprint available: %@." = "Blaupause vorhanden: %@.";
+"Blueprint missing: no BPO at the Main Hub market, no own BPO or BPC and no BPC or BPO contract in the selected contract regions." = "Blaupause fehlt: kein BPO am Main-Hub-Markt, kein eigenes BPO oder BPC und kein BPC- oder BPO-Vertrag in den gewählten Vertragsregionen.";
+"Blueprint availability unknown: not every source is loaded." = "Verfügbarkeit der Blaupause unbekannt: Nicht alle Quellen sind geladen.";
+
+/* JF-Service-Routen (28.11.2026) */
+"%@ has a collateral of %@ ISK per unit and exceeds the %@ ISK collateral limit of one contract. Arrange this transport manually." = "%1$@ hat ein Collateral von %2$@ ISK je Stück und überschreitet das Collateral-Limit von %3$@ ISK je Vertrag. Diesen Transport bitte manuell organisieren.";
+"The collateral limit of the Jump Freighter service route is invalid." = "Das Collateral-Limit der JF-Service-Route ist ungültig.";
+"%@ is automatically split into %@ contracts to stay within %@ m³ and %@ ISK collateral per contract." = "%1$@ wird automatisch auf %2$@ Verträge aufgeteilt, um %3$@ m³ und %4$@ ISK Collateral je Vertrag einzuhalten.";
+"No matching Jump Freighter service route offers rush; the fallback prices apply without rush." = "Keine passende JF-Service-Route bietet Rush an; es gilt der Ersatzwert ohne Rush.";
+"The solar system of a hub on this route is unknown, so no Jump Freighter service route can match, and the fallback prices are incomplete." = "Das Sonnensystem eines Hubs dieser Strecke ist unbekannt, daher passt keine JF-Service-Route, und der Ersatzwert ist unvollständig.";
+"Rush is requested, but no matching Jump Freighter service route offers rush, and the fallback prices are incomplete." = "Rush ist gewählt, aber keine passende JF-Service-Route bietet Rush an, und der Ersatzwert ist unvollständig.";
+"No active Jump Freighter service route matches this route, and the fallback prices are incomplete." = "Keine aktive JF-Service-Route passt zu dieser Strecke, und der Ersatzwert ist unvollständig.";
+"Jump Freighter service %@ → %@: cheapest of %@ matching routes; per unit without minimum price or rush." = "JF-Service %1$@ → %2$@: günstigste von %3$@ passenden Routen; je Stück ohne Mindestpreis und Rush.";
+"Higher of volume or collateral" = "Höherer Wert aus Volumen oder Collateral";
+"Volume plus collateral" = "Volumen plus Collateral";
+"Jump Freighter service routes" = "JF-Service-Routen";
+"Enter the routes of your hauling providers. A leg or comparison market set to Jump Freighter service uses the cheapest matching active route for its cargo: the start hub's solar system must be a pickup system and the destination hub's solar system a delivery system. Without a matching route the leg's own prices apply as a fallback." = "Hier pflegst du die Routen deiner Transportanbieter. Eine Etappe oder ein Vergleichsmarkt mit JF-Service nutzt für die jeweilige Fracht die günstigste passende aktive Route: Das Sonnensystem des Start-Hubs muss ein Pickup-System sein, das des Ziel-Hubs ein Delivery-System. Ohne passende Route gilt der Ersatzwert der Etappe.";
+"Charge the minimum price per contract" = "Mindestpreis je Vertrag anrechnen";
+"Every shipment pays at least the route's minimum price per contract, and the Profile courier rounds each contract up to 1,000,000 ISK. Trade, Hub opportunities, stock sale comparison and Reactions use this default; the Planner can change it per plan in step 1." = "Jede Sendung zahlt je Vertrag mindestens den Mindestpreis der Route, und der Profil-Kurier rundet jeden Vertrag auf 1.000.000 ISK auf. Handel, Hub-Chancen, Lagerverkauf und Reaktionen nutzen diese Vorgabe; der Planer kann sie je Plan in Schritt 1 ändern.";
+"Bundled freight: shipments pay only their proportional share, without minimum price and without the courier's 1,000,000 ISK rounding. A rush fee still counts in full per contract. The Planner can change it per plan in step 1." = "Sammelfracht: Sendungen zahlen nur ihren anteiligen Preis, ohne Mindestpreis und ohne die 1.000.000-ISK-Rundung des Kuriers. Ein Rush-Aufschlag zählt weiterhin voll je Vertrag. Der Planer kann das je Plan in Schritt 1 ändern.";
+"New route" = "Neue Route";
+"Edit" = "Bearbeiten";
+"Duplicate" = "Duplizieren";
+"%@ (copy)" = "%@ (Kopie)";
+"No routes yet. Add the routes of your providers with “New route”." = "Noch keine Routen. Lege die Routen deiner Anbieter mit „Neue Route“ an.";
+"Delete the route %@?" = "Route %@ löschen?";
+"The route leaves the draft; the saved configuration changes only when you save." = "Die Route verschwindet aus dem Entwurf; die gespeicherte Konfiguration ändert sich erst beim Speichern.";
+"Active" = "Aktiv";
+"Provider" = "Anbieter";
+"Route" = "Route";
+"Pickup" = "Pickup";
+"Max volume" = "Max-Volumen";
+"Max collateral" = "Max-Collateral";
+"Rush" = "Rush";
+"Missing" = "Fehlt";
+"Higher value" = "Höherer Wert";
+"Sum" = "Summe";
+"No limit" = "Kein Limit";
+"None" = "Keiner";
+"Unnamed route" = "Unbenannte Route";
+"Edit route" = "Route bearbeiten";
+"Route name" = "Routenname";
+"Pickup systems" = "Pickup-Systeme";
+"Delivery systems" = "Delivery-Systeme";
+"Delivery = Pickup (both directions)" = "Delivery = Pickup (beide Richtungen)";
+"Prices" = "Preise";
+"Rate" = "Rate";
+"Collateral tax" = "Collateral-Steuer";
+"Collateral limit per contract" = "Collateral-Limit je Vertrag";
+"Minimum price per contract" = "Mindestpreis je Vertrag";
+"Rush available" = "Rush verfügbar";
+"Rush fee per contract" = "Rush-Aufschlag je Vertrag";
+"Leave collateral limit and minimum price empty when the provider states none. The rush fee is added in full to every contract of a leg that uses rush." = "Collateral-Limit und Mindestpreis leer lassen, wenn der Anbieter keine nennt. Der Rush-Aufschlag kommt bei einer Etappe mit Rush voll auf jeden Vertrag.";
+"Enter rate, collateral tax and at least one pickup and one delivery system; until then the route is not used." = "Rate, Collateral-Steuer sowie mindestens ein Pickup- und ein Delivery-System eintragen; bis dahin wird die Route nicht genutzt.";
+"Route calculator" = "Routenrechner";
+"Simulate a contract price like the provider's calculator. Inactive routes can be selected too; cargo above a route limit is split evenly into several contracts." = "Simuliert einen Vertragspreis wie der Rechner des Anbieters. Auch inaktive Routen sind wählbar; Fracht über einem Routenlimit wird gleichmäßig auf mehrere Verträge verteilt.";
+"Add a route above to use the calculator." = "Lege oben eine Route an, um den Rechner zu nutzen.";
+"Select a route" = "Route wählen";
+"%@ (inactive)" = "%@ (inaktiv)";
+"Rush delivery" = "Rush-Lieferung";
+"(unavailable for this route)" = "(für diese Route nicht verfügbar)";
+"Volume charge per contract" = "Volumenanteil je Vertrag";
+"Collateral charge per contract" = "Collateral-Anteil je Vertrag";
+"Minimum price applied" = "Mindestpreis angewendet";
+"Rush per contract" = "Rush je Vertrag";
+"Price per contract" = "Preis je Vertrag";
+"The route is incomplete." = "Die Route ist unvollständig.";
+"Rush is unavailable on this route." = "Rush ist auf dieser Route nicht verfügbar.";
+"Enter a valid volume and collateral." = "Gültiges Volumen und Collateral eingeben.";
+"Above the volume limit of %@ m³; split into %@ contracts." = "Über dem Volumenlimit von %1$@ m³; aufgeteilt auf %2$@ Verträge.";
+"Above the collateral limit of %@; split into %@ contracts." = "Über dem Collateral-Limit von %1$@; aufgeteilt auf %2$@ Verträge.";
+"The solar system of a hub on this leg is unknown; no route can match." = "Das Sonnensystem eines Hubs dieser Etappe ist unbekannt; keine Route kann passen.";
+"Matching routes: %@" = "Passende Routen: %@";
+"The cheapest route for the actual cargo is used." = "Genutzt wird die für die tatsächliche Fracht günstigste Route.";
+"No matching route offers rush; the fallback prices apply without rush." = "Keine passende Route bietet Rush an; es gilt der Ersatzwert ohne Rush.";
+"No matching active route; the fallback prices below apply." = "Keine passende aktive Route; es gilt der Ersatzwert darunter.";
+"Use rush" = "Rush verwenden";
+"Fallback prices – apply only without a matching route" = "Ersatzwert – gilt nur ohne passende Route";
+"Without a matching route each contract costs volume × rate plus collateral × percentage, without rounding or minimum price." = "Ohne passende Route kostet jeder Vertrag Volumen × Rate plus Collateral × Prozentsatz, ohne Rundung und Mindestpreis.";
+"Without a matching route and without complete fallback prices this leg stays unavailable." = "Ohne passende Route und ohne vollständigen Ersatzwert bleibt diese Etappe nicht verfügbar.";
+"Transport costs" = "Transportkosten";
+"Bundled freight: proportional costs only" = "Sammelfracht: nur anteilige Kosten";
+"On: this plan pays no minimum price and no 1,000,000 ISK courier rounding per contract, because the goods travel with other orders. A rush fee still counts in full." = "An: Dieser Plan zahlt je Vertrag keinen Mindestpreis und keine 1.000.000-ISK-Rundung des Kuriers, weil die Ware mit anderen Bestellungen reist. Ein Rush-Aufschlag zählt weiterhin voll.";
+"Default in the logistics settings: bundled freight." = "Vorgabe in den Logistikeinstellungen: Sammelfracht.";
+"Default in the logistics settings: minimum price per contract." = "Vorgabe in den Logistikeinstellungen: Mindestpreis je Vertrag.";
+"Jump Freighter service route" = "JF-Service-Route";
+"%@ collateral charge" = "%@ Collateral-Anteil";
+"Maximum %@ m³ per contract · oversized routes are split automatically · bundled freight: proportional share without minimum price or rounding" = "Maximal %@ m³ je Vertrag · größere Strecken werden automatisch aufgeteilt · Sammelfracht: anteiliger Preis ohne Mindestpreis und Rundung";
+"Structures, rigs, taxes and transport routes, kept outside the Planner. Service legs use the cheapest matching route. Bundled freight in step 1 drops minimum price and rounding." = "Strukturen, Rigs, Steuern und Transportstrecken, gepflegt außerhalb des Planers. JF-Service-Etappen nutzen die günstigste passende Route. Sammelfracht (Schritt 1) ohne Mindestpreis und Rundung.";
+"Each order is compared by unit price plus its transport share, without minimum price or rush. Quantities can split across locations." = "Jede Order zählt mit Stückpreis plus Transportanteil, ohne Mindestpreis und Rush. Mengen können sich auf mehrere Orte verteilen.";
+"Max m³" = "Max. m³";
+"Inactive" = "Inaktiv";
+"Max" = "Max";
+
+/* Hub opportunities: four filter columns and filter info overlay (28.11.2026) */
+"How the filters work" = "So wirken die Filter";
+"Explanations of the filter cards. Warnings about missing or outdated data stay in the card." = "Erklärungen zu den Filterkarten. Warnungen zu fehlenden oder veralteten Daten bleiben in der Karte.";
+"Value limits rows by their already calculated profit state. Blueprint keeps rows whose Blueprint is offered at the Main Hub market, owned or on a public contract, or only rows where it is missing in all three; rows whose sources are not loaded appear only under All blueprints. Sorting remains controlled by the clickable table headings and missing values stay distinct from zero." = "Wert begrenzt Zeilen nach ihrem bereits berechneten Gewinnzustand. Bauplan behält Zeilen, deren Blaupause am Main-Hub-Markt angeboten wird, im eigenen Besitz ist oder in einem öffentlichen Vertrag steht, oder nur Zeilen, bei denen sie in allen drei Quellen fehlt; Zeilen mit nicht geladenen Quellen erscheinen nur unter „Alle Blaupausen“. Die Sortierung bleibt über die anklickbaren Tabellenüberschriften steuerbar, und fehlende Werte bleiben von Null getrennt.";
+"Uses the known multi-day average: zero disables the threshold and keeps unavailable averages; a positive number accepts only known averages at or above it." = "Verwendet den bekannten Mehrtagesdurchschnitt: Null deaktiviert die Schwelle und behält nicht verfügbare Durchschnitte; eine positive Zahl akzeptiert nur bekannte Durchschnitte ab diesem Wert.";
+
+/* Hub opportunities: data basis overlay (29.11.2026) */
+"Data basis" = "Datengrundlage";
+"Scan notes" = "Hinweise zum Scan";
+"Explanations" = "Erläuterungen";

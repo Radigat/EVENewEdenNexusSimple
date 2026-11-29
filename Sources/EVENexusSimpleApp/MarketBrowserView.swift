@@ -16,7 +16,6 @@ enum ManufacturingOpportunitySettingKey {
   static let includeCorporationHangars = "asset.inventory.include-corporation-hangars"
   static let costIncludesBlueprint = "market-opportunities.cost.blueprint.enabled"
   static let buildsIntermediates = "market-opportunities.cost.builds-intermediates"
-  static let blueprintCostPerRun = "market-opportunities.cost.blueprint-per-run"
   static let usesOwnBlueprintRights = "market-opportunities.cost.blueprint.own-rights"
   static let maximumMaterialPurchaseISK =
     "manufacturing-opportunity.maximum-material-purchase-isk"
@@ -25,6 +24,12 @@ enum ManufacturingOpportunitySettingKey {
   static let group = "market-opportunities.filter.group"
   static let favoritesOnly = "market-opportunities.filter.favorites-only"
   static let valueFilter = "market-opportunities.filter.value"
+  static let minimumReturnOnInvestmentPercent =
+    "market-opportunities.filter.minimum-roi-percent"
+  static let minimumISKPerHour = "market-opportunities.filter.minimum-isk-per-hour"
+  static let profitThresholdMetric = "market-opportunities.filter.profit-metric"
+  static let minimumProfit = "market-opportunities.filter.minimum-profit"
+  static let blueprintAvailability = "market-opportunities.filter.blueprint-availability"
 }
 
 struct ManufacturingOpportunitiesView: View {
@@ -49,11 +54,6 @@ struct ManufacturingOpportunitiesView: View {
     store: AppDefaults.store
   )
   private var minimumAverageDailyDemand = 0
-  @AppStorage(
-    "market-opportunities.analysis-basis-expanded",
-    store: AppDefaults.store
-  )
-  private var analysisBasisExpanded = true
   @AppStorage(
     ManufacturingOpportunitySettingKey.favoriteTypeIDs,
     store: AppDefaults.store
@@ -93,11 +93,6 @@ struct ManufacturingOpportunitiesView: View {
   )
   private var buildsIntermediates = true
   @AppStorage(
-    ManufacturingOpportunitySettingKey.blueprintCostPerRun,
-    store: AppDefaults.store
-  )
-  private var blueprintCostPerRunText = ""
-  @AppStorage(
     ManufacturingOpportunitySettingKey.usesOwnBlueprintRights,
     store: AppDefaults.store
   )
@@ -112,6 +107,10 @@ struct ManufacturingOpportunitiesView: View {
     store: AppDefaults.store
   )
   private var filterDeckExpanded = true
+  @State private var isFilterGuidePresented = false
+  @State private var isDataBasisPresented = false
+  /// Measured height of header, filters and notices above the calculator.
+  @State private var upperControlsContentHeight: CGFloat?
   @State private var lowerTab = OpportunityLowerTab.shopping
   @AppStorage(
     ManufacturingOpportunitySettingKey.searchText,
@@ -138,6 +137,35 @@ struct ManufacturingOpportunitiesView: View {
     store: AppDefaults.store
   )
   private var valueFilter = ManufacturingOpportunityValueFilter.all
+  @AppStorage(
+    ManufacturingOpportunitySettingKey.minimumReturnOnInvestmentPercent,
+    store: AppDefaults.store
+  )
+  private var minimumReturnOnInvestmentPercent = 0.0
+  @AppStorage(
+    ManufacturingOpportunitySettingKey.minimumISKPerHour,
+    store: AppDefaults.store
+  )
+  private var minimumISKPerHour = 0.0
+  @AppStorage(
+    ManufacturingOpportunitySettingKey.profitThresholdMetric,
+    store: AppDefaults.store
+  )
+  private var profitThresholdMetric = ManufacturingOpportunityProfitThresholdMetric.profit
+  @AppStorage(
+    ManufacturingOpportunitySettingKey.minimumProfit,
+    store: AppDefaults.store
+  )
+  private var minimumProfit = 0.0
+  @AppStorage(
+    ManufacturingOpportunitySettingKey.blueprintAvailability,
+    store: AppDefaults.store
+  )
+  private var blueprintAvailabilityFilter =
+    ManufacturingOpportunityBlueprintAvailabilityFilter.all
+  /// Blueprint types of every own BPO or BPC; `nil` before the first read or
+  /// without any Blueprint sync.
+  @State private var ownedBlueprintTypeIDs: Set<Int64>?
   @State private var tableSort: ManufacturingOpportunitySortDescriptor?
   @State private var selectedTypeID: Int64?
   @State private var analysisTask: Task<Void, Never>?
@@ -200,11 +228,6 @@ struct ManufacturingOpportunitiesView: View {
       key(ManufacturingOpportunitySettingKey.minimumAverageDailyDemand),
       store: store
     )
-    _analysisBasisExpanded = AppStorage(
-      wrappedValue: true,
-      key("market-opportunities.analysis-basis-expanded"),
-      store: store
-    )
     _encodedProductFamilies = AppStorage(
       wrappedValue: "",
       key(ManufacturingOpportunitySettingKey.productFamilies),
@@ -248,6 +271,31 @@ struct ManufacturingOpportunitiesView: View {
     _valueFilter = AppStorage(
       wrappedValue: ManufacturingOpportunityValueFilter.all,
       key(ManufacturingOpportunitySettingKey.valueFilter),
+      store: store
+    )
+    _minimumReturnOnInvestmentPercent = AppStorage(
+      wrappedValue: 0,
+      key(ManufacturingOpportunitySettingKey.minimumReturnOnInvestmentPercent),
+      store: store
+    )
+    _minimumISKPerHour = AppStorage(
+      wrappedValue: 0,
+      key(ManufacturingOpportunitySettingKey.minimumISKPerHour),
+      store: store
+    )
+    _profitThresholdMetric = AppStorage(
+      wrappedValue: ManufacturingOpportunityProfitThresholdMetric.profit,
+      key(ManufacturingOpportunitySettingKey.profitThresholdMetric),
+      store: store
+    )
+    _minimumProfit = AppStorage(
+      wrappedValue: 0,
+      key(ManufacturingOpportunitySettingKey.minimumProfit),
+      store: store
+    )
+    _blueprintAvailabilityFilter = AppStorage(
+      wrappedValue: ManufacturingOpportunityBlueprintAvailabilityFilter.all,
+      key(ManufacturingOpportunitySettingKey.blueprintAvailability),
       store: store
     )
   }
@@ -325,6 +373,9 @@ struct ManufacturingOpportunitiesView: View {
     let valueFilter = valueFilter
     let maximumMaterialPurchaseISK = parsedMaximumMaterialPurchaseISK
     let minimumAverageDailyDemand = Int64(minimumAverageDailyDemand)
+    let minimumResult = minimumResultFilter
+    let blueprintFilter = blueprintAvailabilityFilter
+    let blueprintSources = blueprintFilter == .all ? .unloaded : blueprintSourceIndex
     let started = ContinuousClock.now
     defer {
       Self.visibleCandidateMetrics.record(
@@ -342,10 +393,38 @@ struct ManufacturingOpportunitiesView: View {
             averageDailyDemand: candidate.row.averageDailyDemand,
             valueFilter: valueFilter,
             maximumMaterialPurchaseISK: maximumMaterialPurchaseISK,
-            minimumAverageDailyDemand: minimumAverageDailyDemand
+            minimumAverageDailyDemand: minimumAverageDailyDemand,
+            minimumResult: minimumResult,
+            dailyProfitPotential:
+              ManufacturingOpportunityScenarioProjector.dailyProfitPotential(
+                for: candidate.row,
+                costs: candidate.costs
+              ),
+            blueprintFilter: blueprintFilter,
+            blueprintAvailability: blueprintSources.availability(
+              blueprintTypeID: candidate.row.blueprintTypeID
+            )
           )
         }
     }
+  }
+
+  /// Market, own and contract Blueprint sources of the shown scan.
+  private var blueprintSourceIndex: ManufacturingOpportunityBlueprintSourceIndex {
+    OpportunityBlueprintSourceInputs.index(
+      runtime: runtime,
+      analysis: analysis,
+      ownedBlueprintTypeIDs: ownedBlueprintTypeIDs
+    )
+  }
+
+  private var minimumResultFilter: ManufacturingOpportunityMinimumResultFilter {
+    ManufacturingOpportunityMinimumResultFilter(
+      minimumReturnOnInvestmentPercent: minimumReturnOnInvestmentPercent,
+      minimumISKPerHour: minimumISKPerHour,
+      profitMetric: profitThresholdMetric,
+      minimumProfit: minimumProfit
+    )
   }
 
   private var loyaltyStoreBlueprintTypeIDs: Set<Int64> {
@@ -360,7 +439,14 @@ struct ManufacturingOpportunitiesView: View {
   /// Sale-side warnings name the shown hub; material warnings keep "Main Hub"
   /// because materials are always bought there.
   private func presentedWarning(_ warning: DomainWarning) -> String {
-    OpportunityHubText.saleWarningCodes.contains(warning.code)
+    // Saved scans keep the wording of their scan time; the Blueprint cost
+    // scope always describes the current rule.
+    if warning.code == ManufacturingOpportunityAnalyzer.blueprintCostScopeWarningCode {
+      return AppLocalization.text(
+        ManufacturingOpportunityAnalyzer.blueprintCostScopeMessage
+      )
+    }
+    return OpportunityHubText.saleWarningCodes.contains(warning.code)
       ? hubText(warning.message) : AppLocalization.text(warning.message)
   }
 
@@ -486,8 +572,8 @@ struct ManufacturingOpportunitiesView: View {
       let upperControlsHeight =
         ManufacturingOpportunityPageLayout.upperControlsHeight(
           viewportHeight: geometry.size.height,
-          filtersAreExpanded: filterDeckExpanded,
-          basisIsExpanded: analysisBasisExpanded
+          contentHeight: upperControlsContentHeight,
+          filtersAreExpanded: filterDeckExpanded
         )
       VStack(alignment: .leading, spacing: 0) {
         ScrollView(.vertical) {
@@ -501,7 +587,7 @@ struct ManufacturingOpportunitiesView: View {
             }
             if runtime.isAnalyzingManufacturingOpportunities { scanProgress }
             if let snapshot = analysis {
-              basis(snapshot)
+              scanNotices(snapshot)
             }
             if let snapshotError = opportunitySnapshotError {
               Label(
@@ -522,6 +608,10 @@ struct ManufacturingOpportunitiesView: View {
               .foregroundStyle(DesignTokens.caution)
             }
           }
+          .padding(.bottom, DesignTokens.spacingSM)
+          .onGeometryChange(for: CGFloat.self) { $0.size.height } action: {
+            upperControlsContentHeight = $0
+          }
         }
         .frame(height: upperControlsHeight)
 
@@ -541,8 +631,29 @@ struct ManufacturingOpportunitiesView: View {
     }
     .padding(DesignTokens.spacingMD)
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    .overlay {
+      if isFilterGuidePresented {
+        OpportunityFilterGuideOverlay(isPresented: $isFilterGuidePresented)
+      } else if isDataBasisPresented, let snapshot = analysis {
+        OpportunityInfoOverlay(
+          isPresented: $isDataBasisPresented,
+          title: AppLocalization.text("Data basis and explanations"),
+          subtitle: updatedText(snapshot),
+          identifier: "market-opportunities.data-basis.panel"
+        ) {
+          dataBasisDetails(snapshot)
+        }
+      }
+    }
     .task(id: warehouseIdentity) {
       await prepareWarehouse(identity: warehouseIdentity)
+    }
+    .task(id: OpportunityBlueprintSourceInputs.ownedIdentity(characters)) {
+      let owned = await OpportunityBlueprintSourceInputs.ownedBlueprintTypeIDs(
+        characters
+      )
+      guard !Task.isCancelled else { return }
+      ownedBlueprintTypeIDs = owned
     }
     .task(id: loyaltyStoreOfferTrigger) {
       let trigger = loyaltyStoreOfferTrigger
@@ -712,28 +823,65 @@ struct ManufacturingOpportunitiesView: View {
         .foregroundStyle(DesignTokens.textSecondary)
       }
       Spacer()
-      Button {
-        runtime.setMainHubMarketAutomaticUpdatesEnabled(
-          !runtime.mainHubMarketAutomaticUpdatesEnabled
+      VStack(alignment: .trailing, spacing: 2) {
+        Button {
+          runtime.setMainHubMarketAutomaticUpdatesEnabled(
+            !runtime.mainHubMarketAutomaticUpdatesEnabled
+          )
+        } label: {
+          Label(
+            runtime.mainHubMarketAutomaticUpdatesEnabled
+              ? "Automatic updates active" : "Automatic updates paused",
+            systemImage: runtime.mainHubMarketAutomaticUpdatesEnabled
+              ? "clock.arrow.circlepath" : "pause.circle"
+          )
+        }
+        .buttonStyle(.borderless)
+        .appFont(.caption)
+        .foregroundStyle(
+          runtime.mainHubMarketAutomaticUpdatesEnabled
+            ? DesignTokens.positive : DesignTokens.textSecondary
         )
+        .help(
+          runtime.mainHubMarketAutomaticUpdatesEnabled
+            ? "Pause Main Hub updates" : "Resume Main Hub updates"
+        )
+        // Scan time stays visible; the data basis itself sits in the
+        // overlay (owner decision 29.11.2026).
+        if let analysis {
+          Text(updatedText(analysis))
+            .appFont(.caption.monospacedDigit())
+            .foregroundStyle(DesignTokens.textSecondary)
+        }
+      }
+      Button {
+        isDataBasisPresented = false
+        isFilterGuidePresented = true
       } label: {
         Label(
-          runtime.mainHubMarketAutomaticUpdatesEnabled
-            ? "Automatic updates active" : "Automatic updates paused",
-          systemImage: runtime.mainHubMarketAutomaticUpdatesEnabled
-            ? "clock.arrow.circlepath" : "pause.circle"
+          AppLocalization.text(OpportunityFilterGuide.panelTitle),
+          systemImage: "info.circle"
         )
       }
-      .buttonStyle(.borderless)
-      .appFont(.caption)
-      .foregroundStyle(
-        runtime.mainHubMarketAutomaticUpdatesEnabled
-          ? DesignTokens.positive : DesignTokens.textSecondary
-      )
+      .buttonStyle(.bordered)
+      .accessibilityIdentifier("market-opportunities.filter-guide.open")
+      Button {
+        isFilterGuidePresented = false
+        isDataBasisPresented = true
+      } label: {
+        Label(
+          AppLocalization.text("Data basis"),
+          systemImage: "chart.bar.doc.horizontal"
+        )
+      }
+      .buttonStyle(.bordered)
+      .disabled(analysis == nil)
       .help(
-        runtime.mainHubMarketAutomaticUpdatesEnabled
-          ? "Pause Main Hub updates" : "Resume Main Hub updates"
+        analysis == nil
+          ? hubText("No Main Hub scan yet")
+          : AppLocalization.text("Data basis and explanations")
       )
+      .accessibilityIdentifier("market-opportunities.data-basis.open")
       if runtime.isAnalyzingManufacturingOpportunities {
         Button("Stop safely", role: .cancel) { analysisTask?.cancel() }
           .buttonStyle(.bordered)
@@ -758,30 +906,16 @@ struct ManufacturingOpportunitiesView: View {
         HStack(spacing: DesignTokens.spacingSM) {
           Label("Filters", systemImage: "line.3.horizontal.decrease.circle")
             .appFont(.headline)
-          Text(
-            "Products, production classes, favorites, catalog, results and costs adapt to the available width."
-          )
-          .appFont(.caption)
-          .foregroundStyle(DesignTokens.textSecondary)
           Spacer()
         }
         .padding(DesignTokens.spacingSM)
       } content: {
         VStack(alignment: .leading, spacing: DesignTokens.spacingSM) {
-          LazyVGrid(
-            columns: [
-              GridItem(
-                .adaptive(minimum: 250, maximum: 380),
-                spacing: DesignTokens.spacingSM,
-                alignment: .top
-              )
-            ],
-            alignment: .leading,
-            spacing: DesignTokens.spacingSM
-          ) {
+          // Four columns side by side, below each other when narrower
+          // (owner decision 28.11.2026); explanations sit in the info overlay.
+          OpportunityFilterColumnsLayout(spacing: DesignTokens.spacingSM) {
             unifiedFilters
           }
-          .padding(.vertical, DesignTokens.spacingSM)
 
           Divider()
           searchToolbar
@@ -800,39 +934,43 @@ struct ManufacturingOpportunitiesView: View {
     .hudCornerBrackets(cornerRadius: DesignTokens.badgeRadius)
   }
 
+  /// Four filter columns (owner decision 28.11.2026): Products with
+  /// Production class, Catalog with Result, Minimum values, Costs and budget
+  /// with Favorites. Explanations live in `OpportunityFilterGuide`; the cards
+  /// keep only their controls and warnings about the current data.
   @ViewBuilder
   private var unifiedFilters: some View {
-    filterColumn(
-      "Products",
-      help:
-        "Select broad product families. Multiple choices within this card are combined with OR; this card is combined with Production class, Catalog and Result by AND. Changes filter the saved scan locally and do not start ESI or SDE work. Other preserves complete recipes that cannot be classified into one listed family."
-    ) {
-      HStack(alignment: .top, spacing: DesignTokens.spacingMD) {
-        VStack(alignment: .leading, spacing: 3) {
-          familyToggle(.ships)
-          familyToggle(.modules)
-          familyToggle(.charges)
-          familyToggle(.drones)
-          familyToggle(.rigs)
-          familyToggle(.structures)
-        }
-        VStack(alignment: .leading, spacing: 3) {
-          familyToggle(.reactions)
-          familyToggle(.boosters)
-          familyToggle(.implants)
-          familyToggle(.components)
-          familyToggle(.deployables)
-          familyToggle(.other)
+    VStack(alignment: .leading, spacing: DesignTokens.spacingSM) {
+      filterColumn(OpportunityFilterGuide.products) {
+        Grid(
+          alignment: .leading,
+          horizontalSpacing: DesignTokens.spacingMD,
+          verticalSpacing: 3
+        ) {
+          GridRow {
+            familyToggle(.ships)
+            familyToggle(.modules)
+            familyToggle(.charges)
+          }
+          GridRow {
+            familyToggle(.drones)
+            familyToggle(.rigs)
+            familyToggle(.structures)
+          }
+          GridRow {
+            familyToggle(.reactions)
+            familyToggle(.boosters)
+            familyToggle(.implants)
+          }
+          GridRow {
+            familyToggle(.components)
+            familyToggle(.deployables)
+            familyToggle(.other)
+          }
         }
       }
-    }
 
-    VStack(alignment: .leading, spacing: DesignTokens.spacingSM) {
-      filterColumn(
-        "Production class",
-        help:
-          "Uses factual SDE meta-group and tech-level metadata to limit results to Tech I, Tech II, Tech III, faction, storyline or other. Multiple choices inside this card use OR; other active filter cards use AND. Missing metadata stays Other or unclassified and is never guessed from the item name. If the warning appears, update the SDE and run the Main Hub scan again before expecting exact class filtering."
-      ) {
+      filterColumn(OpportunityFilterGuide.productionClass, fillsHeight: true) {
         HStack(alignment: .top, spacing: DesignTokens.spacingMD) {
           VStack(alignment: .leading, spacing: 3) {
             productionClassToggle(.techI)
@@ -857,167 +995,179 @@ struct ManufacturingOpportunitiesView: View {
           .frame(maxWidth: 300, alignment: .leading)
         }
       }
+    }
+    .layoutValue(key: OpportunityFilterMinimumWidth.self, value: 300)
 
-      filterColumn(
-        "Favorites",
-        help:
-          "Favorites only keeps products that are marked with a star. The filter uses the saved candidate list locally and does not start a new Main Hub calculation."
-      ) {
-        compactToggle("Favorites only", isOn: $favoritesOnly)
-        Text("Starred products remain available across local filter changes.")
+    VStack(alignment: .leading, spacing: DesignTokens.spacingSM) {
+      filterColumn(OpportunityFilterGuide.catalog) {
+        Picker("Category", selection: $selectedCategory) {
+          Text("All categories").tag("")
+          ForEach(categories, id: \.self) { Text($0).tag($0) }
+        }
+        .frame(maxWidth: .infinity)
+        Picker("Group", selection: $selectedGroup) {
+          Text("All groups").tag("")
+          ForEach(groups, id: \.self) { Text($0).tag($0) }
+        }
+        .frame(maxWidth: .infinity)
+      }
+
+      filterColumn(OpportunityFilterGuide.result, fillsHeight: true) {
+        Picker("Value", selection: $valueFilter) {
+          ForEach(ManufacturingOpportunityValueFilter.allCases) {
+            Text($0.title).tag($0)
+          }
+        }
+        .frame(maxWidth: .infinity)
+        Picker("Blueprint", selection: $blueprintAvailabilityFilter) {
+          ForEach(ManufacturingOpportunityBlueprintAvailabilityFilter.allCases) {
+            Text($0.title).tag($0)
+          }
+        }
+        .frame(maxWidth: .infinity)
+        .help(
+          "Available: a BPO sell order at the Main Hub, an own BPO or BPC of any character, or a BPC or BPO contract in the selected contract regions. Missing: none of the three. Invention and Loyalty Store do not count."
+        )
+        if blueprintAvailabilityFilter != .all,
+          let notLoaded = blueprintSourceNotLoadedText
+        {
+          Label(notLoaded, systemImage: "exclamationmark.triangle")
+            .appFont(.caption)
+            .foregroundStyle(DesignTokens.caution)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+      }
+    }
+    .layoutValue(key: OpportunityFilterMinimumWidth.self, value: 240)
+
+    filterColumn(OpportunityFilterGuide.minimumValues, fillsHeight: true) {
+      HStack(spacing: 4) {
+        Text("Minimum average daily demand")
           .appFont(.caption)
-          .foregroundStyle(DesignTokens.textSecondary)
+          .lineLimit(1)
+        Spacer(minLength: DesignTokens.spacingXS)
+        TextField(
+          "Minimum average daily demand",
+          value: minimumAverageDailyDemandBinding,
+          format: groupedIntegerFormat
+        )
+        .textFieldStyle(.roundedBorder)
+        .multilineTextAlignment(.trailing)
+        .frame(width: 80)
+        Stepper(
+          "Minimum average daily demand",
+          value: minimumAverageDailyDemandBinding,
+          in: 0...1_000_000
+        )
+        .labelsHidden()
+        .controlSize(.small)
       }
-    }
-
-    filterColumn(
-      "Catalog",
-      help:
-        "Select one exact SDE category and group from the saved Main Hub scan. Category and group use AND with each other and with Product, Production class and Result. Changing them is a local list filter and does not refresh market or SDE data. All categories or All groups disables only that respective restriction."
-    ) {
-      Picker("Category", selection: $selectedCategory) {
-        Text("All categories").tag("")
-        ForEach(categories, id: \.self) { Text($0).tag($0) }
-      }
-      .frame(maxWidth: .infinity)
-      Picker("Group", selection: $selectedGroup) {
-        Text("All groups").tag("")
-        ForEach(groups, id: \.self) { Text($0).tag($0) }
-      }
-      .frame(maxWidth: .infinity)
-    }
-
-    filterColumn(
-      "Result",
-      help:
-        "Value limits rows by their already calculated profit state. Minimum average daily demand uses the known multi-day average: zero disables the threshold and keeps unavailable averages; a positive number accepts only known averages at or above it. Sorting remains controlled by the clickable table headings and missing values stay distinct from zero."
-    ) {
-      Picker("Value", selection: $valueFilter) {
-        ForEach(ManufacturingOpportunityValueFilter.allCases) {
-          Text($0.title).tag($0)
-        }
-      }
-      .frame(maxWidth: .infinity)
-      Label("Sort via a table heading", systemImage: "arrow.up.arrow.down")
-        .appFont(.caption)
-        .foregroundStyle(DesignTokens.textSecondary)
-      Text("Unavailable values stay after factual values in both directions.")
-        .appFont(.caption)
-        .foregroundStyle(DesignTokens.textSecondary)
-      LabeledContent("Minimum average daily demand") {
-        HStack(spacing: 4) {
-          TextField(
-            "Minimum average daily demand",
-            value: minimumAverageDailyDemandBinding,
-            format: groupedIntegerFormat
-          )
-          .textFieldStyle(.roundedBorder)
-          .frame(width: 90)
-          Stepper(
-            "Minimum average daily demand",
-            value: minimumAverageDailyDemandBinding,
-            in: 0...1_000_000
-          )
-          .labelsHidden()
-        }
-      }
+      .help(
+        "Zero disables this filter. A positive value shows only rows whose known multi-day average daily demand reaches the threshold."
+      )
       .accessibilityHint(
         "Zero disables this filter. A positive value shows only rows whose known multi-day average daily demand reaches the threshold."
       )
-      Text(
-        (minimumAverageDailyDemand == 0
-          ? "0 keeps known and unavailable averages visible."
-          : "Only known averages at or above this value are shown.")
-          .localizedUI
+      OpportunityThresholdControl(
+        title: "Minimum ROI",
+        steps: OpportunityThresholdSteps.returnOnInvestmentPercent,
+        kind: .percent,
+        value: $minimumReturnOnInvestmentPercent
       )
-      .appFont(.caption)
-      .foregroundStyle(DesignTokens.textSecondary)
-    }
-
-    filterColumn(
-      "Costs and budget",
-      help:
-        "Market material replacement value, installation, Profile logistics, sales tax and broker fee are applied automatically from the saved scan and Profile. Blueprint allocation is optional and affects every required manufacturing run only when enabled with a valid ISK amount; reactions have no Blueprint allocation. Maximum material purchases limits only new wallet cash for material shortfalls; Warehouse stock keeps its replacement value but does not consume this limit. Missing market, Warehouse, volume, fee or logistics data remains unavailable and is never replaced by zero."
-    ) {
-      Label("Automatic calculation", systemImage: "checkmark.circle.fill")
-        .appFont(.caption)
-        .foregroundStyle(DesignTokens.positive)
-      Text(
-        "Material replacement value, installation, sales tax, broker fee and Profile logistics are applied automatically."
+      OpportunityThresholdControl(
+        title: "Minimum ISK / h",
+        steps: OpportunityThresholdSteps.isk,
+        kind: .isk,
+        value: $minimumISKPerHour
       )
-      .appFont(.caption)
-      .foregroundStyle(DesignTokens.textSecondary)
-      compactToggle(
-        "Own BPCs available",
-        isOn: $usesOwnBlueprintRights
-      )
+      Picker("Profit filter", selection: $profitThresholdMetric) {
+        Text("Profit").tag(ManufacturingOpportunityProfitThresholdMetric.profit)
+        Text("Daily profit potential")
+          .tag(ManufacturingOpportunityProfitThresholdMetric.dailyProfitPotential)
+      }
+      .pickerStyle(.segmented)
+      .labelsHidden()
+      .controlSize(.small)
       .help(
-        Text(
-          AppLocalization.text(
-            "Tech II/III, Loyalty Store, Faction and Storyline Blueprints exist only as BPCs. Their acquisition is priced with the cheapest available route: expected invention cost (Tech II/III), the cheapest attributable BPC contracts in the selected contract regions, or the Loyalty Store when a character has enough LP (ISK cost, required items and LP at the self-calculated LP value). Enable this when you already own the BPCs; the acquisition is then not priced and the optional Blueprint allocation applies instead."
-          )
-        )
+        "Choose which figure the profit slider compares: the profit of the row or its daily profit potential."
       )
-      compactToggle("Build intermediates yourself", isOn: $buildsIntermediates)
+      OpportunityThresholdControl(
+        title: profitThresholdMetric == .profit
+          ? "Minimum profit" : "Minimum daily profit potential",
+        steps: OpportunityThresholdSteps.isk,
+        kind: .isk,
+        value: $minimumProfit
+      )
+    }
+    .layoutValue(key: OpportunityFilterMinimumWidth.self, value: 280)
+
+    VStack(alignment: .leading, spacing: DesignTokens.spacingSM) {
+      filterColumn(OpportunityFilterGuide.costs) {
+        compactToggle(
+          "Own BPCs available",
+          isOn: $usesOwnBlueprintRights
+        )
         .help(
           Text(
             AppLocalization.text(
-              "Components, reaction products and other buildable inputs are costed from their materials down to bought raw materials, including the exact installation or reaction cost of each intermediate job. Each intermediate uses the cheaper of building and buying at the Main Hub. Intermediates use the Planner's default intermediate ME; reactions have no ME or TE. This remains an estimate: the Planner stays authoritative."
+              "Tech II/III, Loyalty Store, Faction and Storyline Blueprints exist only as BPCs. Their acquisition is priced with the cheapest available route: expected invention cost (Tech II/III), the cheapest attributable BPC contracts in the selected contract regions, or the Loyalty Store when a character has enough LP (ISK cost, required items and LP at the self-calculated LP value). Enable this when you already own the BPCs; the acquisition is then not priced and the optional Blueprint allocation (median of the BPC contracts) applies instead."
             )
           )
         )
-      if buildsIntermediates, analysis.map({ $0.componentBuildsResolved != true }) == true {
-        Label(
-          "Update the scan to cost intermediates from their materials.",
-          systemImage: "arrow.clockwise"
+        compactToggle("Build intermediates yourself", isOn: $buildsIntermediates)
+          .help(
+            Text(
+              AppLocalization.text(
+                "Components, reaction products and other buildable inputs are costed from their materials down to bought raw materials, including the exact installation or reaction cost of each intermediate job. Each intermediate uses the cheaper of building and buying at the Main Hub. Intermediates use the Planner's default intermediate ME; reactions have no ME or TE. This remains an estimate: the Planner stays authoritative."
+              )
+            )
+          )
+        if buildsIntermediates, analysis.map({ $0.componentBuildsResolved != true }) == true {
+          Label(
+            "Update the scan to cost intermediates from their materials.",
+            systemImage: "arrow.clockwise"
+          )
+          .appFont(.caption)
+          .foregroundStyle(DesignTokens.caution)
+          .fixedSize(horizontal: false, vertical: true)
+        }
+        compactToggle("Include blueprint allocation", isOn: $costIncludesBlueprint)
+          .help(
+            Text(
+              AppLocalization.text(
+                "Charges every manufacturing row without its own BPC route the median price per run of the BPC contracts in the selected contract regions, times the row's runs. Tech II/III, Loyalty Store, Faction and Storyline Blueprints keep their cheapest route. Without a BPC contract the row is calculated without a Blueprint share and marked as BPC cost missing."
+              )
+            )
+          )
+        TextField(
+          "Maximum material purchases (ISK)",
+          text: $maximumMaterialPurchaseISKText
         )
-        .appFont(.caption)
-        .foregroundStyle(DesignTokens.caution)
+        .textFieldStyle(.roundedBorder)
+        .groupedNumberInput($maximumMaterialPurchaseISKText)
+        .help(
+          "Limits new wallet cash for material shortfalls; Warehouse stock keeps its replacement value but does not consume this budget."
+        )
+        .accessibilityHint(
+          "Limits new wallet cash for material shortfalls; Warehouse stock keeps its replacement value but does not consume this budget."
+        )
+        if maximumMaterialPurchaseISKIsInvalid {
+          OpportunityExplanationButton(
+            title: "Enter a valid ISK amount",
+            explanation:
+              "The material-purchase limit must be empty or a non-negative ISK amount. It limits only new wallet cash for material shortfalls. Invalid input does not become zero and cannot silently exclude every candidate.",
+            systemImage: "exclamationmark.triangle",
+            color: DesignTokens.caution,
+            font: .caption
+          )
+        }
       }
-      compactToggle("Include blueprint allocation", isOn: $costIncludesBlueprint)
-      TextField(
-        "ISK per run",
-        text: $blueprintCostPerRunText
-      )
-      .textFieldStyle(.roundedBorder)
-      .groupedNumberInput($blueprintCostPerRunText)
-      .disabled(!costIncludesBlueprint)
-      if costIncludesBlueprint, parsedBlueprintCost == nil {
-        OpportunityExplanationButton(
-          title: "Enter a valid ISK amount",
-          explanation:
-            "Blueprint allocation is enabled, but the amount is empty or invalid. Enter the complete ISK allocation per required Blueprint run. Until then, cost, profit, ROI and ISK rates that depend on this allocation remain unavailable instead of treating the Blueprint as free.",
-          systemImage: "exclamationmark.triangle",
-          color: DesignTokens.caution,
-          font: .caption
-        )
-      }
-      TextField(
-        "Maximum material purchases (ISK)",
-        text: $maximumMaterialPurchaseISKText
-      )
-      .textFieldStyle(.roundedBorder)
-      .groupedNumberInput($maximumMaterialPurchaseISKText)
-      .accessibilityHint(
-        "Limits new wallet cash for material shortfalls; Warehouse stock keeps its replacement value but does not consume this budget."
-      )
-      if maximumMaterialPurchaseISKIsInvalid {
-        OpportunityExplanationButton(
-          title: "Enter a valid ISK amount",
-          explanation:
-            "The material-purchase limit must be empty or a non-negative ISK amount. It limits only new wallet cash for material shortfalls. Invalid input does not become zero and cannot silently exclude every candidate.",
-          systemImage: "exclamationmark.triangle",
-          color: DesignTokens.caution,
-          font: .caption
-        )
-      } else if parsedMaximumMaterialPurchaseISK != nil {
-        Text(
-          "Rows with unknown purchase coverage are excluded while the budget is active."
-        )
-        .appFont(.caption)
-        .foregroundStyle(DesignTokens.textSecondary)
+
+      filterColumn(OpportunityFilterGuide.favorites, fillsHeight: true) {
+        compactToggle("Favorites only", isOn: $favoritesOnly)
       }
     }
+    .layoutValue(key: OpportunityFilterMinimumWidth.self, value: 240)
   }
 
   private var searchToolbar: some View {
@@ -1064,200 +1214,223 @@ struct ManufacturingOpportunitiesView: View {
     }
   }
 
-  private func basis(_ snapshot: ManufacturingOpportunitySnapshot) -> some View {
-    VStack(alignment: .leading, spacing: DesignTokens.spacingXS) {
-      FullWidthDisclosure(isExpanded: $analysisBasisExpanded) {
-        HStack(spacing: DesignTokens.spacingSM) {
-          Label("Data basis and explanations", systemImage: "info.circle")
-            .appFont(.caption.bold())
-          Spacer()
-          Text(
-            AppLocalization.format(
-              "Updated %@",
-              snapshot.marketSource.capturedAt.formatted(
-                date: .abbreviated,
-                time: .shortened
-              )
-            )
+  private func updatedText(_ snapshot: ManufacturingOpportunitySnapshot) -> String {
+    AppLocalization.format(
+      "Updated %@",
+      snapshot.marketSource.capturedAt.formatted(
+        date: .abbreviated,
+        time: .shortened
+      )
+    )
+  }
+
+  /// Warnings about this scan that stay above the calculator. General notes
+  /// and explanations sit in the data basis overlay (owner decision
+  /// 29.11.2026).
+  @ViewBuilder
+  private func scanNotices(_ snapshot: ManufacturingOpportunitySnapshot) -> some View {
+    let warnings = snapshot.warnings.filter { !OpportunityScanNotes.isGeneralNote($0) }
+    let hasUnresolvedActivities =
+      !snapshot.productionWarehouseScope.unresolvedActivities.isEmpty
+    if hasUnresolvedActivities || opportunityDemandError != nil || !warnings.isEmpty {
+      VStack(alignment: .leading, spacing: DesignTokens.spacingXS) {
+        if hasUnresolvedActivities {
+          Label(
+            "Some production activities do not have an exact assigned asset location and are excluded from Warehouse allocation.",
+            systemImage: "shippingbox.and.arrow.backward.fill"
           )
-          .monospacedDigit()
-          .foregroundStyle(DesignTokens.textSecondary)
+          .foregroundStyle(DesignTokens.caution)
         }
-      } content: {
-        VStack(alignment: .leading, spacing: DesignTokens.spacingXS) {
-          HStack(spacing: DesignTokens.spacingXS) {
-            Image(systemName: "building.columns")
-              .foregroundStyle(DesignTokens.textSecondary)
-            EVEEntityText(value: snapshot.mainHub.name, font: .caption)
-            Text("→")
-            Image(systemName: "hammer.fill")
-              .foregroundStyle(DesignTokens.textSecondary)
-            if snapshot.productionWarehouseScope.locations.count == 1,
-              let location = snapshot.productionWarehouseScope.locations.first
-            {
-              EVEEntityText(value: location.structureName, font: .caption)
-            } else {
-              Text(
-                verbatim: productionScopeLabel(
-                  snapshot.productionWarehouseScope
-                )
-              )
-            }
-          }
-          LazyVGrid(
-            columns: [GridItem(.adaptive(minimum: 190, maximum: 320))],
-            alignment: .leading,
-            spacing: DesignTokens.spacingXS
-          ) {
-            Label(
-              AppLocalization.format(
-                "Production candidates: %@",
-                formatInteger(snapshot.coverage.candidateCount)
-              ),
-              systemImage: "shippingbox.and.arrow.backward"
-            )
-            Text(
-              AppLocalization.format(
-                "Complete manufacturing definitions: %@",
-                formatInteger(
-                  snapshot.coverage.completeManufacturingDefinitionCount
-                )
-              )
-            )
-            if let reactionCount =
-              snapshot.coverage.completeReactionDefinitionCount
-            {
-              Text(
-                AppLocalization.format(
-                  "Complete reaction definitions: %@",
-                  formatInteger(reactionCount)
-                )
-              )
-            }
-            Text(
-              AppLocalization.format(
-                "With sell orders: %@",
-                formatInteger(snapshot.coverage.candidatesWithSellOrders)
-              )
-            )
-            Text(
-              AppLocalization.format(
-                "With buy orders: %@",
-                formatInteger(snapshot.coverage.candidatesWithBuyOrders)
-              )
-            )
-            Text(
-              OpportunityHubText.adapt(
-                AppLocalization.format(
-                  "Main Hub active order types: %@",
-                  formatInteger(snapshot.coverage.mainHubActiveOrderTypeCount)
-                ),
-                for: hubRole
-              )
-            )
-            if let demand = snapshot.demand {
-              Text(
-                AppLocalization.format(
-                  "Rolling demand samples: %@",
-                  formatInteger(demand.sampleCount)
-                )
-              )
-              if let history = opportunityDemand,
-                history.regionID == demand.regionID,
-                history.locationID == demand.locationID
-              {
-                Text(
-                  AppLocalization.format(
-                    "Demand history: %@ UTC days",
-                    formatInteger(history.dailyHistory?.count ?? 0)
-                  )
-                )
-              } else {
-                Text("Demand history unavailable")
-              }
-            } else {
-              Text(
-                AppLocalization.format(
-                  "Rolling demand samples: %@",
-                  formatInteger(0)
-                )
-              )
-              Text("Demand history unavailable")
-            }
-          }
-          .monospacedDigit()
-          Text(
-            "A candidate is a complete published manufacturing or reaction product. Products without an active Main-Hub sell order remain visible with unavailable revenue and profitability instead of disappearing. Active orders are not completed sales."
-          )
-          .foregroundStyle(DesignTokens.textSecondary)
-          Text(
-            "Build transfers this row's complete output and Runs to the Planner. Manufacturing rows also transfer ME and TE; reactions have neither. A like-for-like Main-Hub comparison also requires the same material sources, applicable Blueprint costs and market depth: this table screens the direct published recipe with captured prices, while the Planner can recursively build intermediates and refresh deeper order-book quantities."
-          )
-          .foregroundStyle(DesignTokens.textSecondary)
-          if let demand = snapshot.demand,
-            demand.sampleCount >= 2,
-            demand.comparedOrderCountByType != nil,
-            demand.observationDuration
-              >= ManufacturingOpportunityDemandSnapshot
-              .minimumRateObservationDuration
-          {
-            Text(
-              OpportunityHubText.adapt(
-                AppLocalization.format(
-                  "Daily demand is normalized from the exact Main Hub lower bound observed between %@ and %@. Each item needs a surviving comparable order and at least 30 minutes of observation.",
-                  formatUTCTime(demand.firstObservedAt),
-                  formatUTCTime(demand.lastObservedAt)
-                ),
-                for: hubRole
-              )
-            )
+        if let demandError = opportunityDemandError {
+          Label(demandError.localizedUI, systemImage: "externaldrive.badge.exclamationmark")
+            .foregroundStyle(DesignTokens.caution)
+        }
+        ForEach(warnings) { warning in
+          scanWarningLabel(warning)
+        }
+      }
+      .appFont(.caption)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .padding(DesignTokens.spacingSM)
+      .background(DesignTokens.panel)
+      .overlay {
+        RoundedRectangle(cornerRadius: DesignTokens.badgeRadius)
+          .stroke(DesignTokens.border)
+      }
+      .clipShape(RoundedRectangle(cornerRadius: DesignTokens.badgeRadius))
+      .hudCornerBrackets(cornerRadius: DesignTokens.badgeRadius)
+      .accessibilityIdentifier("market-opportunities.scan-notices")
+    }
+  }
+
+  private func scanWarningLabel(_ warning: DomainWarning) -> some View {
+    Label(
+      presentedWarning(warning),
+      systemImage: warning.severity == .blocking
+        ? "xmark.octagon.fill" : "info.circle"
+    )
+    .foregroundStyle(
+      warning.severity == .blocking
+        ? DesignTokens.negative : DesignTokens.caution
+    )
+    .fixedSize(horizontal: false, vertical: true)
+  }
+
+  /// Content of the data basis overlay: scan route and coverage, general
+  /// notes of the scan and the explanations of the table.
+  private func dataBasisDetails(_ snapshot: ManufacturingOpportunitySnapshot) -> some View {
+    let notes = snapshot.warnings.filter(OpportunityScanNotes.isGeneralNote)
+    return VStack(alignment: .leading, spacing: DesignTokens.spacingSM) {
+      OpportunityInfoCard(title: AppLocalization.text("Data basis")) {
+        HStack(spacing: DesignTokens.spacingXS) {
+          Image(systemName: "building.columns")
             .foregroundStyle(DesignTokens.textSecondary)
+          EVEEntityText(value: snapshot.mainHub.name, font: .callout)
+          Text("→")
+          Image(systemName: "hammer.fill")
+            .foregroundStyle(DesignTokens.textSecondary)
+          if snapshot.productionWarehouseScope.locations.count == 1,
+            let location = snapshot.productionWarehouseScope.locations.first
+          {
+            EVEEntityText(value: location.structureName, font: .callout)
           } else {
             Text(
-              hubText(
-                "A second exact Main Hub scan at least 30 minutes after the baseline is required before a daily demand rate can be calculated."
+              verbatim: productionScopeLabel(
+                snapshot.productionWarehouseScope
               )
             )
-            .foregroundStyle(DesignTokens.textSecondary)
           }
         }
-        .padding(.top, DesignTokens.spacingSM)
+        LazyVGrid(
+          columns: [GridItem(.adaptive(minimum: 220, maximum: 340), alignment: .leading)],
+          alignment: .leading,
+          spacing: DesignTokens.spacingXS
+        ) {
+          Label(
+            AppLocalization.format(
+              "Production candidates: %@",
+              formatInteger(snapshot.coverage.candidateCount)
+            ),
+            systemImage: "shippingbox.and.arrow.backward"
+          )
+          Text(
+            AppLocalization.format(
+              "Complete manufacturing definitions: %@",
+              formatInteger(
+                snapshot.coverage.completeManufacturingDefinitionCount
+              )
+            )
+          )
+          if let reactionCount =
+            snapshot.coverage.completeReactionDefinitionCount
+          {
+            Text(
+              AppLocalization.format(
+                "Complete reaction definitions: %@",
+                formatInteger(reactionCount)
+              )
+            )
+          }
+          Text(
+            AppLocalization.format(
+              "With sell orders: %@",
+              formatInteger(snapshot.coverage.candidatesWithSellOrders)
+            )
+          )
+          Text(
+            AppLocalization.format(
+              "With buy orders: %@",
+              formatInteger(snapshot.coverage.candidatesWithBuyOrders)
+            )
+          )
+          Text(
+            OpportunityHubText.adapt(
+              AppLocalization.format(
+                "Main Hub active order types: %@",
+                formatInteger(snapshot.coverage.mainHubActiveOrderTypeCount)
+              ),
+              for: hubRole
+            )
+          )
+          if let demand = snapshot.demand {
+            Text(
+              AppLocalization.format(
+                "Rolling demand samples: %@",
+                formatInteger(demand.sampleCount)
+              )
+            )
+            if let history = opportunityDemand,
+              history.regionID == demand.regionID,
+              history.locationID == demand.locationID
+            {
+              Text(
+                AppLocalization.format(
+                  "Demand history: %@ UTC days",
+                  formatInteger(history.dailyHistory?.count ?? 0)
+                )
+              )
+            } else {
+              Text("Demand history unavailable")
+            }
+          } else {
+            Text(
+              AppLocalization.format(
+                "Rolling demand samples: %@",
+                formatInteger(0)
+              )
+            )
+            Text("Demand history unavailable")
+          }
+        }
+        .monospacedDigit()
       }
-      .accessibilityIdentifier("market-opportunities.analysis-basis")
 
-      if !snapshot.productionWarehouseScope.unresolvedActivities.isEmpty {
-        Label(
-          "Some production activities do not have an exact assigned asset location and are excluded from Warehouse allocation.",
-          systemImage: "shippingbox.and.arrow.backward.fill"
-        )
-        .foregroundStyle(DesignTokens.caution)
+      if !notes.isEmpty {
+        OpportunityInfoCard(title: AppLocalization.text("Scan notes")) {
+          ForEach(notes) { warning in
+            scanWarningLabel(warning)
+          }
+        }
       }
-      if let demandError = opportunityDemandError {
-        Label(demandError.localizedUI, systemImage: "externaldrive.badge.exclamationmark")
-          .foregroundStyle(DesignTokens.caution)
-      }
-      ForEach(snapshot.warnings) { warning in
-        Label(
-          presentedWarning(warning),
-          systemImage: warning.severity == .blocking
-            ? "xmark.octagon.fill" : "info.circle"
+
+      OpportunityInfoCard(title: AppLocalization.text("Explanations")) {
+        Text(
+          "A candidate is a complete published manufacturing or reaction product. Products without an active Main-Hub sell order remain visible with unavailable revenue and profitability instead of disappearing. Active orders are not completed sales."
         )
-        .foregroundStyle(
-          warning.severity == .blocking
-            ? DesignTokens.negative : DesignTokens.caution
+        .fixedSize(horizontal: false, vertical: true)
+        Text(
+          "Build transfers this row's complete output and Runs to the Planner. Manufacturing rows also transfer ME and TE; reactions have neither. A like-for-like Main-Hub comparison also requires the same material sources, applicable Blueprint costs and market depth: this table screens the direct published recipe with captured prices, while the Planner can recursively build intermediates and refresh deeper order-book quantities."
         )
+        .fixedSize(horizontal: false, vertical: true)
+        if let demand = snapshot.demand,
+          demand.sampleCount >= 2,
+          demand.comparedOrderCountByType != nil,
+          demand.observationDuration
+            >= ManufacturingOpportunityDemandSnapshot
+            .minimumRateObservationDuration
+        {
+          Text(
+            OpportunityHubText.adapt(
+              AppLocalization.format(
+                "Daily demand is normalized from the exact Main Hub lower bound observed between %@ and %@. Each item needs a surviving comparable order and at least 30 minutes of observation.",
+                formatUTCTime(demand.firstObservedAt),
+                formatUTCTime(demand.lastObservedAt)
+              ),
+              for: hubRole
+            )
+          )
+          .fixedSize(horizontal: false, vertical: true)
+        } else {
+          Text(
+            hubText(
+              "A second exact Main Hub scan at least 30 minutes after the baseline is required before a daily demand rate can be calculated."
+            )
+          )
+          .fixedSize(horizontal: false, vertical: true)
+        }
       }
     }
-    .appFont(.caption)
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .padding(DesignTokens.spacingSM)
-    .background(DesignTokens.panel)
-    .overlay {
-      RoundedRectangle(cornerRadius: DesignTokens.badgeRadius)
-        .stroke(DesignTokens.border)
-    }
-    .clipShape(RoundedRectangle(cornerRadius: DesignTokens.badgeRadius))
-    .hudCornerBrackets(cornerRadius: DesignTokens.badgeRadius)
+    .accessibilityIdentifier("market-opportunities.analysis-basis")
   }
 
   private func candidatePane(
@@ -1373,7 +1546,6 @@ struct ManufacturingOpportunitiesView: View {
   private var opportunityHeader: some View {
     HStack(spacing: 0) {
       headerCell("", width: 32)
-      sortableHeaderCell("Task", column: .task, width: 150, alignment: .leading)
       sortableHeaderCell("Item", column: .item, width: 210, alignment: .leading)
       sortableHeaderCell("Daily demand", column: .demand, width: 155)
       sortableHeaderCell("Quantity", column: .quantity, width: 70)
@@ -1435,27 +1607,8 @@ struct ManufacturingOpportunitiesView: View {
       }
       .buttonStyle(.plain)
       .accessibilityLabel("Toggle favorite")
-      Button("Add to Planner") {
-        onBuildInPlanner(
-          MainHubOpportunityPlannerHandoff.request(
-            productTypeID: row.productTypeID,
-            productName: row.productName,
-            requestedRuns: row.runs,
-            wantedQuantity: Int(clamping: row.producedQuantity),
-            materialEfficiency: row.displayedMaterialEfficiency ?? 0,
-            timeEfficiency: row.displayedTimeEfficiency ?? 0,
-            targetMarket: hubRole
-          )
-        )
-      }
-      .buttonStyle(.bordered)
-      .controlSize(.small)
-      .appFont(.caption)
-      .frame(width: 150, alignment: .leading)
-      .accessibilityLabel("Add to Planner")
-      .help(
-        "Adds this row's visible quantity, Runs, ME and TE as a new line to the Planner draft. Concrete Blueprint sources are selected and verified there."
-      )
+      // The hammer hands the row over (owner decision 29.11.2026); the former
+      // "Add to Planner" column is gone.
       EVEItemText(
         value: row.productName,
         typeID: row.productTypeID,
@@ -1464,7 +1617,20 @@ struct ManufacturingOpportunitiesView: View {
         accessibilityIdentifier:
           "market-opportunities.product.copy.\(row.productTypeID)",
         showsMarketStockHistory: !PerformanceDebugSwitch.rowlinks.isDisabled,
-        showsPlannerBuild: !PerformanceDebugSwitch.rowlinks.isDisabled
+        showsPlannerBuild: !PerformanceDebugSwitch.rowlinks.isDisabled,
+        plannerBuildRowHandoff: {
+          onBuildInPlanner(
+            MainHubOpportunityPlannerHandoff.request(
+              productTypeID: row.productTypeID,
+              productName: row.productName,
+              requestedRuns: row.runs,
+              wantedQuantity: Int(clamping: row.producedQuantity),
+              materialEfficiency: row.displayedMaterialEfficiency ?? 0,
+              timeEfficiency: row.displayedTimeEfficiency ?? 0,
+              targetMarket: hubRole
+            )
+          )
+        }
       )
       .help(row.productName)
       .frame(width: 210, alignment: .leading)
@@ -1475,13 +1641,23 @@ struct ManufacturingOpportunitiesView: View {
       requestedEfficiencyCell(row, kind: .time, fieldOrder: fieldOrder)
       textCell(formatDuration(row.durationSeconds), width: 80)
       ExplainedTableCell(title: "Cost", width: 100, alignment: .trailing) {
-        Text(verbatim: formatISK(costs.totalCost))
-          .appFont(.caption.monospacedDigit())
-          .lineLimit(1)
-          .foregroundStyle(
-            costs.blueprintAcquisition?.state == .unavailable
-              ? DesignTokens.caution : DesignTokens.textPrimary
-          )
+        let missingBPCCost = costs.blueprintContractAllocation?.isMissing == true
+        VStack(alignment: .trailing, spacing: 0) {
+          Text(verbatim: formatISK(costs.totalCost))
+            .appFont(.caption.monospacedDigit())
+            .lineLimit(1)
+            .foregroundStyle(
+              costs.blueprintAcquisition?.state == .unavailable || missingBPCCost
+                ? DesignTokens.caution : DesignTokens.textPrimary
+            )
+          if missingBPCCost {
+            Text("BPC cost missing")
+              .appFont(.caption2)
+              .lineLimit(1)
+              .minimumScaleFactor(0.8)
+              .foregroundStyle(DesignTokens.caution)
+          }
+        }
       } detail: {
         costBreakdown(row, costs: costs)
       }
@@ -1644,10 +1820,8 @@ struct ManufacturingOpportunitiesView: View {
     _ column: ManufacturingOpportunitySortColumn
   ) -> String {
     switch column {
-    case .task:
-      "Task: Build transfers the row with its quantity, Runs, ME and TE to the Planner. Click to sort."
     case .item:
-      "Item: the manufactured or reacted product. Click the name to copy it. Click to sort."
+      "Item: the manufactured or reacted product. Click the name to copy it; the hammer hands the row with its quantity, Runs, ME and TE to the Planner. Click to sort."
     case .quantity:
       "Quantity: units produced by the row's Runs, using the SDE output per run. Click to sort."
     case .duration:
@@ -1657,7 +1831,7 @@ struct ManufacturingOpportunitiesView: View {
     case .category:
       "Category: SDE item category of the product. Click to sort."
     case .cost:
-      "Total cost: material replacement value plus installation, the Blueprint share and both required Profile logistics legs. Tech II/III, Loyalty Store, Faction and Storyline Blueprints add the cheapest available acquisition (expected invention cost, BPC contracts in the selected contract regions or the Loyalty Store with own LP), charged for the used runs; without a route the cost stays unavailable. Other Blueprints use the optional Blueprint allocation. Warehouse stock keeps its replacement value; only the shortfall consumes purchase cash. Click to sort."
+      "Total cost: material replacement value plus installation, the Blueprint share and both required Profile logistics legs. Tech II/III, Loyalty Store, Faction and Storyline Blueprints add the cheapest available acquisition (expected invention cost, BPC contracts in the selected contract regions or the Loyalty Store with own LP), charged for the used runs; without a route the cost stays unavailable. Other Blueprints use the optional Blueprint allocation: the median price per run of the BPC contracts; without a contract the row is marked as BPC cost missing. Warehouse stock keeps its replacement value; only the shortfall consumes purchase cash. Click to sort."
     case .revenue:
       "Gross revenue: lowest active sell-order price at the exact Main Hub multiplied by the complete scenario output. No tax or fee has been deducted yet. Click to sort."
     case .salesTax:
@@ -1808,9 +1982,12 @@ struct ManufacturingOpportunitiesView: View {
   private func costCellHelp(
     _ costs: ManufacturingOpportunityCostProjection
   ) -> String? {
+    let allocation = costs.blueprintContractAllocation.map(
+      blueprintAllocationHelp
+    )
     guard let acquisition = costs.blueprintAcquisition,
       acquisition.isRequired
-    else { return nil }
+    else { return allocation }
     switch acquisition.state {
     case .contract:
       let text = AppLocalization.format(
@@ -1846,9 +2023,12 @@ struct ManufacturingOpportunitiesView: View {
         Int64(acquisition.requiredRuns)
       )
     case .ownRights:
-      return AppLocalization.text(
-        "Bought, invented or Loyalty Store BPC: own BPCs are declared, so the purchase is not priced."
-      )
+      return [
+        AppLocalization.text(
+          "Bought, invented or Loyalty Store BPC: own BPCs are declared, so the purchase is not priced."
+        ),
+        allocation,
+      ].compactMap { $0 }.joined(separator: " ")
     case .unavailable:
       return AppLocalization.text(
         acquisition.requiresInvention
@@ -1856,8 +2036,76 @@ struct ManufacturingOpportunitiesView: View {
           : "Loyalty Store, Faction or Storyline BPC: no attributable BPC contract in the selected contract regions covers the runs, and no character has enough Loyalty Points. Cost and profit stay unavailable until an offer exists, the LP suffice or own BPCs are declared."
       )
     case .notRequired:
-      return nil
+      return allocation
     }
+  }
+
+  /// Names the Blueprint sources that are not loaded; `nil` when all are.
+  private var blueprintSourceNotLoadedText: String? {
+    let index = blueprintSourceIndex
+    let names = [
+      index.marketBlueprintTypeIDs == nil
+        ? AppLocalization.text("Main Hub scan") : nil,
+      index.ownedBlueprintTypeIDs == nil
+        ? AppLocalization.text("Blueprint sync") : nil,
+      index.contractBlueprintTypeIDs == nil
+        ? AppLocalization.text("contract index") : nil,
+    ].compactMap { $0 }
+    guard !names.isEmpty else { return nil }
+    return AppLocalization.format(
+      "Not loaded: %@. Affected rows appear only under All blueprints.",
+      names.joined(separator: ", ")
+    )
+  }
+
+  private func blueprintAvailabilityText(
+    _ availability: ManufacturingOpportunityBlueprintAvailability
+  ) -> String {
+    switch availability {
+    case .available(let sources):
+      let names = [
+        sources.contains(.market) ? AppLocalization.text("Main Hub market (BPO)") : nil,
+        sources.contains(.ownAssets) ? AppLocalization.text("own Blueprints") : nil,
+        sources.contains(.contracts) ? AppLocalization.text("public contracts") : nil,
+      ].compactMap { $0 }
+      return AppLocalization.format(
+        "Blueprint available: %@.",
+        names.joined(separator: ", ")
+      )
+    case .missing:
+      return AppLocalization.text(
+        "Blueprint missing: no BPO at the Main Hub market, no own BPO or BPC and no BPC or BPO contract in the selected contract regions."
+      )
+    case .unknown:
+      return AppLocalization.text(
+        "Blueprint availability unknown: not every source is loaded."
+      )
+    }
+  }
+
+  /// Blueprint allocation from the BPC contract median, or the hint that
+  /// the BPC cost is missing (owner decision 28.11.2026).
+  private func blueprintAllocationHelp(
+    _ allocation: ManufacturingOpportunityBlueprintAllocation
+  ) -> String {
+    guard let price = allocation.price else {
+      return AppLocalization.text(
+        "BPC cost missing: no attributable BPC contract for this Blueprint in the selected contract regions. The row is calculated without a Blueprint share, so cost is too low and profit, ROI and ISK rates are too high."
+      )
+    }
+    let text = AppLocalization.format(
+      "Includes %@ Blueprint allocation: median %@ per run from %lld BPC contract(s) × %lld runs.",
+      formatISK(allocation.cost),
+      formatISK(price.medianPricePerRun),
+      Int64(price.contractCount),
+      Int64(allocation.runs)
+    )
+    return allocation.isProvisional
+      ? text + " "
+        + AppLocalization.text(
+          "≈ Provisional: the Public Contracts index is still incomplete."
+        )
+      : text
   }
 
   /// Both BPC routes side by side, with LP and wallet coverage of the
@@ -3256,7 +3504,9 @@ struct ManufacturingOpportunitiesView: View {
             costs.blueprintAcquisition?.isRequired == true
               && costs.blueprintAcquisition?.state != .ownRights
               ? "BPC purchase" : "Blueprint allocation",
-            formatISK(costs.blueprintAllocation)
+            costs.blueprintContractAllocation?.isMissing == true
+              ? AppLocalization.text("BPC cost missing")
+              : formatISK(costs.blueprintAllocation)
           )
           detailMetric("Logistics", formatISK(costs.logisticsCost))
           detailMetric("Total cost", formatISK(costs.totalCost))
@@ -3321,6 +3571,35 @@ struct ManufacturingOpportunitiesView: View {
         if let acquisition = costs.blueprintAcquisition, acquisition.isRequired {
           blueprintAcquisitionDetails(acquisition)
         }
+        if let allocation = costs.blueprintContractAllocation {
+          Label {
+            Text(verbatim: blueprintAllocationHelp(allocation))
+          } icon: {
+            Image(
+              systemName: allocation.isMissing
+                ? "exclamationmark.triangle" : "doc.on.doc"
+            )
+          }
+          .appFont(.caption)
+          .foregroundStyle(
+            allocation.isMissing ? DesignTokens.caution : DesignTokens.textSecondary
+          )
+        }
+        let availability = blueprintSourceIndex.availability(
+          blueprintTypeID: row.blueprintTypeID
+        )
+        Label {
+          Text(verbatim: blueprintAvailabilityText(availability))
+        } icon: {
+          Image(
+            systemName: availability == .missing
+              ? "exclamationmark.triangle" : "doc.text.magnifyingglass"
+          )
+        }
+        .appFont(.caption)
+        .foregroundStyle(
+          availability == .missing ? DesignTokens.caution : DesignTokens.textSecondary
+        )
         if let facilityName = row.facilityName {
           Label(facilityName, systemImage: "hammer.fill")
             .appFont(.caption)
@@ -3449,23 +3728,25 @@ struct ManufacturingOpportunitiesView: View {
     .frame(width: width, alignment: .leading)
   }
 
+  /// One filter card. `fillsHeight` lets the lowest card of a column take
+  /// the remaining row height, so the cards of a row end on one line.
   private func filterColumn<Content: View>(
-    _ title: LocalizedStringKey,
-    help: LocalizedStringKey,
+    _ section: OpportunityFilterGuide.Section,
+    fillsHeight: Bool = false,
     @ViewBuilder content: () -> Content
   ) -> some View {
     VStack(alignment: .leading, spacing: 4) {
-      OpportunityExplanationButton(
-        title: title,
-        explanation: help,
-        systemImage: "info.circle",
-        color: DesignTokens.accent,
-        font: .caption.bold()
-      )
+      Text(AppLocalization.text(section.title))
+        .appFont(.caption.bold())
+        .foregroundStyle(DesignTokens.accent)
       content()
     }
-    .help(Text(help))
-    .frame(maxWidth: .infinity, alignment: .topLeading)
+    .help(AppLocalization.text(section.summary))
+    .frame(
+      maxWidth: .infinity,
+      maxHeight: fillsHeight ? .infinity : nil,
+      alignment: .topLeading
+    )
     .padding(DesignTokens.spacingSM)
     .background(DesignTokens.elevated)
     .overlay {
@@ -3584,14 +3865,7 @@ struct ManufacturingOpportunitiesView: View {
   }
 
   private var costSheet: ManufacturingOpportunityCostSheet {
-    OpportunityCostInputs.costSheet(
-      includesBlueprint: costIncludesBlueprint,
-      blueprintCostPerRun: parsedBlueprintCost
-    )
-  }
-
-  private var parsedBlueprintCost: Double? {
-    parseNonnegativeISK(blueprintCostPerRunText)
+    OpportunityCostInputs.costSheet(includesBlueprint: costIncludesBlueprint)
   }
 
   private var parsedMaximumMaterialPurchaseISK: Double? {
@@ -3654,7 +3928,7 @@ struct ManufacturingOpportunitiesView: View {
       includesCorporationHangars: includeCorporationHangars,
       includesBlueprintCost: costIncludesBlueprint,
       buildsIntermediates: buildsIntermediates,
-      blueprintCostText: blueprintCostPerRunText,
+      blueprintContractPriceRevision: runtime.opportunityBlueprintContractPriceRevision,
       sortColumn: activeSort.column.rawValue,
       sortDirection: activeSort.direction.rawValue,
       contractReferenceID: runtime.opportunityContractReferences?.id,
@@ -4409,6 +4683,10 @@ struct ManufacturingOpportunitiesView: View {
     favoritesOnly = false
     valueFilter = .all
     minimumAverageDailyDemand = 0
+    minimumReturnOnInvestmentPercent = 0
+    minimumISKPerHour = 0
+    minimumProfit = 0
+    blueprintAvailabilityFilter = .all
     maximumMaterialPurchaseISKText = ""
     selectAllCatalogFilters()
   }
@@ -4418,9 +4696,6 @@ struct ManufacturingOpportunitiesView: View {
   }
 
   private func normalizeStoredISKFields() {
-    if let value = parseNonnegativeISK(blueprintCostPerRunText) {
-      blueprintCostPerRunText = formatEditableISK(value)
-    }
     if let value = parseNonnegativeISK(maximumMaterialPurchaseISKText) {
       maximumMaterialPurchaseISKText = formatEditableISK(value)
     }
@@ -4853,17 +5128,23 @@ struct ManufacturingOpportunitiesView: View {
 }
 
 enum ManufacturingOpportunityPageLayout {
+  /// Height of the scrollable area above the calculator: the measured
+  /// height of header, filters and notices, so no gap remains (29.11.2026);
+  /// before the first measurement an estimate. At most 420 pt and 48 % of
+  /// the viewport, so the calculator keeps its room; more content scrolls.
   static func upperControlsHeight(
     viewportHeight proposedHeight: CGFloat,
-    filtersAreExpanded: Bool,
-    basisIsExpanded: Bool
+    contentHeight: CGFloat?,
+    filtersAreExpanded: Bool
   ) -> CGFloat {
     let viewportHeight =
       ManufacturingOpportunityTableLayout.clampedViewportLength(proposedHeight)
-    let requestedHeight: CGFloat =
-      105
-      + (filtersAreExpanded ? 280 : 0)
-      + (basisIsExpanded ? 120 : 0)
+    let requestedHeight: CGFloat
+    if let contentHeight, contentHeight.isFinite, contentHeight > 0 {
+      requestedHeight = contentHeight
+    } else {
+      requestedHeight = 100 + (filtersAreExpanded ? 300 : 0)
+    }
     return min(requestedHeight, min(420, viewportHeight * 0.48))
   }
 }
@@ -5039,6 +5320,165 @@ struct ManufacturingOpportunityWorkbenchLayout: Equatable {
 /// A table cell whose explanation opens on click (owner decision
 /// 25.10.2026). A soft accent glow marks it as clickable and brightens on
 /// hover; the popover text is selectable.
+/// Slider steps of the minimum-value filters (owner decision 28.11.2026):
+/// ROI in 1 % steps up to 100 %, ISK amounts in 1-2.5-5 steps up to 1 billion.
+/// The number field next to the slider also accepts values in between and
+/// above the last step.
+enum OpportunityThresholdSteps {
+  static let returnOnInvestmentPercent: [Double] = (0...100).map(Double.init)
+  static let isk: [Double] = [
+    0, 100_000, 250_000, 500_000,
+    1_000_000, 2_500_000, 5_000_000,
+    10_000_000, 25_000_000, 50_000_000,
+    100_000_000, 250_000_000, 500_000_000,
+    1_000_000_000,
+  ]
+
+  /// Highest step at or below `value`, so a typed value between two steps
+  /// keeps the slider on the lower step.
+  static func index(of value: Double, in steps: [Double]) -> Int {
+    guard !steps.isEmpty else { return 0 }
+    return steps.lastIndex { $0 <= value } ?? 0
+  }
+}
+
+/// Minimum-value filter with a stepped slider and an exact number field.
+/// The slider commits when it is released, so a drag filters the large
+/// table once; the field commits on Return or when it loses focus.
+private struct OpportunityThresholdControl: View {
+  enum Kind {
+    case percent
+    case isk
+  }
+
+  let title: LocalizedStringKey
+  let steps: [Double]
+  let kind: Kind
+  @Binding var value: Double
+
+  @State private var draftIndex: Double?
+  @State private var isDragging = false
+  @State private var text = ""
+  @FocusState private var isFieldFocused: Bool
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 2) {
+      HStack(spacing: DesignTokens.spacingXS) {
+        Text(title)
+          .appFont(.caption)
+        Spacer(minLength: 0)
+        Text(verbatim: summary(shownValue))
+          .appFont(.caption.monospacedDigit())
+          .foregroundStyle(
+            shownValue > 0 ? DesignTokens.accent : DesignTokens.textSecondary
+          )
+      }
+      HStack(spacing: 6) {
+        Slider(
+          value: sliderBinding,
+          in: 0...Double(max(1, steps.count - 1)),
+          step: 1
+        ) {
+          Text(title)
+        } onEditingChanged: { editing in
+          isDragging = editing
+          guard !editing, let draftIndex else { return }
+          self.draftIndex = nil
+          commit(step(at: draftIndex))
+        }
+        .labelsHidden()
+        .controlSize(.small)
+        TextField(text: $text) {
+          Text(title)
+        }
+        .textFieldStyle(.roundedBorder)
+        .groupedNumberInput($text, allowsFraction: kind == .percent)
+        .focused($isFieldFocused)
+        .multilineTextAlignment(.trailing)
+        .frame(width: kind == .percent ? 56 : 116)
+        .onSubmit(commitText)
+        Text(verbatim: kind == .percent ? "%" : "ISK")
+          .appFont(.caption)
+          .foregroundStyle(DesignTokens.textSecondary)
+      }
+    }
+    .onAppear { text = editableText(value) }
+    .onChange(of: value) { _, newValue in
+      if !isFieldFocused { text = editableText(newValue) }
+    }
+    .onChange(of: isFieldFocused) { _, focused in
+      if !focused { commitText() }
+    }
+  }
+
+  private var shownValue: Double {
+    draftIndex.map(step(at:)) ?? value
+  }
+
+  private var sliderBinding: Binding<Double> {
+    Binding(
+      get: {
+        draftIndex
+          ?? Double(OpportunityThresholdSteps.index(of: value, in: steps))
+      },
+      set: { newIndex in
+        // Keyboard and track clicks arrive without a drag; they commit at once.
+        if isDragging {
+          draftIndex = newIndex
+        } else {
+          commit(step(at: newIndex))
+        }
+      }
+    )
+  }
+
+  private func step(at index: Double) -> Double {
+    guard !steps.isEmpty else { return 0 }
+    let position = min(steps.count - 1, max(0, Int(index.rounded())))
+    return steps[position]
+  }
+
+  private func commit(_ newValue: Double) {
+    let sanitized = ManufacturingOpportunityMinimumResultFilter.sanitized(newValue)
+    if sanitized != value { value = sanitized }
+    if !isFieldFocused { text = editableText(sanitized) }
+  }
+
+  /// Empty or invalid input disables the filter instead of guessing a value.
+  private func commitText() {
+    commit(OpportunityCostInputs.parseNonnegativeISK(text) ?? 0)
+    text = editableText(value)
+  }
+
+  private func editableText(_ value: Double) -> String {
+    guard value > 0 else { return "0" }
+    return value.formatted(
+      .number
+        .locale(AppLocalization.currentLanguage.locale)
+        .grouping(.automatic)
+        .precision(.fractionLength(0...(kind == .percent ? 1 : 0)))
+    )
+  }
+
+  private func summary(_ value: Double) -> String {
+    guard value > 0 else { return AppLocalization.text("off") }
+    let locale = AppLocalization.currentLanguage.locale
+    switch kind {
+    case .percent:
+      return "≥ "
+        + value.formatted(
+          .number.locale(locale).precision(.fractionLength(0...1))
+        ) + " %"
+    case .isk:
+      return "≥ "
+        + value.formatted(
+          .number.locale(locale).notation(.compactName)
+            .precision(.fractionLength(0...1))
+        ) + " ISK"
+    }
+  }
+}
+
 private struct ExplainedTableCell<Content: View, Detail: View>: View {
   let title: LocalizedStringKey
   let width: CGFloat
@@ -5602,7 +6042,7 @@ private struct ManufacturingOpportunityCandidateProjectionTrigger: Hashable {
   let includesCorporationHangars: Bool
   let includesBlueprintCost: Bool
   let buildsIntermediates: Bool
-  let blueprintCostText: String
+  let blueprintContractPriceRevision: UUID
   let sortColumn: String
   let sortDirection: String
   let contractReferenceID: UUID?
@@ -5850,16 +6290,12 @@ enum OpportunityHubText {
 /// Cost inputs shared by the Hub opportunities and the stock sale
 /// comparison, so both price new production identically.
 enum OpportunityCostInputs {
-  static func costSheet(
-    includesBlueprint: Bool,
-    blueprintCostPerRun: Double?
-  ) -> ManufacturingOpportunityCostSheet {
+  static func costSheet(includesBlueprint: Bool) -> ManufacturingOpportunityCostSheet {
     ManufacturingOpportunityCostSheet(
       includesInstallation: true,
       includesSalesTax: true,
       includesBrokerFee: true,
       includesBlueprintAllocation: includesBlueprint,
-      blueprintAllocationPerRun: blueprintCostPerRun,
       includesHauling: false,
       haulingCostPerBatch: nil
     )
@@ -5924,7 +6360,6 @@ struct ManufacturingOpportunityStoredSettings: Hashable, Sendable {
   var includeCorporationHangars = false
   var costIncludesBlueprint = false
   var buildsIntermediates = true
-  var blueprintCostPerRunText = ""
   var usesOwnBlueprintRights = false
   var maximumMaterialPurchaseISKText = ""
   var searchText = ""
@@ -5932,6 +6367,8 @@ struct ManufacturingOpportunityStoredSettings: Hashable, Sendable {
   var selectedGroup = ""
   var favoritesOnly = false
   var valueFilter = ManufacturingOpportunityValueFilter.all
+  var minimumResult = ManufacturingOpportunityMinimumResultFilter.disabled
+  var blueprintAvailability = ManufacturingOpportunityBlueprintAvailabilityFilter.all
 
   /// Main-Hub values; a missing or unreadable key keeps the view's default.
   static func mainHub(from store: UserDefaults) -> Self {
@@ -5962,7 +6399,6 @@ struct ManufacturingOpportunityStoredSettings: Hashable, Sendable {
     settings.includeCorporationHangars = bool(Key.includeCorporationHangars, false)
     settings.costIncludesBlueprint = bool(Key.costIncludesBlueprint, false)
     settings.buildsIntermediates = bool(Key.buildsIntermediates, true)
-    settings.blueprintCostPerRunText = string(Key.blueprintCostPerRun)
     settings.usesOwnBlueprintRights = bool(Key.usesOwnBlueprintRights, false)
     settings.maximumMaterialPurchaseISKText = string(Key.maximumMaterialPurchaseISK)
     settings.searchText = string(Key.searchText)
@@ -5972,6 +6408,21 @@ struct ManufacturingOpportunityStoredSettings: Hashable, Sendable {
     settings.valueFilter =
       store.string(forKey: Key.valueFilter)
       .flatMap(ManufacturingOpportunityValueFilter.init(rawValue:)) ?? .all
+    func number(_ key: String) -> Double {
+      (store.object(forKey: key) as? NSNumber)?.doubleValue ?? 0
+    }
+    settings.minimumResult = ManufacturingOpportunityMinimumResultFilter(
+      minimumReturnOnInvestmentPercent: number(Key.minimumReturnOnInvestmentPercent),
+      minimumISKPerHour: number(Key.minimumISKPerHour),
+      profitMetric: store.string(forKey: Key.profitThresholdMetric)
+        .flatMap(ManufacturingOpportunityProfitThresholdMetric.init(rawValue:))
+        ?? .profit,
+      minimumProfit: number(Key.minimumProfit)
+    )
+    settings.blueprintAvailability =
+      store.string(forKey: Key.blueprintAvailability)
+      .flatMap(ManufacturingOpportunityBlueprintAvailabilityFilter.init(rawValue:))
+      ?? .all
     return settings
   }
 
@@ -5997,12 +6448,7 @@ struct ManufacturingOpportunityStoredSettings: Hashable, Sendable {
   }
 
   var costSheet: ManufacturingOpportunityCostSheet {
-    OpportunityCostInputs.costSheet(
-      includesBlueprint: costIncludesBlueprint,
-      blueprintCostPerRun: OpportunityCostInputs.parseNonnegativeISK(
-        blueprintCostPerRunText
-      )
-    )
+    OpportunityCostInputs.costSheet(includesBlueprint: costIncludesBlueprint)
   }
 
   var maximumMaterialPurchaseISK: Double? {
@@ -6130,7 +6576,8 @@ enum OpportunityAcquisitionInputs {
       loyaltyStoreBlueprintTypeIDs: runtime.loyaltyStoreOfferedTypeIDSet,
       loyaltyStoreBlueprintOffers: loyaltyStoreBlueprintOffers,
       inventionEstimates: runtime.opportunityInventionEstimates,
-      usesOwnBlueprintRights: usesOwnBlueprintRights
+      usesOwnBlueprintRights: usesOwnBlueprintRights,
+      blueprintContractPrices: runtime.opportunityBlueprintContractPrices
     )
   }
 
@@ -6160,6 +6607,9 @@ enum OpportunityAcquisitionInputs {
     }.value
   }
 
+  /// Shared by the Hub opportunities, the Dashboard Top 5, the Doctrine
+  /// demand and the stock sale comparison, so all request the same type sets
+  /// and reuse the runtime cache instead of replacing it.
   static func loadContractReferences(
     runtime: RuntimeState,
     analysis: ManufacturingOpportunitySnapshot
@@ -6175,7 +6625,15 @@ enum OpportunityAcquisitionInputs {
               loyaltyStoreBlueprintTypeIDs: loyaltyStoreBlueprints
             )
         }.map(\.blueprintTypeID)
-      )
+      ),
+      // The Blueprint allocation prices every manufacturing row; the medians
+      // are loaded independently of the switch so it applies at once.
+      allocationBlueprintTypeIDs: Set(
+        analysis.rows.filter(\.supportsBlueprintEfficiency)
+          .map(\.blueprintTypeID)
+      ),
+      // Blueprint filter: any BPC or BPO contract, reaction formulas included.
+      availabilityBlueprintTypeIDs: Set(analysis.rows.map(\.blueprintTypeID))
     )
   }
 
@@ -6194,8 +6652,67 @@ enum OpportunityAcquisitionInputs {
   }
 }
 
+/// Inputs of the Blueprint filter (owner decision 28.11.2026): BPO sell
+/// orders of the last Main-Hub scan, own BPOs and BPCs of every character
+/// and attributable BPC or BPO contracts.
+@MainActor
+enum OpportunityBlueprintSourceInputs {
+  static func index(
+    runtime: RuntimeState,
+    analysis: ManufacturingOpportunitySnapshot?,
+    ownedBlueprintTypeIDs: Set<Int64>?
+  ) -> ManufacturingOpportunityBlueprintSourceIndex {
+    let blueprintTypeIDs = Set(analysis?.rows.map(\.blueprintTypeID) ?? [])
+    return ManufacturingOpportunityBlueprintSourceIndex(
+      marketBlueprintTypeIDs: runtime.mainHubMarketState?.value.map {
+        ManufacturingOpportunityBlueprintSourceIndex.marketBlueprintTypeIDs(
+          summary: $0,
+          blueprintTypeIDs: blueprintTypeIDs
+        )
+      },
+      ownedBlueprintTypeIDs: ownedBlueprintTypeIDs,
+      contractBlueprintTypeIDs: runtime.opportunityBlueprintContractTypeIDs
+    )
+  }
+
+  /// Changes whenever a character's Blueprint snapshot may have changed.
+  static func ownedIdentity(_ characters: [StoredCharacter]) -> [String] {
+    characters.map {
+      "\($0.characterID):\($0.lastSyncAt?.timeIntervalSince1970 ?? 0):\($0.blueprintSnapshot?.count ?? -1)"
+    }.sorted()
+  }
+
+  /// Decodes the Blueprint snapshots off the main thread; `nil` without any
+  /// readable snapshot.
+  static func ownedBlueprintTypeIDs(
+    _ characters: [StoredCharacter]
+  ) async -> Set<Int64>? {
+    let payloads = characters.compactMap(\.blueprintSnapshot)
+    return await Task.detached(priority: .utility) {
+      let decoder = JSONDecoder()
+      let snapshots = payloads.compactMap {
+        try? decoder.decode(Sourced<[OwnedBlueprintInstance]>.self, from: $0).value
+      }
+      return ManufacturingOpportunityBlueprintSourceIndex.ownedBlueprintTypeIDs(
+        snapshots: snapshots
+      )
+    }.value
+  }
+}
+
+extension ManufacturingOpportunityBlueprintAvailabilityFilter {
+  var title: LocalizedStringKey {
+    switch self {
+    case .all: "All blueprints"
+    case .available: "Blueprint available"
+    case .missing: "Blueprint missing"
+    }
+  }
+}
+
 /// Filters applied after the candidate projection: the value filter, the
-/// material budget and the minimum average daily demand. Shared by the
+/// material budget, the minimum average daily demand, the minimum ROI,
+/// ISK per hour and profit, and the Blueprint availability. Shared by the
 /// visible opportunity table and the Dashboard Top 5.
 enum ManufacturingOpportunityVisibilityFilter {
   static func accepts(
@@ -6204,9 +6721,15 @@ enum ManufacturingOpportunityVisibilityFilter {
     averageDailyDemand: Int64?,
     valueFilter: ManufacturingOpportunityValueFilter,
     maximumMaterialPurchaseISK: Double?,
-    minimumAverageDailyDemand: Int64
+    minimumAverageDailyDemand: Int64,
+    minimumResult: ManufacturingOpportunityMinimumResultFilter = .disabled,
+    dailyProfitPotential: @autoclosure () -> Double? = nil,
+    blueprintFilter: ManufacturingOpportunityBlueprintAvailabilityFilter = .all,
+    blueprintAvailability: @autoclosure () -> ManufacturingOpportunityBlueprintAvailability =
+      .unknown(notLoaded: .all)
   ) -> Bool {
-    valueFilter.accepts(costs)
+    (blueprintFilter == .all || blueprintFilter.accepts(blueprintAvailability()))
+      && valueFilter.accepts(costs)
       && ManufacturingOpportunityBudgetFilter.accepts(
         maximumMaterialPurchaseISK: maximumMaterialPurchaseISK,
         purchaseCashRequirement: purchaseCashRequirement
@@ -6214,6 +6737,10 @@ enum ManufacturingOpportunityVisibilityFilter {
       && ManufacturingOpportunityAverageDemandFilter.accepts(
         minimumAverageDailyDemand: minimumAverageDailyDemand,
         averageDailyDemand: averageDailyDemand
+      )
+      && minimumResult.accepts(
+        costs: costs,
+        dailyProfitPotential: dailyProfitPotential()
       )
   }
 }
@@ -6387,6 +6914,20 @@ enum MainHubOpportunityTopFiveProjection {
     guard !Task.isCancelled else { return nil }
     let maximumPurchase = settings.maximumMaterialPurchaseISK
     let minimumDemand = Int64(settings.minimumAverageDailyDemand)
+    let blueprintSources: ManufacturingOpportunityBlueprintSourceIndex
+    if settings.blueprintAvailability == .all {
+      blueprintSources = .unloaded
+    } else {
+      let owned = await OpportunityBlueprintSourceInputs.ownedBlueprintTypeIDs(
+        characters
+      )
+      guard !Task.isCancelled else { return nil }
+      blueprintSources = OpportunityBlueprintSourceInputs.index(
+        runtime: runtime,
+        analysis: snapshot,
+        ownedBlueprintTypeIDs: owned
+      )
+    }
     let visible = candidates.filter {
       ManufacturingOpportunityVisibilityFilter.accepts(
         costs: $0.costs,
@@ -6394,7 +6935,17 @@ enum MainHubOpportunityTopFiveProjection {
         averageDailyDemand: $0.row.averageDailyDemand,
         valueFilter: settings.valueFilter,
         maximumMaterialPurchaseISK: maximumPurchase,
-        minimumAverageDailyDemand: minimumDemand
+        minimumAverageDailyDemand: minimumDemand,
+        minimumResult: settings.minimumResult,
+        dailyProfitPotential:
+          ManufacturingOpportunityScenarioProjector.dailyProfitPotential(
+            for: $0.row,
+            costs: $0.costs
+          ),
+        blueprintFilter: settings.blueprintAvailability,
+        blueprintAvailability: blueprintSources.availability(
+          blueprintTypeID: $0.row.blueprintTypeID
+        )
       )
     }
     return MainHubOpportunityTopFive(
@@ -6453,6 +7004,10 @@ struct MainHubOpportunityTopFiveTrigger: Equatable {
   let loyaltyPoints: CharacterLoyaltyPointsSnapshot?
   let wallets: [String: Double]
   let inventionRevision: UUID
+  let blueprintContractPriceRevision: UUID
+  /// Own Blueprints and Main-Hub market for the Blueprint filter.
+  let blueprintSourceIdentity: [String]
+  let mainHubMarketCapturedAt: Date?
 
   @MainActor
   static func current(
@@ -6482,7 +7037,12 @@ struct MainHubOpportunityTopFiveTrigger: Equatable {
       loyaltyStoreCatalogID: runtime.loyaltyStoreCatalog?.id,
       loyaltyPoints: runtime.characterLoyaltyPoints,
       wallets: OpportunityCostInputs.walletISKByCharacterName(characters),
-      inventionRevision: runtime.opportunityInventionRevision
+      inventionRevision: runtime.opportunityInventionRevision,
+      blueprintContractPriceRevision: runtime.opportunityBlueprintContractPriceRevision,
+      blueprintSourceIdentity: settings.blueprintAvailability == .all
+        ? [] : OpportunityBlueprintSourceInputs.ownedIdentity(characters),
+      mainHubMarketCapturedAt: settings.blueprintAvailability == .all
+        ? nil : runtime.mainHubMarketState?.value?.capturedAt
     )
   }
 }

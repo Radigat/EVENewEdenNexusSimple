@@ -1433,9 +1433,12 @@ private func deleteProductionOverviewRow(
   }
 }
 
-private func compactISK(
+/// Rounded ISK with Tsd./Mio./Mrd./Bio.; also used by the production
+/// statistics with one fraction digit.
+func compactISK(
   _ value: Double?,
-  includesCurrency: Bool = false
+  includesCurrency: Bool = false,
+  maximumFractionDigits: Int = 4
 ) -> String {
   guard let value, value.isFinite else { return "—" }
 
@@ -1451,7 +1454,7 @@ private func compactISK(
   let number = scaledValue.formatted(
     .number
       .locale(AppLocalization.currentLanguage.locale)
-      .precision(.fractionLength(0...4))
+      .precision(.fractionLength(0...max(0, maximumFractionDigits)))
   )
   let suffix = unit.map { " \($0.suffix.localizedUI)" } ?? ""
   return number + suffix + (includesCurrency ? " ISK" : "")

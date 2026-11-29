@@ -23,6 +23,7 @@ enum NavigationSection: String, CaseIterable, Identifiable {
   case warehouse
   case blueprints
   case productionBook
+  case productionStatistics
   case netWorth
   case data
 
@@ -52,6 +53,7 @@ enum NavigationSection: String, CaseIterable, Identifiable {
     case .warehouse: "Warehouse"
     case .blueprints: "Blueprints"
     case .productionBook: "Production Overview"
+    case .productionStatistics: "Production statistics"
     case .netWorth: "Net Worth"
     case .data: "Data & Settings"
     }
@@ -77,6 +79,7 @@ enum NavigationSection: String, CaseIterable, Identifiable {
     case .warehouse: "shippingbox.fill"
     case .blueprints: "doc.on.doc.fill"
     case .productionBook: "books.vertical.fill"
+    case .productionStatistics: "chart.bar.doc.horizontal"
     case .netWorth: "chart.line.uptrend.xyaxis"
     case .data: "externaldrive.fill"
     }
@@ -87,7 +90,9 @@ enum NavigationSection: String, CaseIterable, Identifiable {
   var group: NavigationGroup {
     switch self {
     case .dashboard, .netWorth: .overview
-    case .planner, .reactions, .blueprints, .productionBook: .industry
+    case .planner, .reactions, .blueprints, .productionBook,
+      .productionStatistics:
+      .industry
     case .manufacturingOpportunities, .homeHubOpportunities,
       .coalitionHubOpportunities:
       .opportunities
@@ -584,6 +589,8 @@ struct ContentView: View {
             ProductionBookView(
               onOpenHistoricalPlan: openHistoricalPlan
             )
+          case .productionStatistics:
+            ProductionStatisticsView()
           case .netWorth:
             NetWorthView()
           case .data:
@@ -5759,6 +5766,9 @@ struct EVEItemText: View {
   /// inside the Planner. Off where an enclosing control owns the click
   /// (search results) or where the screen places the shared button itself.
   var showsPlannerBuild = true
+  /// Hub-opportunity rows hand their row values to the Planner draft
+  /// through the hammer; see `PlannerBuildButton.rowHandoff`.
+  var plannerBuildRowHandoff: (() -> Void)? = nil
 
   var body: some View {
     HStack(spacing: DesignTokens.spacingXS) {
@@ -5773,7 +5783,11 @@ struct EVEItemText: View {
         MarketStockHistoryButton(typeID: typeID, name: value)
       }
       if showsPlannerBuild {
-        PlannerBuildButton(typeID: typeID, name: value)
+        PlannerBuildButton(
+          typeID: typeID,
+          name: value,
+          rowHandoff: plannerBuildRowHandoff
+        )
       }
     }
   }

@@ -83,6 +83,10 @@ public struct IndustryPlanningContext: Sendable {
   public let capitalJumpRouteWarnings: [DomainWarning]
   /// Per-plan choice whether final products and intermediates are split.
   public let jobSplitting: IndustryJobSplitting
+  /// Per-plan logistics charge mode (owner decision 28.11.2026); `nil`
+  /// keeps the default of the logistics settings. Already applied to
+  /// `productionBasis.logistics`.
+  public let logisticsChargeMode: LogisticsContractChargeMode?
   /// The cheapest supply decides every material without a preference; the
   /// preferences then hold only the owner's manual choices (30.10.2026).
   public let automaticSupply: Bool
@@ -141,7 +145,8 @@ public struct IndustryPlanningContext: Sendable {
     manualSupplyTypeIDs: Set<Int64>? = nil,
     formulaShipments: [PlannerFormulaShipment] = [],
     stockReferenceProductionCost: Double? = nil,
-    jobCharacters: IndustryJobCharacterAssignment? = nil
+    jobCharacters: IndustryJobCharacterAssignment? = nil,
+    logisticsChargeMode: LogisticsContractChargeMode? = nil
   ) {
     self.stockReferenceProductionCost = stockReferenceProductionCost
     self.formulaShipments = formulaShipments
@@ -149,7 +154,14 @@ public struct IndustryPlanningContext: Sendable {
     self.manualSupplyTypeIDs = manualSupplyTypeIDs
     self.manufacturingProfile = manufacturingProfile
     self.reactionProfile = reactionProfile
-    self.productionBasis = productionBasis
+    // Logistics prices with resolved hub systems for Jump Freighter service
+    // routes and with the per-plan charge mode.
+    self.productionBasis = productionBasis.map { basis in
+      var resolved = basis
+      resolved.logistics = basis.resolvedLogistics(chargeMode: logisticsChargeMode)
+      return resolved
+    }
+    self.logisticsChargeMode = logisticsChargeMode
     self.catalog = catalog
     self.market = market
     self.homeMarket = homeMarket
@@ -2615,7 +2627,7 @@ public struct IndustryPlanner: Sendable {
       warnings.append(contentsOf: coalitionOutboundLogistics.warnings)
     }
     let inboundRequiresManualTransfer = inboundLogistics.warnings.contains {
-      $0.code == "logistics.single-item-volume-exceeded"
+      LogisticsCostCalculator.manualTransferWarningCodes.contains($0.code)
     }
     let logisticsCost =
       inboundRequiresManualTransfer ? nil : inboundLogistics.cost
@@ -3040,6 +3052,9 @@ public struct IndustryPlanner: Sendable {
       )
     )
     snapshot.jobSplitting = context.jobSplitting
+    let appliedChargeMode = context.productionBasis?.logistics.contractChargeMode
+    snapshot.logisticsChargeMode =
+      appliedChargeMode == .bundledShare ? .bundledShare : nil
     snapshot.formulaShipments = formulaShipments.isEmpty ? nil : formulaShipments
     snapshot.materialValuationSources =
       replacementValuationSources.isEmpty ? nil : replacementValuationSources
@@ -3377,7 +3392,7 @@ public struct IndustryPlanner: Sendable {
       $0.code != "logistics.contracts-split"
     }.map(\.message).joined(separator: " ")
     if result.warnings.contains(where: {
-      $0.code == "logistics.single-item-volume-exceeded"
+      LogisticsCostCalculator.manualTransferWarningCodes.contains($0.code)
     }) {
       return LogisticsRouteAssessment(
         status: .manualTransferRequired,
@@ -3896,7 +3911,8 @@ public struct IndustryPlanner: Sendable {
         maximumContractVolumeM3: pricing.maximumContractVolumeM3,
         roundingIncrement: pricing.breakdownRoundingIncrement,
         legs: legs,
-        total: total
+        total: total,
+        chargeMode: pricing.chargeMode == .bundledShare ? .bundledShare : nil
       ),
       total,
       warnings
@@ -4025,7 +4041,8 @@ public struct IndustryPlanner: Sendable {
         maximumContractVolumeM3: displayPricing.maximumContractVolumeM3,
         roundingIncrement: displayPricing.breakdownRoundingIncrement,
         legs: legs,
-        total: total
+        total: total,
+        chargeMode: displayPricing.chargeMode == .bundledShare ? .bundledShare : nil
       ),
       total,
       warnings
@@ -4149,7 +4166,7 @@ public struct IndustryPlanner: Sendable {
     // A product whose packaged unit does not fit the transport limit cannot be bought at the
     // Main Hub and moved to the facility; it must be built there.
     let purchaseIsTransportable = !purchaseLogistics.warnings.contains {
-      $0.code == "logistics.single-item-volume-exceeded"
+      LogisticsCostCalculator.manualTransferWarningCodes.contains($0.code)
     }
     if !purchaseIsTransportable {
       warnings.append(
@@ -4668,7 +4685,8 @@ public struct IndustryPlanner: Sendable {
         origin: share.source.location.name,
         destination: facilityName,
         cargo: [(typeID, share.quantity, share.collateral)],
-        pricing: pricing,
+        // Proportional share: no minimum price, rounding or rush per node.
+        pricing: pricing.unitEstimate,
         catalog: context.catalog
       ).legs.reduce(0) { $0 + $1.unroundedCharge }
     }

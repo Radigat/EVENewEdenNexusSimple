@@ -1182,7 +1182,8 @@ public enum ReactionProfitabilityAnalyzer {
           packagedVolumePerUnit: context.packagedVolumes[typeID]
         )
       ],
-      pricing: pricing
+      // Proportional share: no minimum price, rounding or rush per node.
+      pricing: pricing.unitEstimate
     ).legs.reduce(0) { $0 + $1.unroundedCharge }
     return charge.isFinite && charge >= 0 ? charge : 0
   }

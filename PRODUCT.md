@@ -216,7 +216,7 @@ Texte, Sortierungen und Berechnungen. Entscheidung:
   bleibt und gilt wieder in „Klassisch“.
 - Im HUD zeigt die Seitenleiste die Bereiche in Gruppen: Übersicht
   (Dashboard, Nettowert), Industrie (Planer, Reaktionen, Baupläne,
-  Produktionsübersicht), Chancen (Main-, Home-, Coalition-Hub), Markt (Handel,
+  Produktionsübersicht, Produktionsstatistik), Chancen (Main-, Home-, Coalition-Hub), Markt (Handel,
   Handelslogbuch, Marktbestand, Lagerverkauf-Abgleich, Öffentliche Verträge,
   Moon- und Mineralien-Kaufanalyse), Assets (Alle Gegenstände, Lager), System
   (Daten & Einstellungen). „Klassisch“ zeigt die flache Liste „Etablierte
@@ -236,8 +236,10 @@ Texte, Sortierungen und Berechnungen. Entscheidung:
   Verträge, Moon- und Mineralien-Kaufanalyse, Alle Gegenstände und Lager (D7)
   nutzen ihn vollständig; außer beim Dashboard bleiben Anordnung und Texte wie
   bisher, auch wo die Boards abweichen. Sonderflächen zeigen im HUD ebenfalls Eckwinkel, die ihrem Radius
-  folgen: das Planer-Info-Panel „So rechnet der Planer“, Filterdeck,
-  Analysegrundlage und Rechner der Main-, Home- und Coalition-Hub-Chancen und
+  folgen: das Planer-Info-Panel „So rechnet der Planer“, die Overlays
+  „So wirken die Filter“ und „Datengrundlage und Erklärungen“ der Hub-Chancen,
+  Filterdeck, Scan-Warnungen und Rechner der Main-, Home- und
+  Coalition-Hub-Chancen und
   die Handelskacheln (Fläche ohne Rahmen mit Verlaufsbalken). Unterkarten
   (etwa die Ergebniszeilen der Reaktionen), Karten in Listen (Ergebniskarten
   der öffentlichen Verträge, Standortkarten in Alle Gegenstände und Lager),
@@ -258,8 +260,8 @@ Die Navigation bildet die folgenden Arbeitsbereiche ab:
 | --- | --- |
 | Dashboard | verdichteter Überblick über Jobs, persönliche Wallet-Salden, Finanzen und Markt; übernimmt die Charakterdaten aus dem zentralen Startablauf |
 | Planner | Produktionsgraph, Build/Buy/Warehouse-Auswahl, Installation, Logistik, Gebühren, Erlös, Profit und ROI |
-| Daten & Einstellungen → Logistik | Pflege der Main-Hub-Kurierwerte, Jump-Freighter-Annahmen, festen Capital-Routen und der Transportart je Handelsetappe (Profil-Kurier, selbst springen, JF-Service) im horizontalen Einstellungsmenü; Änderungen werden erst beim Speichern in die gemeinsame Production Basis übernommen |
-| Main Hub Opportunities | Fertigungskandidaten und sortierbare Chancenkennzahlen für den exakt konfigurierten Main Hub; **Zum Planner hinzufügen** hängt die konkrete Charge an den Planner-Entwurf an |
+| Daten & Einstellungen → Logistik | Pflege der Main-Hub-Kurierwerte, Jump-Freighter-Annahmen, festen Capital-Routen, der JF-Service-Routen samt Routenrechner und Mindestpreis-Vorgabe sowie der Transportart je Handelsetappe (Profil-Kurier, selbst springen, JF-Service mit Rush-Schalter) im horizontalen Einstellungsmenü; Änderungen werden erst beim Speichern in die gemeinsame Production Basis übernommen |
+| Main Hub Opportunities | Fertigungskandidaten und sortierbare Chancenkennzahlen für den exakt konfigurierten Main Hub; der Hammer neben dem Produktnamen hängt die konkrete Charge an den Planner-Entwurf an |
 | Home Hub Opportunities | dieselbe Chancenansicht für Verkäufe am Home Hub (Material vom Main Hub, ohne Rückweg); eigene Filter, gemeinsamer Scan mit dem Main Hub |
 | Coalition Hub Opportunities | Chancenansicht für Verkäufe am Coalition Hub inklusive sortierbarem Transport Home → Coalition (Jump Freighter oder Kurier); eigene Filter, gemeinsamer Scan |
 | Doctrine stock | Doktrin-Bedarf: Items und Schiffe der Allianz-Doktrinen (Import aus dem Brave-Wiki, Soll-Vorgaben, Verkäufe und Verluste aus Allumis) am Home Hub mit Soll aus Allumis, Ist (gelistet), Fehlmenge, Verkäufen je Tag, Reichweite, Doktrin-Zuordnung und Schnellkalkulation Bauen oder Import vom Main Hub |
@@ -272,6 +274,7 @@ Die Navigation bildet die folgenden Arbeitsbereiche ab:
 | Warehouse | nur planungsfähiger Bestand an exakt konfigurierten Produktionsorten, abzüglich Schutzbeständen und Reservierungen |
 | Blueprints | persönliche BPO/BPC-Instanzen, Runs, ME/TE und belegte Forschungskostenschätzung |
 | Production Overview | gespeicherte Produktionshistorie mit editierbaren Verkaufsdaten und explizit unbekannten Kosten |
+| Production statistics | Produktionsstatistik: dauerhafte Summe der laut ESI tatsächlich produzierten Items aus den ausgelieferten Industriejobs der Charaktere, ohne Planerdaten (Abschnitt „Produktionsstatistik“) |
 | Net Worth | tägliche lokale Bewertung von Wallet, Assets, laufender Produktion, Orders, Contracts und zugänglichen Corporation-Anteilen |
 | Data & Settings | allgemeine Darstellung, SDE, ESI, Industrie- und Marktkonfiguration |
 
@@ -389,6 +392,9 @@ unverändert. In einem Sheet oder Popover schließt der Klick zuerst die
 Präsentation; ungesicherte Einstellungen lösen die bekannte Warnung aus, ein
 Abbruch verwirft den Wechsel. Der Hammer fehlt im Planer selbst, in Such- und
 Auswahlergebnissen, bei Namen ohne aufgelöste Type-ID und ohne aktives SDE.
+Ausnahme sind die Produktzeilen der Main-, Home- und Coalition-Hub-Chancen: Dort
+hängt der Hammer die Zeile mit Menge, Runs, ME, TE und Zielmarkt direkt an den
+Planer-Entwurf an (siehe Abschnitt zur Planner-Übergabe der Chancen).
 Regel: [AGENTS.md](AGENTS.md), Abschnitt „Bauen im Planer je Item“.
 
 ### Dashboard und Vermögensverlauf
@@ -479,7 +485,8 @@ anfangs zugeklappt).
 „Main-Hub-Chancen · Top 5“ rechnet mit denselben Funktionen wie die
 Main-Hub-Chancen: letzter Main-Hub-Scan, gespeicherte Filter (Suche,
 Kategorie, Gruppe, Favoriten, Produktfamilien und -klassen, Wertfilter,
-Materialbudget, Mindestnachfrage), Lager, Mindestbestände, Reservierungen
+Materialbudget, Mindestnachfrage, Mindestwerte für ROI, ISK/h und Gewinn bzw.
+tägliches Gewinnpotenzial, Blaupausenfilter), Lager, Mindestbestände, Reservierungen
 aktiver Pläne, Vertrags-, LP-Store- und Erfindungsangaben und Kostenblatt. Es
 zeigt die fünf sichtbaren Zeilen mit dem höchsten ROI; Zeilen ohne ROI fallen
 heraus, gleicher ROI ordnet nach Type-ID. Runs, ME und TE, die man in der
@@ -974,9 +981,11 @@ Referenzbild des Eigentümers. Die verbindlichen Formeln stehen im
       Profilsystem nächst dem Main Hub; der Gate-Rest kostet keinen
       Treibstoff. Die Treibstoffkosten je Flug gelten in beiden Richtungen als
       gleich, wenn dasselbe Profil genutzt wird.
-    - **JF-Service:** vom Nutzer je Etappe eingetragene Preise (ISK je m³,
-      Collateral-Prozentsatz, Vertragsgrenze); je Vertrag Volumen × Satz plus
-      Collateral × Prozentsatz, ohne Rundung. Fehlende Preise halten die
+    - **JF-Service:** die günstigste passende aktive
+      [JF-Service-Route](#jf-service-routen); ohne passende Route die je Etappe
+      eingetragenen Ersatzwerte (ISK je m³, Collateral-Prozentsatz,
+      Vertragsgrenze; je Vertrag Volumen × Satz plus Collateral ×
+      Prozentsatz, ohne Rundung und Mindestpreis). Fehlt beides, bleibt die
       Etappe unverfügbar.
   - Ohne eigene Auswahl gilt die frühere Regel: Main ↔ Home per
     Profil-Kurier, Home ↔ Coalition per eigenem Jump Freighter bei aktiver
@@ -994,6 +1003,10 @@ Referenzbild des Eigentümers. Die verbindlichen Formeln stehen im
   - Gebühren für Relist oder Orderänderung sind nicht enthalten.
   - Kurier je Einheit: der höhere Wert aus Volumen × ISK/m³ und
     Collateral × 0,5 %, ohne 1-Mio.-Rundung. Collateral ist der Einkaufswert.
+  - JF-Service-Route je Einheit: anteilig nach der Formel der günstigsten
+    passenden Route, ohne Mindestpreis, Rundung und Rush. Das Mengenangebot
+    für eine konkrete Menge (Logbuch, Wallet-Abgleich) enthält Mindestpreis
+    und Rush nach der Vorgabe der Logistikeinstellungen.
   - Jump Freighter je Einheit: Kosten bei voller Ladung.
   - Fehlende Preise, Gebühren, Packvolumen oder Transportwege bleiben
     unbekannt und werden nie als 0 angesetzt.
@@ -1640,11 +1653,14 @@ Planer-Änderung mitgepflegt (Regel in `AGENTS.md`).
 - **Einkauf:** Je Material füllt der Planner die Menge aus den Sell Orders aller
   gewählten Orte, zuerst die im Stückpreis einschließlich Transportanteil
   günstigste Order. Reicht die Tiefe eines Orts nicht, wird aufgeteilt. Der
-  Transportanteil entscheidet nur den Ort; die Einkaufskosten bleiben Marktpreise,
-  der Transport läuft je Herkunft über die gesummte Fracht mit Rundung.
+  Transportanteil entscheidet nur den Ort (bei JF-Service-Routen anteilig nach
+  Routenformel, ohne Mindestpreis und Rush); die Einkaufskosten bleiben
+  Marktpreise, der Transport läuft je Herkunft über die gesummte Fracht mit
+  Rundung bzw. Mindestpreis je Vertrag, außer bei Sammelfracht.
 - **Strecken:** Main über Main → Home, Coalition über Coalition → Home,
   Vergleichsmärkte über ihren eigenen Transportweg zum Home Hub (Logistik →
-  **Transport aus Vergleichsmärkten**: Profile Courier oder Jump Freighter Service,
+  **Transport aus Vergleichsmärkten**: Profile Courier oder Jump Freighter Service
+  mit passender JF-Service-Route bzw. Ersatzwert,
   ein eigener Jump Freighter ist für Einkäufe nicht berechenbar). Ohne festgelegten
   Weg nennt Schritt 1 das am Markt. Am Home Hub fällt kein Transport an; liegt eine Anlage woanders, nennt das ein Hinweis.
   Ein Ort ohne Preis der Strecke (auch bei eigenem Jump Freighter) oder mit zu
@@ -1931,7 +1947,7 @@ in der Karte **Kosten und Budget**, standardmäßig an):
   zeigen den Hinweis, den Scan zu aktualisieren. Ausgeschaltet gilt die
   bisherige Rechnung mit gekauften Eingangsstoffen. Ein Zahlenvergleich ist daher nur bei
 gleicher Charge, ME/TE, Materialquelle, Blueprintkosten, Markttiefe und Route
-gleichartig. **Zum Planner hinzufügen** übergibt Runs, tatsächliche
+gleichartig. Der Hammer neben dem Produktnamen übergibt Runs, tatsächliche
 Ausgabemenge, ME und TE unverändert und nennt diese Annahmen im Planner sichtbar.
 
 Optional kann in **Data & Settings → Industrie** der Vergleich mit
@@ -2129,7 +2145,7 @@ Der Navigationsbereich **Home-Hub-Chancen** steht direkt unter den
 Main-Hub-Chancen.
 
 - **Oberfläche:** dieselbe wie bei den Main-Hub-Chancen, mit Filtern, Spalten,
-  Runs/ME/TE, Favoriten und **Zum Planner hinzufügen**.
+  Runs/ME/TE, Favoriten und Planer-Übergabe über den Hammer.
 - **Daten:** der gespeicherte Home-Hub-Scan.
 - **Logistik:** nur der Hintransport vom Main Hub zur Produktion, ohne Rückweg
   zum Main Hub. Er folgt der Transportart der Etappe Main → Home
@@ -2139,14 +2155,16 @@ Main-Hub-Chancen.
 - **Gespeicherte Filter:** eigene Schlüssel
   (`market-opportunities.home.…`, `manufacturing-opportunity.home.…`).
   Suche, Kategorie, Gruppe, Ergebniswert, Produktarten, Produktionsklassen,
-  Mindest-Tagesbedarf, Materialbudget und Aufklappzustände sind dadurch vom
-  Main Hub getrennt. Favoriten, Blueprint-Umlage und der
+  Mindest-Tagesbedarf, Mindestwerte (ROI, ISK/h, Gewinn bzw. tägliches
+  Gewinnpotenzial samt Umschalter), Blaupausenfilter, Materialbudget und
+  Aufklappzustände sind
+  dadurch vom Main Hub getrennt. Favoriten, Blueprint-Umlage und der
   Corporation-Hangar-Schalter gelten für beide Hubs gemeinsam.
 - **Texte:** Kopfzeile, Leerzustand, Fortschritt, Markt- und
   Bedarfsgrundlage sowie Verkaufswarnungen nennen den Home Hub. Warnungen zu
   Materialkäufen nennen weiter den Main Hub, weil dort eingekauft wird.
 - **Aktualisieren** startet den gemeinsamen Main- und Home-Hub-Scan.
-- **Zum Planner hinzufügen** übergibt zusätzlich den Zielmarkt „Home Hub“; der
+- Der Hammer übergibt zusätzlich den Zielmarkt „Home Hub“; der
   Planner wählt ihn als Zielmarkt vor.
 - **Leerzustände:**
   - Ohne Home Hub erscheint ein Hinweis mit Sprung in die Markteinstellungen.
@@ -2177,8 +2195,10 @@ jede Rolle hat eigenen Zustand und eigene Dateien. Ein Abbruch beendet beide.
     aus, bleibt die Etappe unverfügbar.
   - **Profil-Kurier** (Standard ohne Sprunglogistik): m³-Tarif,
     0,5-%-Sicherheitsuntergrenze, Millionenrundung.
-  - **JF-Service:** Volumen × Satz plus Collateral × Prozentsatz, ohne Rundung;
-    ein selbstspringendes Capital bleibt dabei blockiert.
+  - **JF-Service:** die günstigste passende [JF-Service-Route](#jf-service-routen)
+    mit Mindestpreis und Rush nach der Vorgabe der Logistikeinstellungen,
+    sonst der Ersatzwert (Volumen × Satz plus Collateral × Prozentsatz, ohne
+    Rundung); ein selbstspringendes Capital bleibt dabei blockiert.
   - Die Grundlage wird im Snapshot gespeichert, die Kosten entstehen je Zeile aus
     Menge und Erlös.
 - **Wann der Transport unverfügbar bleibt:**
@@ -2226,7 +2246,7 @@ Der Bereich **Coalition-Hub-Chancen** steht direkt unter den Home-Hub-Chancen.
   ist, den konkreten Grund (zum Beispiel fehlende DOTLAN-Route, deaktivierte
   Logistik oder selbstspringendes Capital).
 - **Texte:** Kopf- und Verkaufstexte nennen den Coalition Hub.
-- **Zum Planner hinzufügen** übergibt den Zielmarkt „Coalition Hub“.
+- Der Hammer übergibt den Zielmarkt „Coalition Hub“.
 - **Leerzustände:**
   - kein Coalition Hub,
   - gleich Main Hub (mit Sprung zu den Main-Hub-Chancen),
@@ -2267,7 +2287,7 @@ Der tägliche Chancenwert ist `Gewinn je Einheit × beobachteter Tagesbedarf`.
 Damit sind beispielsweise 1.000 Einheiten pro Tag mit 1 Million ISK Gewinn je
 Einheit wirtschaftlich gleichrangig zu einer Einheit pro Tag mit 1 Milliarde
 ISK Gewinn. Der Wert ist eine Vergleichskennzahl und keine Verkaufsgarantie.
-**Zum Planner hinzufügen** öffnet den etablierten Planner und hängt die konkrete
+Der Hammer neben dem Produktnamen öffnet den etablierten Planner und hängt die konkrete
 Chancencharge mit Produktname, tatsächlicher Ausgabemenge und Runs an dessen
 Eingabe an. Manufacturing-Zeilen übergeben zusätzlich ME/TE; bei Reaktionen
 sind diese Werte nicht anwendbar. Die Chancenansicht besitzt dafür keinen eigenen Produktionsbaum,
@@ -2277,23 +2297,45 @@ Build/Buy-, Lager-, Einkaufs- und Bauplanentscheidungen gehören zum Planner.
 
 Die frühere Aufteilung in **Einfaches Profil**, **Kostenschema** und
 **Erweiterte Filter** ist innerhalb dieses bestehenden Menübereichs durch eine
-gemeinsame, standardmäßig geöffnete Fläche **Filter** ersetzt. Die sieben
-Karten **Bauplanbesitz**, **Bauplantyp und -quelle**, **Produkte**,
-**Produktionsklasse**, **Katalog**, **Ergebnis** sowie **Kosten und Budget**
-stehen in genau einer horizontal scrollbaren Reihe. Die Zielstückzahl ist keine
-separate Szenariokarte mehr, sondern ein kompaktes Feld direkt am Kalkulator.
-Jede Kartenüberschrift einschließlich Informationssymbol ist eine anklickbare
-Schaltfläche und öffnet eine ausführliche, markierbare Erklärung zu Datenquelle,
-UND-/ODER-Verknüpfung, unbekannten Zuständen, lokaler Filterwirkung und
-Kostenfolgen. Relevante gelbe Ausrufezeichen öffnen ebenfalls eine konkrete
-Ursachen- und Handlungserklärung; Hoverhilfe bleibt nur ergänzend.
+gemeinsame, standardmäßig geöffnete Fläche **Filter** ersetzt. Ihre Karten
+stehen in allen drei Hub-Chancen in vier Spalten (Eigentümerentscheidung
+28.11.2026): **Produkte** über **Produktionsklasse**, **Katalog** über
+**Ergebnis**, **Mindestwerte** sowie **Kosten und Budget** über **Favoriten**.
+Produktarten stehen in drei Spalten zu je vier Zeilen. Ist das Fenster für vier
+Spalten zu schmal, verteilt sich das Raster in unveränderter Reihenfolge auf
+möglichst wenige, gleichmäßig gefüllte Zeilen (etwa 2 + 2) oder untereinander;
+jede Zeile füllt die volle Breite, und die Karten einer Zeile enden auf
+derselben Höhe. Die Zielstückzahl ist keine separate Szenariokarte mehr,
+sondern ein kompaktes Feld direkt am Kalkulator.
+
+Die Karten enthalten nur Bedienelemente und Warnungen zum aktuellen Datenstand:
+unvollständige Produktionsklassen, nicht geladene Bauplanquellen, ein für
+Zwischenprodukte nötiger neuer Scan und ein ungültiger ISK-Betrag. Gelbe
+Warnungen öffnen weiterhin eine konkrete Ursachen- und Handlungserklärung.
+Alle Erklärungen zu Datenquelle, UND-/ODER-Verknüpfung, unbekannten Zuständen,
+lokaler Filterwirkung und Kostenfolgen stehen im Overlay **So wirken die
+Filter**, das die gleichnamige Schaltfläche links neben **Update** öffnet. Es
+dunkelt die Arbeitsfläche ab, zeigt je Karte in Kartenreihenfolge eine
+markierbare Erklärung samt der einzelnen Schalter und schließt mit ✕, Esc oder
+einem Klick daneben. Hoverhilfen an Karten und Bedienelementen bleiben
+ergänzend.
 
 Die Fläche kann als Ganzes eingeklappt werden; Filterzustände, Favoriten,
-Kostenwerte und die fachliche Berechnung bleiben unverändert erhalten. Die
-Datengrundlage und der längere Erklärungstext unter der Gegenstandssuche bilden
-eine eigene, persistent ein-/ausklappbare Gruppe. Unaufgelöste Standorte,
-Nachfragefehler und andere fachliche Warnungen bleiben außerhalb dieser Gruppe
-immer sichtbar. Die sortierbaren Kennzahlen erklären weiterhin ihre Quelle und
+Kostenwerte und die fachliche Berechnung bleiben unverändert erhalten.
+
+Die Datengrundlage steht ebenfalls in einem Overlay (Eigentümerentscheidung
+29.11.2026): Die Schaltfläche **Datengrundlage** rechts neben **So wirken die
+Filter** öffnet **Datengrundlage und Erklärungen** im selben Stil. Es zeigt
+Hub und Produktionsort (kopierbar), die Abdeckung des Scans, die allgemeinen
+Hinweise zum Scan und die Erläuterungen zu Kandidaten, Planner-Übergabe und
+Tagesbedarf. Ohne gespeicherten Scan ist die Schaltfläche ausgegraut. Der Stand
+des Scans steht als **Aktualisiert …** dauerhaft im Seitenkopf unter dem
+Schalter für automatische Aktualisierungen. Allgemeine Hinweise sind Hinweise
+der Stufe „Information“ (etwa Tagesbedarf als Untergrenze) und die feste Regel
+zur Blueprint-Umlage. Alle übrigen Scan-Warnungen, unaufgelöste
+Produktionsorte und Nachfragefehler bleiben in einer schmalen Warnfläche über
+dem Kalkulator immer sichtbar; ohne solche Warnungen entfällt die Fläche. Die
+sortierbaren Kennzahlen erklären weiterhin ihre Quelle und
 Formel, insbesondere Gesamtkosten, Bruttoerlös, Verkaufssteuer, Brokergebühr,
 Gewinn, tägliches Gewinnpotenzial, ROI, ISK/h und ISK/m³.
 
@@ -2520,8 +2562,8 @@ nicht klassifiziert und wird nicht aus dem Namen geraten.
 Die Main-Hub-Ansicht filtert derzeit bewusst weder nach Bauplanbesitz noch nach
 Bauplantyp oder Bauplanquelle. Die zugrunde liegenden Besitz- und LP-Katalogdaten
 bleiben für andere Abläufe erhalten, beeinflussen diese Chancenliste aber nicht.
-**Favoriten** stehen als eigene kleine Filterkarte direkt unter den
-Produktionsklassen und sind nicht mehr Teil der Ergebnisbewertung. In der
+**Favoriten** stehen als eigene kleine Filterkarte direkt unter **Kosten und
+Budget** und sind nicht Teil der Ergebnisbewertung. In der
 Chancentabelle aller drei Hubs stehen Favoriten immer oben
 (Eigentümerentscheidung 24.10.2026): Der Favoritenblock und die übrigen Zeilen
 folgen jeweils der gewählten Spaltensortierung samt Tie-Breaker. Ein Klick auf
@@ -2536,14 +2578,14 @@ Filter, Sortierung oder einen automatischen Scan, lassen die zuletzt berechnete
 Tabelle sichtbar und zeigen im Tabellenkopf „Wird aktualisiert“, bis die neue
 Fassung bereitsteht. Unveränderte Planreservierungen und unveränderte
 Inventionsschätzungen lösen keine Neuberechnung aus. Die Main-Hub-Ansicht wird
-durch den Fortschritt der Home- und Coalition-Scans nicht neu ausgewertet. Die
-verbleibenden Karten verwenden ein breitenadaptives Raster statt einer festen
-horizontalen Kartenzeile.
+durch den Fortschritt der Home- und Coalition-Scans nicht neu ausgewertet.
 
 Die lokale Main-Hub-Filterauswahl bleibt über App-Neustarts erhalten. Gespeichert
 werden Suchtext, Produktarten, Produktionsklassen, Favoritenmodus, Kategorie,
-Gruppe, Ergebniswert, Mindest-Tagesbedarf, Materialbudget und der Aufklappzustand
-der Filter. **Filter löschen**, **Alle auswählen** und **Alle abwählen** schreiben
+Gruppe, Ergebniswert, Blaupausenfilter, Mindest-Tagesbedarf, die Mindestwerte
+samt Umschalter, Materialbudget und der Aufklappzustand der Filter. **Filter
+löschen** setzt die Mindestwerte auf `0`, den Blaupausenfilter auf **Alle
+Blaupausen** und lässt den Umschalter stehen. **Filter löschen**, **Alle auswählen** und **Alle abwählen** schreiben
 ihren neuen Zustand ebenfalls sofort. Existiert eine zuvor gewählte exakte
 Kategorie oder Gruppe im neu geladenen Chancen-Snapshot nicht mehr, wird nur
 diese ungültige Auswahl auf **Alle** zurückgesetzt; fehlende SDE-Werte werden
@@ -2559,11 +2601,47 @@ ausgeschlossen, nicht als kostenlos angenommen. Das Limit filtert die bereits
 lokal vorbereiteten Chancen und löst weder einen ESI-Abruf noch eine erneute
 vollständige Kostenprojektion aus.
 
-**Mindestwert Ø Tagesbedarf** ist ein lokaler Schnellfilter auf den belegten
+**Mindestwert Ø Tagesbedarf** in der Karte **Mindestwerte** ist ein lokaler
+Schnellfilter auf den belegten
 Durchschnitt der bekannten Bedarfstage. `0` deaktiviert ihn und lässt auch
 unbekannte Durchschnitte sichtbar. Ab `1` werden nur Zeilen mit einem bekannten
 Durchschnitt mindestens in der eingegebenen Höhe angezeigt; unbekannt wird
 nicht als null behandelt. Der Filter löst weder ESI noch einen neuen Scan aus.
+
+Das Auswahlfeld **Bauplan** in der Karte **Ergebnis** filtert nach der
+Verfügbarkeit der Blaupause (bei Reaktionen der Formel): **Alle Blaupausen**
+filtert nicht, **Blaupause vorhanden** zeigt Zeilen mit mindestens einer
+Quelle, **Blaupause fehlt** nur Zeilen ohne jede Quelle. Quellen sind eine
+BPO-Verkaufsorder am Main Hub im letzten Main-Hub-Scan (BPCs sind am Markt
+nicht handelbar), ein eigenes BPO oder BPC irgendeines Charakters an
+beliebigem Standort (Blueprint-Sync) und ein zuordenbarer BPC- oder
+BPO-Vertrag in den gewählten **Vertragsregionen**. Erfindung und LP-Store
+zählen nicht. Ist eine Quelle nicht geladen (kein Main-Hub-Scan, kein
+Blueprint-Sync, Vertragsindex nicht bereit) und die Blaupause in den übrigen
+nicht gefunden, ist die Verfügbarkeit unbekannt: Die Zeile erscheint nur unter
+**Alle Blaupausen**, und unter dem Auswahlfeld steht, was nicht geladen ist.
+Die Zeilendetails nennen die gefundenen Quellen oder „Blaupause fehlt“. Der
+Filter gilt auch für die Top 5 im Dashboard.
+
+Die Karte **Mindestwerte** filtert die sichtbare Tabelle nach den
+Marktkennzahlen der Zeile, mit deren Runs, ME und TE:
+
+- **Mindest-ROI** in Prozent, Slider von 0 bis 100 % in 1-%-Schritten.
+- **Mindest-ISK/h**, Slider in Stufen 0, 100 Tsd., 250 Tsd., 500 Tsd., 1 Mio.,
+  2,5 Mio., 5 Mio. … bis 1 Mrd. ISK.
+- **Gewinn** oder **Tägliches Gewinnpotenzial**: Ein Umschalter wählt, welche
+  der beiden Kennzahlen der gemeinsame Slider (gleiche ISK-Stufen) vergleicht;
+  es gilt immer nur eine.
+
+Neben jedem Slider steht ein Zahlenfeld für genaue Werte, auch zwischen den
+Stufen und über dem Bereich (Übernahme mit Return oder beim Verlassen des
+Felds). Der Slider übernimmt beim Loslassen, sodass ein Ziehen die große
+Tabelle nur einmal neu filtert; die Anzeige rechts zeigt den Wert schon beim
+Ziehen. `0` schaltet einen Mindestwert aus und lässt unbekannte Werte sichtbar;
+ein positiver Wert zeigt nur Zeilen, deren bekannter Wert ihn erreicht.
+Negative oder ungültige Eingaben schalten den Filter aus. Vertragspreis und
+Vertragsgewinn werden nicht gefiltert. Die Mindestwerte gelten auch für
+„Main-Hub-Chancen · Top 5“ im Dashboard.
 
 Gesamtkosten bestehen aus Material-Wiederbeschaffungswert, Installation,
 Blueprint-Anteil und den erforderlichen Wegen der Profillogistik.
@@ -2610,7 +2688,7 @@ Charaktersynchronisierung, gespeichert in
 nicht synchronisiert) sind kein Guthaben von null. Eingepreist wird die
 günstigste nutzbare Route (Erfindung, Vertrag oder LP-Store); ohne nutzbare
 Route bleiben Kosten, Gewinn und
-davon abhängige Kennzahlen unverfügbar. Der BPC-Kauf ersetzt die manuelle
+davon abhängige Kennzahlen unverfügbar. Der BPC-Kauf ersetzt die
 Blueprint-Umlage. Mit **Eigene BPCs vorhanden** unter Kosten und Budget wird
 der Kauf nicht eingepreist; dann gilt die optionale Blueprint-Umlage.
 
@@ -2623,6 +2701,27 @@ Pflichtgegenstände hat. Der Mouse-Over der Kostenzelle fasst den BPC-Anteil
 zusammen; die Kostenkennzahl heißt dann **BPC-Kauf**. Bei einem unvollständigen
 Vertragsindex ist der Vertragspreis vorläufig. Alle übrigen Blaupausen nutzen
 weiterhin die optionale Blueprint-Umlage.
+
+**Blueprint-Umlage einbeziehen** (Kosten und Budget, für alle Hubs gemeinsam)
+berechnet jeder Manufacturing-Zeile ohne eigene BPC-Route (vor allem Tech I)
+und bei **Eigene BPCs vorhanden** den Median-Preis je Run der BPC-Verträge
+ihrer Blaupause mal Runs der Zeile. Grundlage sind die zuordenbaren
+BPC-Verträge (Item Exchange, genau eine BPC, Runs, ME und TE bekannt) im
+lokalen Vertragsindex, in den gewählten **Vertragsregionen**, höchstens 500 je
+Blaupause; jeder Vertrag zählt einmal mit Preis / Runs, unabhängig von ME und
+TE. Der Median hält einzelne überteuerte Verträge aus der Umlage; bei gerader
+Anzahl ist er der Mittelwert der beiden mittleren Werte. Gibt es keinen
+solchen Vertrag (auch solange der Vertragsindex nicht bereit ist), wird die
+Zeile ohne Blueprint-Anteil gerechnet und als **BPC-Kosten fehlen** markiert:
+Hinweis unter den Kosten in der Tabelle, in den Zeilendetails und im
+Mouse-Over. Kosten sind dann zu niedrig, Gewinn, ROI und ISK-Raten zu hoch;
+diese Zeilen können alle Filter passieren. Bei unvollständigem Vertragsindex
+ist der Median vorläufig (≈). Reaktionen haben keine Blueprint-Umlage. Die
+Mediane werden beim Laden der Vertragsangaben für alle Manufacturing-Zeilen
+berechnet, unabhängig vom Schalter. Die frühere manuelle Eingabe „ISK je Run“
+entfällt; ein alter gespeicherter Betrag wird nicht mehr gelesen. Dieselbe
+Umlage gilt im Doktrin-Bedarf und im Lagerverkauf-Abgleich, deren
+Einstellungszeile „Blueprint-Anteil Median der BPC-Verträge“ bzw. „aus“ nennt.
 
 Jeder Spaltenkopf der Chancentabelle erklärt seine Berechnung im Mouse-Over.
 Der Bruttoerlös ist der niedrigste aktive Verkaufsorderpreis am exakten Main
@@ -2653,10 +2752,12 @@ Grenze. Erst **Aktualisieren** lädt neue Markttiefe. Beim Wechsel auf einen
 neuen Chancen-Snapshot werden die sitzungsgebundenen Runs-/ME-/TE-Änderungen
 verworfen.
 
-Die Aktion **Zum Planner hinzufügen** ist ein umrandeter Button in jeder
-Chancenzeile und in der Dashboard-Karte. Sie übergibt die aktuell sichtbare
-Ausgabemenge, Runs, ME und TE mit einem Klick direkt an den etablierten
-Planner. Die kompakte
+Die Übergabe an den Planner liegt in den Hub-Chancen auf dem Hammer neben dem
+Produktnamen; eine eigene Spalte **Aufgabe** mit Schaltfläche gibt es nicht mehr
+(Eigentümerentscheidung 29.11.2026). Anders als der Hammer in anderen Bereichen
+wählt er das Item nicht nur vor, sondern übergibt die aktuell sichtbare
+Ausgabemenge, Runs, ME, TE und den Zielmarkt mit einem Klick direkt an den
+etablierten Planner. Sein Tooltip nennt diese Übergabe. Die kompakte
 Chancenansicht besitzt keinen eigenen Produktionsbaum und erfindet deshalb
 keine konkrete Blueprintquelle oder einen `BlueprintSupplyPlan`. Der Planner
 löst dort den rekursiven Produktionsbaum sowie die konkreten BPO-/BPC-Quellen
@@ -2769,7 +2870,7 @@ Main-Hub-Chancenfilter **Loyalty-Store-BPCs** samt Aktualisierungsschaltfläche
 ist derzeit ausgeblendet und schränkt die Main-Hub-Kandidaten nicht ein.
 
 Der sortierbare Spaltenkopf der Opportunity-Tabelle bleibt beim vertikalen
-Scrollen am oberen Tabellenrand angeheftet. So bleiben Aufgabe, Gegenstand,
+Scrollen am oberen Tabellenrand angeheftet. So bleiben Gegenstand,
 Tagesbedarf und alle Kalkulationskennzahlen sichtbar. Zwischen **ISK/h**,
 **ISK/m³** und **Gruppe** trennen zusätzliche Abstände die Werte eindeutig.
 Die Tabelle verwendet getrennte horizontale und vertikale Scrollbereiche:
@@ -2777,12 +2878,11 @@ Der Kopf liegt außerhalb des vertikalen Zeilenscrollers, bewegt sich horizontal
 aber gemeinsam mit den Spalten. Dadurch bleibt er sichtbar, ohne eine
 zweiachsig angeheftete SwiftUI-Section zu verwenden; ungültige oder negative
 Viewport-Geometrie wird in den dynamischen Chancen-Teilansichten vor der
-Weiterverwendung verworfen. Filter und Datengrundlage liegen in einem eigenen
-Scrollbereich, dessen Höhe aus Fenstergröße und tatsächlichem Aufklappzustand
-abgeleitet und auf höchstens 48 Prozent der verfügbaren Seitenhöhe begrenzt
-wird. Beim Einklappen eines oder beider Bereiche schrumpft dieser obere
-Abschnitt sofort; der Kalkulator dockt an und übernimmt den frei werdenden
-Platz. Die Chancenliste füllt die gesamte verbleibende Fläche; ein unterer
+Weiterverwendung verworfen. Seitenkopf, Filter und Scan-Warnungen liegen in
+einem eigenen Scrollbereich, der so hoch ist wie sein gemessener Inhalt,
+höchstens 420 pt und 48 Prozent der verfügbaren Seitenhöhe; mehr Inhalt
+scrollt. Beim Einklappen der Filter schrumpft dieser obere Abschnitt sofort;
+der Kalkulator dockt ohne Lücke an und übernimmt den frei werdenden Platz. Die Chancenliste füllt die gesamte verbleibende Fläche; ein unterer
 Lager-/Main-Hub-/Einkaufs-/Kosten-Arbeitsbereich wird nicht mehr dargestellt.
 
 Der Rechenkern löst Namen,
@@ -2867,8 +2967,8 @@ Schritt 4: Main Hub, Home Hub, Coalition Hub oder Allianzmarkt.
   Szenarien (ausstehende Transport- oder Vertragsgebühr) werden nie
   vorgeschlagen; bei Gleichstand gilt die Reihenfolge Main, Home, Coalition.
   Er ist vorgewählt, jede manuelle Wahl hat Vorrang.
-- **Vorauswahl durch Übergabe:** **Zum Planner hinzufügen** aus den Hub-Chancen oder der
-  Dashboard-Karte setzt den Zielmarkt vor.
+- **Vorauswahl durch Übergabe:** Der Hammer in den Hub-Chancen setzt den
+  Zielmarkt vor.
 - **Hervorhebung:** Die Karte des gewählten Verkaufs ist umrandet.
 - **Speicherung:**
   - im Entwurf über den Einstellungsschlüssel
@@ -2933,6 +3033,175 @@ Verkauf (eigene Sell-Order) rechnet zum niedrigsten aktiven Sell-Preis ohne
 Preisschritt; Handel, Logbuch-Vorbefüllung und Lagerverkauf liegen dagegen einen
 Preisschritt darunter. Der Unterschied ist gewollt
 ([Entscheidung vom 02.11.2026](Documentation/Consolidation/DECISIONS.md)).
+
+### Produktionsstatistik
+
+Stand 28.11.2026: implementiert und automatisch geprüft; weder live gegen ESI
+noch vom Eigentümer abgenommen. Die Eigentümerentscheide stehen in
+[DECISIONS.md](Documentation/Consolidation/DECISIONS.md) (28.11.2026).
+
+- **Quelle:** ausschließlich die ESI-Industriejobs der Charaktere
+  (`/characters/{id}/industry/jobs/?include_completed=true`), also die
+  wirklich gelaufenen Jobs in den Charakterslots. Planerdaten, die
+  Produktionsübersicht und Corporation-Jobs fließen nicht ein.
+- **Erfassung:** Jeder Charakter-Sync (Startabruf, Dashboard, Sync und Sync all
+  in der Charakterliste, Verbinden eines Charakters) übergibt alle gelieferten
+  Jobs an die eigene Datei `industry/industry-job-history.sqlite` im
+  Datenordner (Schema 6: mit Jobkosten, Blueprint-ID und Anlage, den
+  eingefrorenen Bewertungen samt Regel-Version, Materialwert zu Eigenkosten und
+  Struktur-Multiplikator und den eingefrorenen BPC-Kosten samt Quelle und
+  Regel-Version). Ein Job wird über seine Job-ID genau einmal geführt und bei
+  jedem Abruf aktualisiert; gelöscht wird nichts.
+  - Endstatus (`delivered`, `cancelled`, `reverted`) werden nie durch einen
+    laufenden Stand überschrieben, ein neuerer laufender Stand nie durch einen
+    älteren. Erfolgreiche Runs und das Fertigstellungsdatum werden nie durch
+    einen fehlenden Wert ersetzt.
+  - Beim Öffnen der Ansicht werden die zuletzt gespeicherten Job-Snapshots der
+    Charaktere einmal mit übernommen, ebenfalls ohne Doppelungen.
+  - Scheitert das Speichern, scheitert der Sync nicht. Die Ansicht zeigt dann
+    einen Hinweis; bereits gespeicherte Jobs bleiben unverändert.
+  - Beim Trennen eines Charakters bleiben seine Jobs erhalten. Er bleibt im
+    Charakterfilter wählbar.
+- **Grenze:** ESI liefert abgeschlossene Jobs nur etwa 90 Tage rückwirkend.
+  Jobs, die vor der ersten Erfassung abgeschlossen wurden, fehlen. Läuft
+  länger als etwa 90 Tage kein Sync, fehlen die in dieser Zeit
+  abgeschlossenen Jobs ebenfalls.
+- **Was zählt:** nur ausgelieferte Jobs (`delivered`). Laufende, pausierte,
+  fertige noch nicht ausgelieferte, abgebrochene und zurückgesetzte Jobs
+  zählen nicht.
+- **Mengen je Kategorie:**
+
+  | Kategorie | Runs | Produzierte Items |
+  | --- | --- | --- |
+  | Fertigung, Reaktion | Runs des Jobs | Runs × Ausbringung je Run laut aktivem SDE |
+  | Erfindung | Versuche | erfolgreiche Runs (erfundene T2-Kopien) |
+  | Kopieren | Anzahl Kopien | Anzahl Kopien |
+  | Materialforschung (ME), Zeitforschung (TE) | Stufen | „—“, kein Produkt |
+
+  Kennt das aktive SDE die Ausbringung nicht oder meldet ESI bei einer
+  Erfindung keine erfolgreichen Runs, bleibt der Wert „–“ (unbekannt), nie 0.
+  Enthält eine Zeile mindestens einen solchen Job, zeigt sie keine Teilsumme.
+  Jobs mit einer der App unbekannten Aktivität werden nicht geraten, sondern
+  gezählt und als Hinweis ausgewiesen.
+- **Zeilen:** eine Zeile je Kategorie und Item, über alle gewählten
+  Charaktere summiert. Item ist das Produkt; bei Forschung die erforschte
+  Blaupause. Der Name ist kopierbar und trägt den Bestandsverlauf-Link und,
+  wo baubar, den Hammer. Ein ungelöster Name erscheint als „Ungelöster Typ
+  (ID …)“.
+- **Spalten:** Kategorie, Gegenstand, Runs, Produzierte Items, Wert (ca.),
+  Jobkosten, Materialwert, BPC-Kosten, Rohertrag (Markt), Rohertrag (Kette),
+  Jobs (Anzahl der Jobs der Zeile) und Zuletzt (Datum der letzten Fertigstellung, die Uhrzeit steht
+  im Tooltip, sortiert wird nach der genauen Zeit).
+- **Jobkosten:** Summe des ESI-Felds `cost` der Jobs (Installationsgebühr plus
+  Anlagensteuer), für jede Kategorie, gerundet wie der Wert, aber ohne „≈“, da
+  der Betrag aus ESI genau ist. Fehlt der
+  Wert bei mindestens einem Job der Zeile (vor dem 28.11.2026 erfasste Jobs,
+  die ESI nicht mehr liefert), steht „–“.
+- **Materialwert und Rohertrag (ca.):** nur Fertigung und Reaktion. Jeder
+  ausgelieferte Job wird einmal bewertet und die Bewertung dann eingefroren:
+  - Materialmenge aus dem aktiven SDE mit der Rundungsregel des Planers, mit
+    der ME der benutzten Blaupause (aus den Blueprint-Snapshots der
+    Charaktere über die Blueprint-ID des Jobs), sonst der ME-Vorgabe wie beim
+    Hammer; Reaktionen ohne ME. Dazu kommt der Struktur- und Rig-Bonus der in
+    „Daten & Einstellungen“ konfigurierten Struktur, deren EVE-Struktur-ID die
+    Anlage des Jobs ist: für Fertigung je Fertigungskategorie des Produkts, für
+    Reaktionen der Reaktionsbonus, jeweils mit Sicherheitszone. Ohne passende
+    Struktur gilt kein Bonus; die Statuszeile nennt die Zahl solcher Jobs.
+  - Preise: nach Volumen gewichteter ESI-Durchschnitt der Region des Main
+    Hubs über die 30 Tage bis einschließlich Stichtag, Summe(Tagesdurchschnitt
+    × Volumen) ÷ Summe(Volumen); Stichtag ist für Material der Starttag, für
+    das Produkt der Fertigstellungstag. Tage ohne Handel zählen nicht; ohne
+    jeden Handel im Fenster bleibt der Preis unbekannt. Ein Tag mit nur wenigen
+    gehandelten Stück verschiebt den Preis kaum.
+  - Regelwechsel: Bewertungen früherer Regeln (Tagespreis, 30-Tage-Preis ohne
+    Eigenkosten, Eigenkosten nur aus 30 Tagen und ohne Boni) werden einmal mit
+    der aktuellen Regel neu berechnet, in der
+    Reihenfolge der Fertigstellung, und dann wieder eingefroren; bis dahin
+    zählen sie als „Jobs ohne Bewertung“.
+  - Produktpreis für den Rohertrag: dein eigener Verkaufspreis, wenn du das
+    Item in den 60 Tagen nach Fertigstellung verkauft hast (nach Menge
+    gewichteter Ø deiner Marktverkäufe und deiner Verträge mit nur dieser
+    Item-Sorte aus dem Wallet-Logbuch, vor Gebühren). Dieser Preis wird nicht
+    eingefroren und folgt neuen Verkäufen; ohne Verkauf gilt der eingefrorene
+    Markt-Ø. Die Statuszeile und der Tooltip nennen die Zahl der Jobs mit
+    eigenem Verkaufspreis.
+  - Rohertrag (Markt) = produzierte Items × Produktpreis − Materialwert −
+    Jobkosten − BPC-Kosten (nur Fertigung). Fehlt ein Teil, bleibt der
+    Rohertrag „–“, nie eine Teilsumme. Negative Roherträge stehen rot. Die
+    Statuszeile summiert nur diesen Rohertrag; über alle Stufen einer eigenen
+    Kette ergibt die Summe deren Gesamtertrag ohne Doppelzählung.
+  - Rohertrag (Kette): wie der Rohertrag (Markt), aber Material, das die
+    Charaktere selbst gebaut haben, zählt zu Eigenkosten. Eigenkosten je Stück
+    = (Materialwert zu Eigenkosten + Jobkosten + BPC-Kosten) ÷ produzierte
+    Stück aller eigenen ausgelieferten Fertigungs- und Reaktionsjobs dieses
+    Materials, die bis zum Start fertig wurden (ohne Zeitgrenze), nach
+    Stückzahl gewichtet;
+    über die ganze eigene Kette bis zum gekauften Rohstoff. Ohne solchen Job
+    gilt der Marktpreis. Eigene Jobs ohne Jobkosten oder ohne vollständigen
+    Materialwert werden dabei ausgelassen. Ist ein eigener Vorprodukt-Job
+    noch nicht bewertet oder fehlen ihm noch die BPC-Kosten, wartet der Job
+    (Hinweis in der Statuszeile). Die Spalte wird nicht summiert, weil die
+    Vorprodukte eigene Zeilen haben. Der Tooltip des Materialwerts nennt den
+    Materialwert zu Eigenkosten.
+  - Konnte eine Preisreihe nicht geladen werden, bleibt der Job unbewertet und
+    wird beim nächsten Öffnen erneut bewertet. Ohne Main Hub gibt es keine
+    Bewertung (Hinweis). Die Statuszeile zeigt „Rohertrag ≈ … ISK“, die Zahl
+    der Zeilen ohne Rohertrag und der Jobs ohne Bewertung sowie während der
+    Bewertung den Fortschritt der Preisreihen.
+- **Wert (ca.):** grobe Größenordnung, kein Gewinn und ohne Kosten. Nur
+  Fertigung und Reaktion erhalten einen Wert: produzierte Items × höchster
+  Buy-Preis am Main Hub am letzten Marktbestand-Punkt (also der heutige Preis,
+  nicht der zum Produktionszeitpunkt). Hat der Main Hub keine Buy-Order für das
+  Item oder gibt es noch keinen Main-Hub-Punkt, gilt der ESI-Durchschnittspreis
+  (ohne diesen der ESI-Referenzpreis, wie im Dashboard); solche Werte tragen
+  ein „*“ und sind grau. Ohne jeden Preis oder bei unbekannten Items bleibt der
+  Wert „–“, Erfindung, Kopieren und Forschung zeigen „—“. Anzeige gerundet mit
+  Tsd./Mio./Mrd./Bio. und einer Nachkommastelle („≈ 12,3 Mio.“), sortiert wird
+  nach dem ungerundeten Wert.
+- **Gesamtwert:** Die Statuszeile zeigt „Gesamtwert ≈ … ISK“ über alle
+  bekannten Werte der aktuellen Filter, dazu die Zahl der Zeilen ohne Preis
+  und der Zeilen mit ESI-Ersatzpreis sowie die Zeit des Main-Hub-Punkts.
+  Fehlen der Main-Hub-Punkt oder die ESI-Preise, steht ein Hinweis da.
+- **BPC-Kosten:** nur Fertigung, je ausgeliefertem Job einmal ermittelt und
+  eingefroren. Ein Job mit Original (laut Blueprint-Snapshot der Charaktere)
+  kostet nichts. Ein Job mit Kopie, mit unklarer Art oder mit einer Blaupause,
+  die nicht mehr im Snapshot steht (verbrauchte Kopie), kostet bei einer
+  Blaupause, die du selbst erfindest (eigene Erfindungsjobs mit ihr als
+  Produkt), die erwarteten Kosten deiner Erfindung je Run × Job-Runs:
+  (Kopierkosten + Datacores und Decryptor zum Main-Hub-Preis + Erfindungsgebühr)
+  ÷ (Erfolgschance × Runs je Kopie), wie bei der Bewertung eigener Kopien im
+  Nettowert; die Chance folgt aus SDE, den Skills des zuletzt erfindenden
+  Charakters und dem Decryptor, den ME/TE der benutzten Kopie verraten (bei
+  verbrauchter Kopie die häufigste ME/TE deiner Kopien dieser Blaupause, sonst
+  ohne Decryptor). Lässt sich das nicht berechnen, und bei allen anderen
+  Kopien gilt der Durchschnitt von Vertragspreis ÷ Runs über alle zuordenbaren öffentlichen
+  Verträge mit genau einer Kopie dieser Blaupause (im eingestellten
+  Regionsbereich der öffentlichen Verträge) × die Runs des Jobs. Gibt es kein
+  solches Angebot, gilt 0 ISK mit Warnsymbol in der Zelle und einer Warnung in
+  der Statuszeile. Jobs mit Original werden sofort ohne Index festgehalten. Ist
+  der lokale Index der öffentlichen Verträge noch nicht vollständig und
+  aktuell, wartet die Ermittlung für die übrigen Jobs (Hinweis; BPC-Kosten und
+  Rohertrag der Fertigung bleiben bis dahin „–“). Grenze: Originale, die nur in
+  Corporation-Hangars liegen, stehen nicht im Snapshot der Charaktere und
+  zählen deshalb wie Kopien.
+- **Filter:** Charakter (alle oder einer, auch getrennte Charaktere), Zeitraum
+  (Gesamt, letzte 30, 90 oder 365 Tage) und Kategorien (Mehrfachauswahl mit
+  Häkchen, zu Beginn alle; Schnellwahl „Alle Kategorien zeigen“ und „Nur
+  Fertigung und Reaktion“). Maßgeblich für den Zeitraum ist das
+  Fertigstellungsdatum, ohne dieses das Endedatum des Jobs. Jobs mit
+  unbekannter Aktivität werden nur gemeldet, solange alle Kategorien gezeigt
+  werden.
+- **Sortierung:** native Tabelle, jede Spalte sortierbar. Startsortierung:
+  Kategorie in fester Rangfolge (Fertigung, Reaktion, Erfindung, Kopieren,
+  ME-, TE-Forschung), darin Gegenstand A–Z. Diese Reihenfolge innerhalb der
+  Kategorie bleibt auch bei absteigender Kategorie. Fehlende Werte („–“, „—“
+  einschließlich fehlender Werte in „Wert (ca.)“ und ungelöste Namen) stehen
+  aufsteigend hinter den bekannten, absteigend
+  davor. Gleichstände löst die Kategorie-Rangfolge, dann die Type-ID. Die
+  Sortierung bleibt bei Filter- und Datenwechsel erhalten.
+- **Zustände:** Laden, Lesefehler, leere Auswahl und ein fehlendes SDE (Items
+  aus Fertigung und Reaktion bleiben dann unbekannt) werden ausdrücklich
+  angezeigt.
 
 ### Lagerbewertung und mehrere Produkte
 
@@ -3056,14 +3325,71 @@ Erzentscheidungen schreiben diese historischen Nachweise nicht nachträglich um.
 **Transportart je Etappe im Planner:** Main → Home (Einkauf, Make-or-Buy,
 Erzvergleich), Home → Main (Verkauf am Main Hub) und Home → Coalition folgen
 der Auswahl unter **Daten & Einstellungen → Logistik → Handelstransport je
-Etappe**. Ein JF-Service wird wie ein Kurier in Verträge geteilt, kostet aber
-Volumen × Satz plus Collateral × Prozentsatz ohne Rundung; die Kostenkarte
-nennt dann „ohne Rundung“. Selbst springen zum oder vom Main Hub bleibt im
+Etappe**. Ein JF-Service nutzt die günstigste passende
+[JF-Service-Route](#jf-service-routen) und sonst den Ersatzwert der Etappe
+(Volumen × Satz plus Collateral × Prozentsatz ohne Rundung); die Kostenkarte
+nennt Route, Formel, Collateral-Satz, angewendeten Mindestpreis und Rush. Selbst springen zum oder vom Main Hub bleibt im
 Planner unverfügbar (`logistics.main-self-jump-unsupported`). Der
 Profil-Logistikschalter schaltet weiterhin alle Kurier- und Servicekosten des
 Planners ein oder aus. Dieselben Regeln gelten für den Main-→-Home-Transport
 der Reaktionen. Ein selbstspringendes Capital bleibt blockiert, wenn Home →
 Coalition per Kurier oder JF-Service läuft.
+
+### JF-Service-Routen
+
+Eigentümerentscheide vom 28.11.2026, Vertrag in
+[PRODUCTION_BASIS.md](Documentation/PRODUCTION_BASIS.md#jump-freighter-service-routes).
+Stand: implementiert und automatisch geprüft, vom Eigentümer noch nicht abgenommen.
+
+- **Pflege:** Unter **Daten & Einstellungen → Logistik → JF-Service-Routen**
+  stehen Routen wie bei öffentlichen Kurierrechnern: Anbieter, Gruppe,
+  Routenname, Aktiv, Pickup- und Delivery-Sonnensysteme, Rate ISK/m³,
+  Collateral-Steuer, Formel, Max-Volumen (Vorgabe 350.000 m³), Max-Collateral,
+  Mindestpreis und Rush-Aufschlag je Vertrag. Leere Felder bedeuten „kein
+  Limit“, „kein Mindestpreis“ bzw. „Rush nicht verfügbar“. Die Tabelle ist in
+  jeder Spalte sortierbar; fehlende Werte stehen aufsteigend hinten, die Routen-ID
+  entscheidet bei Gleichstand. Systemnamen sind kopierbar. Eine unvollständige
+  Route bleibt sichtbar, wird aber nicht genutzt.
+- **Formel je Route:** „höherer Wert“ = max(Volumen × Rate, Collateral × Steuer)
+  (Vorgabe neuer Routen) oder „Summe“ = Volumen × Rate + Collateral × Steuer.
+  Danach gilt je Vertrag der Mindestpreis, dann kommt Rush voll hinzu.
+- **Zuordnung:** automatisch über Sonnensysteme. Eine Route passt zu einer
+  Etappe mit JF-Service, wenn sie aktiv und vollständig ist, das System des
+  Start-Hubs unter Pickup und das des Ziel-Hubs unter Delivery steht; bei
+  Vergleichsmärkten ist der Markt der Start und der Home Hub das Ziel. Passen
+  mehrere, gilt je Fracht die günstigste; bei Gleichstand Gruppe, Name,
+  Anbieter, ID. Maßgeblich sind die Hub-Rollen der Etappe, nicht die konkrete
+  Anlage. Ein Hub ohne bekanntes Sonnensystem passt zu keiner Route.
+- **Ersatzwert:** Die bisherigen JF-Service-Preise an Etappe bzw.
+  Vergleichsmarkt gelten nur, solange keine Route passt (Summe, ohne Rundung,
+  ohne Mindestpreis). Ohne Route und ohne vollständigen Ersatzwert bleibt der
+  Transport mit Hinweis unverfügbar.
+- **Rush:** Schalter „Rush verwenden“ je Etappe und je Vergleichsmarkt. Dann
+  kommen nur Routen mit Rush in Frage; der Aufschlag zählt voll je Vertrag,
+  auch bei Sammelfracht. Bietet keine passende Route Rush an, gilt der
+  Ersatzwert ohne Rush mit Hinweis.
+- **Max-Collateral:** Die Fracht wird in ganzen Stückzahlen auf Verträge
+  verteilt, die Max-Volumen und Max-Collateral einhalten. Ein einzelnes Item
+  über dem Collateral-Limit braucht eine manuelle Übergabe und zählt nie als 0.
+- **Mindestpreis und Sammelfracht:** Die Logistikeinstellungen geben vor, ob je
+  Vertrag der Mindestpreis gilt („Mindestpreis je Vertrag anrechnen“, Standard)
+  oder nur der anteilige Preis (Sammelfracht). Sammelfracht schaltet auch die
+  1-Mio.-ISK-Rundung des Profil-Kuriers ab. Handel, Hub-Chancen,
+  Lagerverkauf und Reaktionen folgen der Vorgabe; der Planner kann sie je Plan
+  in Schritt 1 („Sammelfracht: nur anteilige Kosten“) überschreiben und
+  speichert die Wahl im Plan. Stückschätzungen (Handel-Kacheln,
+  Doktrin-Import/Stück, Einkaufsort-Wahl, Build/Buy-Vorbewertung) rechnen
+  immer anteilig ohne Mindestpreis, Rundung und Rush.
+- **Rechner:** Der Routenrechner simuliert für eine gewählte Route (auch
+  inaktiv) Volumen, Collateral und Rush: Vertragsanzahl, Volumen- und
+  Collateral-Anteil, angewendeter Mindestpreis, Rush, Preis je Vertrag und
+  Summe. Über einem Limit teilt er gleichmäßig auf mehrere Verträge.
+- **Anzeige:** Etappen- und Vergleichsmarktkarten nennen die aktuell passenden
+  Routen oder warum keine passt. Die Logistikkarte des Planners zeigt Route,
+  Formel, Collateral-Satz, angewendeten Mindestpreis und Rush je Vertrag.
+- **Speicherung:** Routen und Vorgabe liegen in der Production Basis.
+  Hub-Chancen-Scans frieren die aufgelösten Hub-Systeme mit ein. Ältere
+  Einstellungen, Pläne und Scans laden unverändert und rechnen wie bisher.
 
 Für die Route **Home Hub → Coalition Hub** kann unter **Daten & Einstellungen →
 Logistik** statt des Kurierpreises eine Sprungtreibstoff-Rechnung aktiviert
@@ -4016,7 +4342,7 @@ Standardsatz getrennt.
 8. Nach jedem Start lädt die App Charaktere, Analysen und die Hub-Scans
    automatisch; den Stand zeigt die Seitenleisten-Karte **Automatic data**.
 9. In den Main-, Home- und Coalition-Hub-Chancen ein Produkt nach Gewinn, ROI, Bedarf oder eigener
-   Entscheidung wählen und mit **Zum Planner hinzufügen** an den Planner
+   Entscheidung wählen und mit dem Hammer neben dem Produktnamen an den Planner
    übergeben.
 10. Schutzbestände setzen und im Planner Bestände und Blueprints, Marktdeckung, Produktionszweige,
     Kostenbestandteile und Warnungen prüfen, den **Zielmarkt** (einschließlich

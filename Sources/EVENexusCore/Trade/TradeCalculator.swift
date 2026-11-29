@@ -229,13 +229,15 @@ public enum TradeCalculator {
           break
         }
         // A unit larger than one contract needs a manual transfer.
-        guard volume <= courier.maximumContractVolumeM3 else {
+        guard volume <= courier.pricing.largestMaximumContractVolumeM3 else {
           issues.append(.transportUnavailable)
           legCost = nil
           break
         }
+        // Proportional share of the cheapest route; minimum price and rush
+        // exist only per contract (owner decision 28.11.2026).
         legCost = collateral.flatMap {
-          finite(courier.unitCharge(volume: volume, collateral: $0))
+          courier.cheapestUnitCharge(volume: volume, collateral: $0).flatMap(finite)
         }
       case .jumpFreighter(let freighter):
         guard let capacity = validPositive(freighter.usableCargoCapacityM3),
@@ -310,11 +312,7 @@ public enum TradeCalculator {
               name: name
             )
           ],
-          iskPerCubicMeter: courier.iskPerCubicMeter,
-          maximumContractVolumeM3: courier.maximumContractVolumeM3,
-          collateralRate: courier.collateralRate,
-          sumsVolumeAndCollateral: courier.provider.sumsVolumeAndCollateral,
-          roundingIncrement: courier.provider.roundingIncrement
+          pricing: courier.pricing
         )
         warnings.append(contentsOf: result.warnings)
         if result.warnings.contains(where: {
@@ -326,7 +324,7 @@ public enum TradeCalculator {
         // must not turn into a free transport.
         if result.warnings.contains(where: {
           $0.severity == .blocking
-            || $0.code == "logistics.single-item-volume-exceeded"
+            || LogisticsCostCalculator.manualTransferWarningCodes.contains($0.code)
         }) {
           issues.append(.transportUnavailable)
           legCost = nil

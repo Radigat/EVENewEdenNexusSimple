@@ -45,6 +45,7 @@
     "facilityTax": 0,
     "installationCost": 74965.818,
     "logistics": {
+      "chargeMode": null,
       "collateralRate": 0.005,
       "iskPerCubicMeter": 800,
       "legs": [
@@ -67,8 +68,11 @@
           "destination": "Amarr VIII (Oris) - Emperor Family Academy",
           "id": "uuid-5",
           "kind": "inboundMaterials",
+          "minimumPrice": null,
           "origin": "Jita IV - Moon 4 - Caldari Navy Assembly Plant",
           "roundedCharge": 1000000,
+          "route": null,
+          "rushCharge": null,
           "unroundedCharge": 4000,
           "volumeCharge": 4000
         }
@@ -243,6 +247,7 @@
     "grossRevenue": null,
     "inboundLogisticsAssessment": {
       "breakdown": {
+        "chargeMode": null,
         "collateralRate": 0.005,
         "iskPerCubicMeter": 800,
         "legs": [
@@ -265,8 +270,11 @@
             "destination": "Amarr VIII (Oris) - Emperor Family Academy",
             "id": "uuid-5",
             "kind": "inboundMaterials",
+            "minimumPrice": null,
             "origin": "Jita IV - Moon 4 - Caldari Navy Assembly Plant",
             "roundedCharge": 1000000,
+            "route": null,
+            "rushCharge": null,
             "unroundedCharge": 4000,
             "volumeCharge": 4000
           }
@@ -377,6 +385,7 @@
     "grossRevenue": null,
     "inboundLogisticsAssessment": {
       "breakdown": {
+        "chargeMode": null,
         "collateralRate": 0.005,
         "iskPerCubicMeter": 800,
         "legs": [
@@ -399,8 +408,11 @@
             "destination": "Amarr VIII (Oris) - Emperor Family Academy",
             "id": "uuid-5",
             "kind": "inboundMaterials",
+            "minimumPrice": null,
             "origin": "Jita IV - Moon 4 - Caldari Navy Assembly Plant",
             "roundedCharge": 1000000,
+            "route": null,
+            "rushCharge": null,
             "unroundedCharge": 4000,
             "volumeCharge": 4000
           }
@@ -507,6 +519,7 @@
     "grossRevenue": 11100000,
     "inboundLogisticsAssessment": {
       "breakdown": {
+        "chargeMode": null,
         "collateralRate": 0.005,
         "iskPerCubicMeter": 800,
         "legs": [
@@ -529,8 +542,11 @@
             "destination": "Amarr VIII (Oris) - Emperor Family Academy",
             "id": "uuid-5",
             "kind": "inboundMaterials",
+            "minimumPrice": null,
             "origin": "Jita IV - Moon 4 - Caldari Navy Assembly Plant",
             "roundedCharge": 1000000,
+            "route": null,
+            "rushCharge": null,
             "unroundedCharge": 4000,
             "volumeCharge": 4000
           }
@@ -624,6 +640,7 @@
     "grossRevenue": 8600000,
     "inboundLogisticsAssessment": {
       "breakdown": {
+        "chargeMode": null,
         "collateralRate": 0.005,
         "iskPerCubicMeter": 800,
         "legs": [
@@ -646,8 +663,11 @@
             "destination": "Amarr VIII (Oris) - Emperor Family Academy",
             "id": "uuid-5",
             "kind": "inboundMaterials",
+            "minimumPrice": null,
             "origin": "Jita IV - Moon 4 - Caldari Navy Assembly Plant",
             "roundedCharge": 1000000,
+            "route": null,
+            "rushCharge": null,
             "unroundedCharge": 4000,
             "volumeCharge": 4000
           }
@@ -677,6 +697,7 @@
       "solarSystemID": 30000142
     },
     "outboundLogistics": {
+      "chargeMode": null,
       "collateralRate": 0.005,
       "iskPerCubicMeter": 800,
       "legs": [
@@ -706,8 +727,11 @@
           "destination": "Jita IV - Moon 4 - Caldari Navy Assembly Plant",
           "id": "uuid-47",
           "kind": "outboundProducts",
+          "minimumPrice": null,
           "origin": "Amarr VIII (Oris) - Emperor Family Academy",
           "roundedCharge": 7000000,
+          "route": null,
+          "rushCharge": null,
           "unroundedCharge": 6080000,
           "volumeCharge": 6080000
         }
@@ -719,6 +743,7 @@
     },
     "outboundLogisticsAssessment": {
       "breakdown": {
+        "chargeMode": null,
         "collateralRate": 0.005,
         "iskPerCubicMeter": 800,
         "legs": [
@@ -748,8 +773,11 @@
             "destination": "Jita IV - Moon 4 - Caldari Navy Assembly Plant",
             "id": "uuid-47",
             "kind": "outboundProducts",
+            "minimumPrice": null,
             "origin": "Amarr VIII (Oris) - Emperor Family Academy",
             "roundedCharge": 7000000,
+            "route": null,
+            "rushCharge": null,
             "unroundedCharge": 6080000,
             "volumeCharge": 6080000
           }
@@ -931,6 +959,7 @@
     "grossRevenue": 10400000,
     "inboundLogisticsAssessment": {
       "breakdown": {
+        "chargeMode": null,
         "collateralRate": 0.005,
         "iskPerCubicMeter": 800,
         "legs": [
@@ -953,8 +982,11 @@
             "destination": "Amarr VIII (Oris) - Emperor Family Academy",
             "id": "uuid-5",
             "kind": "inboundMaterials",
+            "minimumPrice": null,
             "origin": "Jita IV - Moon 4 - Caldari Navy Assembly Plant",
             "roundedCharge": 1000000,
+            "route": null,
+            "rushCharge": null,
             "unroundedCharge": 4000,
             "volumeCharge": 4000
           }
@@ -984,6 +1016,7 @@
       "solarSystemID": 30000142
     },
     "outboundLogistics": {
+      "chargeMode": null,
       "collateralRate": 0.005,
       "iskPerCubicMeter": 800,
       "legs": [
@@ -1013,8 +1046,11 @@
           "destination": "Jita IV - Moon 4 - Caldari Navy Assembly Plant",
           "id": "uuid-47",
           "kind": "outboundProducts",
+          "minimumPrice": null,
           "origin": "Amarr VIII (Oris) - Emperor Family Academy",
           "roundedCharge": 7000000,
+          "route": null,
+          "rushCharge": null,
           "unroundedCharge": 6080000,
           "volumeCharge": 6080000
         }
@@ -1026,6 +1062,7 @@
     },
     "outboundLogisticsAssessment": {
       "breakdown": {
+        "chargeMode": null,
         "collateralRate": 0.005,
         "iskPerCubicMeter": 800,
         "legs": [
@@ -1055,8 +1092,11 @@
             "destination": "Jita IV - Moon 4 - Caldari Navy Assembly Plant",
             "id": "uuid-47",
             "kind": "outboundProducts",
+            "minimumPrice": null,
             "origin": "Amarr VIII (Oris) - Emperor Family Academy",
             "roundedCharge": 7000000,
+            "route": null,
+            "rushCharge": null,
             "unroundedCharge": 6080000,
             "volumeCharge": 6080000
           }
@@ -1118,6 +1158,7 @@
     "scenario": "listedSale",
     "totalCost": 10316833.818
   },
+  "logisticsChargeMode": null,
   "mainContractSale": {
     "brokerFee": null,
     "brokerFeeIsApplicable": false,
@@ -1127,6 +1168,7 @@
     "grossRevenue": null,
     "inboundLogisticsAssessment": {
       "breakdown": {
+        "chargeMode": null,
         "collateralRate": 0.005,
         "iskPerCubicMeter": 800,
         "legs": [
@@ -1149,8 +1191,11 @@
             "destination": "Amarr VIII (Oris) - Emperor Family Academy",
             "id": "uuid-5",
             "kind": "inboundMaterials",
+            "minimumPrice": null,
             "origin": "Jita IV - Moon 4 - Caldari Navy Assembly Plant",
             "roundedCharge": 1000000,
+            "route": null,
+            "rushCharge": null,
             "unroundedCharge": 4000,
             "volumeCharge": 4000
           }
@@ -1180,6 +1225,7 @@
       "solarSystemID": 30000142
     },
     "outboundLogistics": {
+      "chargeMode": null,
       "collateralRate": 0.005,
       "iskPerCubicMeter": 800,
       "legs": [
@@ -1209,8 +1255,11 @@
           "destination": "Jita IV - Moon 4 - Caldari Navy Assembly Plant",
           "id": "uuid-47",
           "kind": "outboundProducts",
+          "minimumPrice": null,
           "origin": "Amarr VIII (Oris) - Emperor Family Academy",
           "roundedCharge": 7000000,
+          "route": null,
+          "rushCharge": null,
           "unroundedCharge": 6080000,
           "volumeCharge": 6080000
         }
@@ -1222,6 +1271,7 @@
     },
     "outboundLogisticsAssessment": {
       "breakdown": {
+        "chargeMode": null,
         "collateralRate": 0.005,
         "iskPerCubicMeter": 800,
         "legs": [
@@ -1251,8 +1301,11 @@
             "destination": "Jita IV - Moon 4 - Caldari Navy Assembly Plant",
             "id": "uuid-47",
             "kind": "outboundProducts",
+            "minimumPrice": null,
             "origin": "Amarr VIII (Oris) - Emperor Family Academy",
             "roundedCharge": 7000000,
+            "route": null,
+            "rushCharge": null,
             "unroundedCharge": 6080000,
             "volumeCharge": 6080000
           }

@@ -26,6 +26,10 @@ enum AppSettingKey {
   /// Planner draft job-splitting switches, JSON-encoded
   /// `IndustryJobSplitting`; a missing row means both split.
   static let plannerJobSplittingDraft = "planner.job-splitting.draft.v1"
+  /// Planner draft logistics charge mode, the raw value of
+  /// `LogisticsContractChargeMode`; a missing row follows the logistics
+  /// settings (owner decision 28.11.2026).
+  static let plannerLogisticsChargeModeDraft = "planner.logistics-charge-mode.draft.v1"
   /// Item list of the stock sale comparison, JSON-encoded
   /// `[StockSaleEntry]`; a missing row means an empty list.
   static let stockSaleItems = "stock-sale.items.v1"

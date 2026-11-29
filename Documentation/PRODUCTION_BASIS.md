@@ -321,6 +321,57 @@ The owner must recalculate after changing a facility, character or tax.
 Persisted production-history rows remain immutable evidence of their saved
 logistics and Refining result and are never recomputed from current settings.
 
+### Jump Freighter service routes
+
+Owner decisions of 28.11.2026. `LogisticsConfiguration.serviceRoutes` holds
+published hauling routes (provider, group, name, active flag, pickup and
+delivery solar systems, ISK/m³ rate, collateral tax, formula, maximum
+contract volume, optional maximum collateral, optional minimum price and
+optional rush fee). A leg or comparison market whose method is
+`jumpFreighterService` uses every active, complete route whose pickup
+systems contain the origin hub's solar system and whose delivery systems
+contain the destination hub's solar system. Hub systems are resolved from the
+Production Basis (`ProductionBasis.resolvedLogistics()`), frozen with
+opportunity scans and matched by leg roles, not by the production facility.
+An unknown system matches no route. Several matches are all priced for the
+actual cargo; the cheapest complete candidate wins, a candidate that has to
+leave an item behind ranks after every candidate that carries everything,
+and ties keep the order group, name, provider, ID. Without a match the leg's
+own fallback prices apply with the earlier rule; without both the leg is
+unavailable (`logistics.jf-service-route-missing`,
+`logistics.jf-service-hub-system-unknown`,
+`logistics.jf-service-rush-route-missing`).
+
+```text
+volumeCharge     = contractVolumeM3 × rate
+collateralCharge = contractCollateral × collateralTax
+base             = formula == higherOfVolumeOrCollateral
+                   ? max(volumeCharge, collateralCharge)
+                   : volumeCharge + collateralCharge
+afterMinimum     = singleContract ? max(base, minimumPrice ?? 0) : base
+rounded          = Profile courier and singleContract
+                   ? ceil(afterMinimum / 1,000,000) × 1,000,000 : afterMinimum
+contractPrice    = rounded + (rush ? rushFee : 0)
+```
+
+`contractChargeMode` in the logistics settings is the default for Trade,
+Hub opportunities, stock sale comparison and Reactions. The Planner may
+override it per plan (`IndustryPlanningContext.logisticsChargeMode`,
+recorded as `IndustryPlanSnapshot.logisticsChargeMode` and
+`LogisticsCostBreakdown.chargeMode`, both `nil` for single contracts and
+older snapshots). `bundledShare` drops the route minimum and the Profile
+courier rounding; a rush fee always counts in full. With a collateral limit
+the cargo is packed first-fit-decreasing in whole units under both limits; a
+single unit above the collateral limit raises
+`logistics.single-item-collateral-exceeded` and becomes a manual transfer like
+an oversized unit. Without a collateral limit packing is unchanged. Per-unit
+estimates (Trade tiles, purchase-location ranking, build-or-buy and reaction
+node shares) use the proportional formula charge of the cheapest candidate
+without minimum, rounding or rush; the Profile courier and the fallback prices
+keep their earlier per-unit rules. Each contract leg records the applied
+route, minimum price and rush (`LogisticsCostLeg.route`, `.minimumPrice`,
+`.rushCharge`; `chargedBy == .minimumPrice` when the minimum set the charge).
+
 ### Jump logistics to the Coalition Hub
 
 The optional Coalition route uses a separate Jump Freighter fuel contract

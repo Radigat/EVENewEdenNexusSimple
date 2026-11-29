@@ -91,6 +91,12 @@ enum TradeHubText {
       AppLocalization.text("A Main Hub isotope price is missing, so the Jump Freighter fuel cost is unavailable.")
     case "trade.jf-service-rate-missing":
       AppLocalization.text("The Jump Freighter service prices of a leg are incomplete in the logistics settings.")
+    case "logistics.jf-service-route-missing":
+      AppLocalization.text("No active Jump Freighter service route matches this route, and the fallback prices are incomplete.")
+    case "logistics.jf-service-hub-system-unknown":
+      AppLocalization.text("The solar system of a hub on this route is unknown, so no Jump Freighter service route can match, and the fallback prices are incomplete.")
+    case "logistics.jf-service-rush-route-missing":
+      AppLocalization.text("Rush is requested, but no matching Jump Freighter service route offers rush, and the fallback prices are incomplete.")
     case "trade.main-jump-profile-missing":
       AppLocalization.text("A self-jump to or from the Main Hub needs a jump-route profile ending in a jumpable system near the Main Hub.")
     case "trade.jump-profile-unavailable":
@@ -481,13 +487,22 @@ struct TradeView: View {
           formatPercent(courier.collateralRate)
         )
       case .jumpFreighterService:
-        AppLocalization.format(
-          "Jump Freighter service %@ → %@: %@ ISK per m³ plus %@ of the collateral, without rounding.",
-          courier.origin,
-          courier.destination,
-          formatNumber(courier.iskPerCubicMeter),
-          formatPercent(courier.collateralRate)
-        )
+        if courier.pricing.route != nil {
+          AppLocalization.format(
+            "Jump Freighter service %@ → %@: cheapest of %@ matching routes; per unit without minimum price or rush.",
+            courier.origin,
+            courier.destination,
+            "\(courier.pricing.candidates.count)"
+          )
+        } else {
+          AppLocalization.format(
+            "Jump Freighter service %@ → %@: %@ ISK per m³ plus %@ of the collateral, without rounding.",
+            courier.origin,
+            courier.destination,
+            formatNumber(courier.iskPerCubicMeter),
+            formatPercent(courier.collateralRate)
+          )
+        }
       }
     case .jumpFreighter(let freighter):
       AppLocalization.format(

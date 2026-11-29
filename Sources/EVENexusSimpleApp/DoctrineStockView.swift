@@ -20,8 +20,6 @@ struct DoctrineStockView: View {
   private var costIncludesBlueprint = false
   @AppStorage("market-opportunities.cost.builds-intermediates", store: AppDefaults.store)
   private var buildsIntermediates = true
-  @AppStorage("market-opportunities.cost.blueprint-per-run", store: AppDefaults.store)
-  private var blueprintCostPerRunText = ""
   @AppStorage("market-opportunities.cost.blueprint.own-rights", store: AppDefaults.store)
   private var usesOwnBlueprintRights = false
   @AppStorage("doctrine-stock.kind", store: AppDefaults.store)
@@ -140,17 +138,9 @@ struct DoctrineStockView: View {
       guard let analysis else { return }
       // Same type sets as the Hub opportunities, so the shared runtime
       // caches are reused instead of replaced.
-      let loyaltyStoreBlueprints = runtime.loyaltyStoreOfferedTypeIDSet
-      await runtime.loadOpportunityContractReferences(
-        typeIDs: Set(analysis.rows.map(\.productTypeID)),
-        blueprintTypeIDs: Set(
-          analysis.rows.filter {
-            ManufacturingOpportunityBlueprintAcquisitionProjector.requiresAcquisition(
-              row: $0,
-              loyaltyStoreBlueprintTypeIDs: loyaltyStoreBlueprints
-            )
-          }.map(\.blueprintTypeID)
-        )
+      await OpportunityAcquisitionInputs.loadContractReferences(
+        runtime: runtime,
+        analysis: analysis
       )
       await runtime.loadOpportunityInventionEstimates(
         blueprintTypeIDs: Set(
@@ -812,11 +802,9 @@ struct DoctrineStockView: View {
       "Hub opportunity settings: build intermediates yourself %@ · own BPCs available %@ · Blueprint allocation %@.",
       AppLocalization.text(buildsIntermediates ? "on" : "off"),
       AppLocalization.text(usesOwnBlueprintRights ? "on" : "off"),
-      costIncludesBlueprint
-        ? (blueprintCostPerRun.map {
-          AppLocalization.format("%@ ISK per run", formatNumber($0))
-        } ?? AppLocalization.text("invalid"))
-        : AppLocalization.text("off")
+      AppLocalization.text(
+        costIncludesBlueprint ? "median of the BPC contracts" : "off"
+      )
     )
   }
 
@@ -1131,18 +1119,11 @@ struct DoctrineStockView: View {
     return home.representsSameLocation(as: main)
   }
 
-  private var blueprintCostPerRun: Double? {
-    OpportunityCostInputs.parseNonnegativeISK(blueprintCostPerRunText)
-  }
-
   private var contractContext: ManufacturingOpportunityContractContext {
-    ManufacturingOpportunityContractContext(
-      references: runtime.opportunityContractReferences,
-      contractFeeRate: runtime.publicContractFeeRate(for: .home),
-      blueprintOffers: runtime.opportunityBlueprintOffers,
-      loyaltyStoreBlueprintTypeIDs: runtime.loyaltyStoreOfferedTypeIDSet,
+    OpportunityAcquisitionInputs.contractContext(
+      runtime: runtime,
+      role: .home,
       loyaltyStoreBlueprintOffers: loyaltyStoreBlueprintOffers,
-      inventionEstimates: runtime.opportunityInventionEstimates,
       usesOwnBlueprintRights: usesOwnBlueprintRights
     )
   }
@@ -1223,10 +1204,10 @@ struct DoctrineStockView: View {
     let buildIndexCount: Int?
     let costIncludesBlueprint: Bool
     let buildsIntermediates: Bool
-    let blueprintCostPerRunText: String
     let usesOwnBlueprintRights: Bool
     let contractReferencesID: UUID?
     let blueprintOfferCount: Int
+    let blueprintContractPriceRevision: UUID
     let inventionRevision: UUID
     let loyaltyOfferCount: Int
     let utcDay: Date
@@ -1252,10 +1233,10 @@ struct DoctrineStockView: View {
       buildIndexCount: runtime.plannerBuildTargetIndex?.count,
       costIncludesBlueprint: costIncludesBlueprint,
       buildsIntermediates: buildsIntermediates,
-      blueprintCostPerRunText: blueprintCostPerRunText,
       usesOwnBlueprintRights: usesOwnBlueprintRights,
       contractReferencesID: runtime.opportunityContractReferences?.id,
       blueprintOfferCount: runtime.opportunityBlueprintOffers.count,
+      blueprintContractPriceRevision: runtime.opportunityBlueprintContractPriceRevision,
       inventionRevision: runtime.opportunityInventionRevision,
       loyaltyOfferCount: loyaltyStoreBlueprintOffers.count,
       utcDay: MarketTypeVolumeHistory.utcDay(.now)
@@ -1274,8 +1255,7 @@ struct DoctrineStockView: View {
     let snapshot = analysis
     let rowsByType = scanRowsAnalysisID == snapshot?.id ? scanRowsByType : [:]
     let sheet = OpportunityCostInputs.costSheet(
-      includesBlueprint: costIncludesBlueprint,
-      blueprintCostPerRun: blueprintCostPerRun
+      includesBlueprint: costIncludesBlueprint
     )
     let contract = contractContext
     let homeFees = runtime.tradeHubFees(for: .home)

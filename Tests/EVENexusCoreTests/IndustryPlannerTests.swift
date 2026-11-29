@@ -4085,6 +4085,142 @@ struct IndustryPlannerTests {
     )
   }
 
+  /// Owner decisions 28.11.2026: a plan may pay only the proportional
+  /// freight share, and a matching Jump Freighter service route prices the
+  /// inbound leg with its minimum price.
+  @Test(arguments: [
+    (LogisticsContractChargeMode?.none, false, 1_000_000.0),
+    (LogisticsContractChargeMode.bundledShare, false, 400_000.0),
+    (LogisticsContractChargeMode?.none, true, 5_000_000.0),
+    (LogisticsContractChargeMode.bundledShare, true, 160_000.0),
+  ])
+  func plannerLogisticsFollowsChargeModeAndServiceRoutes(
+    chargeMode: LogisticsContractChargeMode?,
+    usesRoute: Bool,
+    expectedCharge: Double
+  ) async throws {
+    let source = SourceIdentity(provider: "fixture", version: "1")
+    let product = BlueprintDefinition(
+      blueprintTypeID: 401,
+      productTypeID: 41,
+      maxProductionLimit: nil,
+      activity: BlueprintActivityDefinition(
+        kind: .manufacturing,
+        durationSeconds: 10,
+        materials: [BlueprintMaterial(typeID: 42, quantity: 10)],
+        products: [
+          BlueprintProduct(typeID: 41, quantity: 1, probability: nil)
+        ]
+      ),
+      source: source
+    )
+    let catalog = FixtureCatalog(
+      names: [41: "Finished Product", 42: "Purchased Material"],
+      definitions: [41: product],
+      packagedVolumes: [41: 100, 42: 20]
+    )
+    var logistics = LogisticsConfiguration(
+      isEnabled: true,
+      productionLocationName: "Production",
+      marketLocationName: "Jita",
+      iskPerCubicMeter: 2_000
+    )
+    let main = TradingLocationConfiguration(location: .jita)
+    let home = TradingLocationConfiguration(location: .amarr)
+    if usesRoute {
+      logistics.hubTransport.set(
+        HubTransportLegSetting(leg: .mainToHome, method: .jumpFreighterService)
+      )
+      logistics.serviceRoutes = [
+        JumpFreighterServiceRoute(
+          provider: "GDSO",
+          name: "Jita -> Amarr",
+          pickupSystems: [
+            JumpFreighterServiceRouteSystem(
+              solarSystemID: try #require(ProcurementLocation.jita.solarSystemID),
+              solarSystemName: "Jita"
+            )
+          ],
+          deliverySystems: [
+            JumpFreighterServiceRouteSystem(
+              solarSystemID: try #require(ProcurementLocation.amarr.solarSystemID),
+              solarSystemName: "Amarr"
+            )
+          ],
+          iskPerCubicMeter: 800,
+          collateralRate: 0.005,
+          minimumPrice: 5_000_000
+        )
+      ]
+    }
+    let basis = ProductionBasis(
+      marketTaxes: MarketTaxConfiguration(
+        traderCharacterID: 1,
+        salesTaxRate: 0.05,
+        brokerFeeRate: 0.01,
+        calculation: feeCalculation(source: source)
+      ),
+      tradingLocations: usesRoute ? [main, home] : [],
+      mainTradingLocationID: usesRoute ? main.id : nil,
+      homeTradingLocationID: usesRoute ? home.id : nil,
+      logistics: logistics
+    )
+    let context = IndustryPlanningContext(
+      manufacturingProfile: ManufacturingProfile(),
+      productionBasis: basis,
+      catalog: catalog,
+      market: MarketOrderSnapshot(
+        id: UUID(),
+        regionID: EVEConstants.theForgeRegionID,
+        locationID: EVEConstants.jitaIV4StationID,
+        capturedAt: .now,
+        state: .fresh,
+        ordersByType: [
+          41: [
+            makeOrder(typeID: 41, side: .buy, price: 250_000_000),
+            makeOrder(typeID: 41, side: .sell, price: 300_000_000),
+          ],
+          42: [makeOrder(typeID: 42, side: .sell, price: 100)],
+        ],
+        source: source
+      ),
+      adjustedPrices: [
+        42: AdjustedPrice(typeID: 42, adjustedPrice: 50, averagePrice: 50)
+      ],
+      systemIndices: [
+        IndustrySystemIndex(
+          solarSystemID: EVEConstants.jitaSystemID,
+          activity: .manufacturing,
+          costIndex: 0.01
+        )
+      ],
+      sdeBuild: 1,
+      salesTaxRate: basis.marketTaxes.effectiveSalesTaxRate,
+      brokerFeeRate: basis.marketTaxes.effectiveBrokerFeeRate,
+      logisticsChargeMode: chargeMode
+    )
+
+    let plan = try await IndustryPlanner().plan(
+      input: "Finished Product 1 0 0 BPC 7000000",
+      context: context
+    )
+
+    // 10 units × 20 m³ = 200 m³: courier 200 × 2,000 = 400,000 (rounded to
+    // 1M per single contract); route 200 × 800 = 160,000 (minimum 5M per
+    // single contract).
+    let breakdown = try #require(plan.costBreakdown?.logistics)
+    #expect(breakdown.legs.map(\.roundedCharge) == [expectedCharge])
+    #expect(breakdown.total == expectedCharge)
+    #expect(plan.logisticsChargeMode == chargeMode)
+    #expect(breakdown.chargeMode == chargeMode)
+    #expect(breakdown.roundingIncrement == (chargeMode == nil && !usesRoute ? 1_000_000 : 0))
+    #expect((breakdown.legs.first?.route?.name) == (usesRoute ? "Jita -> Amarr" : nil))
+    #expect(
+      (breakdown.legs.first?.chargedBy == LogisticsChargeBasis.minimumPrice)
+        == (usesRoute && chargeMode == nil)
+    )
+  }
+
   @Test
   func roundTripLogisticsReturnsFinishedProductsToTheMainHub()
     async throws

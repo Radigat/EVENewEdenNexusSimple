@@ -204,7 +204,7 @@ struct PlannerPurchaseBook: Sendable {
       guard let volume = packagedVolumes[typeID], volume >= 0 else {
         return "The packaged volume is unknown."
       }
-      return volume > pricing.maximumContractVolumeM3
+      return volume > pricing.largestMaximumContractVolumeM3
         ? "The packaged item exceeds the transport limit." : nil
     }
   }
@@ -297,9 +297,18 @@ struct PlannerPurchaseBook: Sendable {
       for order in source.book.sellOrders(typeID: typeID) {
         var surcharge = 0.0
         if case .contract(let pricing) = source.transport {
-          surcharge =
-            (packagedVolumes[typeID] ?? 0) * pricing.iskPerCubicMeter
-            + order.price * pricing.collateralRate
+          let volume = packagedVolumes[typeID] ?? 0
+          if pricing.route != nil {
+            // Service routes: cheapest proportional share by their formula,
+            // without minimum price or rush (owner decision 28.11.2026).
+            surcharge =
+              pricing.cheapestUnitCharge(volume: volume, collateral: order.price)
+              ?? volume * pricing.iskPerCubicMeter + order.price * pricing.collateralRate
+          } else {
+            surcharge =
+              volume * pricing.iskPerCubicMeter
+              + order.price * pricing.collateralRate
+          }
         }
         entries.append(
           Entry(

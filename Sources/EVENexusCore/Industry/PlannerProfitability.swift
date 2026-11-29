@@ -185,7 +185,7 @@ public enum PlannerWarningRelevance {
     "planner.contract-reference-partial",
     "contracts.reference-provisional",
   ]
-  private static let courierCode = "logistics.single-item-volume-exceeded"
+  private static let courierCodes = LogisticsCostCalculator.manualTransferWarningCodes
 
   public static func relevant(
     _ warnings: [DomainWarning],
@@ -198,7 +198,7 @@ public enum PlannerWarningRelevance {
           $0.selected == nil || $0.selected?.scenario == .contractSale
         }
       }
-      guard warning.code == courierCode,
+      guard courierCodes.contains(warning.code),
         let name = warning.text?.arguments.first
       else { return true }
       let concerned = products.filter {

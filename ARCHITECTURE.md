@@ -584,6 +584,74 @@ refused untouched.
 - `TradeLogbookView` and the Trade row action write through
   `saveTradeLogbookEntry`.
 
+Production statistics (owner order 28.11.2026, PRODUCT.md section
+„Produktionsstatistik“):
+- **Storage:** `IndustryJobHistoryStore` is a sidecar SQLite actor at
+  `dataRoot/industry/industry-job-history.sqlite` (schema 4, `PRAGMA
+  user_version`, newer versions refused untouched; schema 2 adds `cost`,
+  `blueprint_id` and `job_valuations`, schema 3 the insert-only table
+  `job_blueprint_copy_costs`, schema 4 `job_valuations.rule_version`, schema
+  5 `own_material_value` and `own_cost_material_count`, schema 6
+  `industry_jobs.facility_id`, `material_multiplier(_source)` and the
+  `cost_source`/`rule_version` of blueprint copy costs; valuations and copy
+  costs are only replaced by ones of a newer rule). It reuses the
+  `TradeLogbookStore` SQLite access and maps its errors. One row per ESI job
+  ID; `record` is an idempotent upsert that never deletes, never replaces a
+  terminal state (`delivered`, `cancelled`, `reverted`) with a running one,
+  never replaces a newer running state with an older observation and never
+  replaces `successful_runs` or `completed_date` with `NULL`.
+  Only ESI facts are stored.
+- **Core:** `ProductionStatistics.result` is pure: delivered jobs only,
+  character and period filters, one `ProductionStatisticsRow` per category and
+  item, `ProductionStatisticsItems` (`count`, `unknown`, `notApplicable`).
+  `ProductionStatisticsOutputTable` holds the SDE output per run of
+  manufacturing blueprints and reaction formulas, built at display time from
+  `manufacturingDefinitions()` and `reactionDefinitions()`.
+  `ProductionStatisticsComparator` sorts typed with missing values last
+  ascending and first descending. `ProductionStatisticsPriceTable` (Main Hub
+  buy first, ESI average as fallback) gives manufacturing and reaction rows a
+  `ProductionStatisticsValue`; the result carries the total of known values.
+  The category filter is a set of `ProductionStatisticsCategory`.
+  `ProductionJobValuator` values one delivered manufacturing or reaction job
+  from SDE materials (`IndustryPlanner.manufacturingMaterialQuantity`,
+  structure factor 1) and a `MarketDailyPriceSnapshot` (30-day
+  volume-weighted ESI averages, `MarketTypeDailyPrices.volumeWeightedAverage`,
+  `TradeHubMarketService.dailyPriceHistory`, same requests and cache as
+  `volumeHistory`); `ProductionBlueprintCopyCostValuator` costs a
+  manufacturing job's blueprint copy from attributable single-copy public
+  contract offers (average price per run × job runs, 0 without an offer);
+  rows sum job costs, material values, blueprint copy costs and gross profits
+  as `ProductionStatisticsAmount`. `ProductionOwnCostResolver` derives own
+  unit costs of self-produced materials from the frozen valuations, job costs
+  and blueprint copy costs of the own jobs of the 30 days before a start
+  (`.waiting` while a source is not valued yet); the valuator also freezes the
+  material value at own costs, and rows show a chain gross profit next to the
+  market gross profit. `ProductionStatisticsSalePrices` (built from the
+  trade logbook's wallet transactions, journal and contract items) overrides
+  the frozen product price with the own sale price of the 60 days after
+  completion at display time.
+- **Runtime:** `RuntimeState.syncCharacter` and `connectCharacter` hand every
+  job snapshot to `recordIndustryJobHistory`; a failure never fails the sync.
+  `loadProductionStatistics` first takes over the stored
+  `dashboard.industry-jobs.*` snapshots (idempotent), then loads records,
+  output table and names. `loadProductionStatisticsPrices` reads the Main Hub
+  stock overview as a short-lived consumer and the ESI reference prices
+  (`JitaMarketService.adjustedPriceSnapshot`). `valueProductionStatisticsJobs`
+  values the open jobs in the Main Hub's region with the blueprint ME from the
+  character blueprint snapshots (else `PlannerBuildEfficiencyPreset`) and
+  freezes the result, in completion order with the own unit costs of the
+  jobs valued before and the material multiplier of the configured structure
+  matching the job's facility. `valueProductionStatisticsBlueprintCopies` runs first:
+  it freezes originals at once, values copies of self-invented blueprints
+  with the existing `inventionCost` estimate (decryptor from the copy's
+  ME/TE via `OwnedBPCValuation.decryptorCandidates`) and, for the other
+  copies, reads the local contract
+  index only (`includedOfferSnapshot`), waiting unless
+  `hasCompleteSearchCoverage`.
+- **View:** `ProductionStatisticsView` (section `productionStatistics`,
+  group Industry) with a native `Table`, `EVEItemText` names and the
+  character and period filters.
+
 Market stock history ([MARKTBESTAND_PLAN.md](Documentation/MARKTBESTAND_PLAN.md)):
 - **Core:**
   - `MarketStockHistoryCalculator`: pure; builds a `MarketStockPoint` and a
@@ -1300,6 +1368,28 @@ revenue, fee, profit, ROI and provisional/before-fee flags.
 bounded batches, reuses an identical type set for five minutes and never
 contacts ESI. Sort columns `.contractPrice` and `.contractProfit` use the typed
 values, with unavailable values last.
+The same load keeps full BPC offers only for rows with an acquisition route
+and reduces every manufacturing Blueprint to
+`ManufacturingOpportunityBlueprintContractPrice.median(offers:)` (median per
+run, one value per contract) in `opportunityBlueprintContractPrices`.
+`OpportunityAcquisitionInputs.loadContractReferences` builds the type sets for
+the Hub opportunities, the Dashboard Top 5, the Doctrine demand and the stock
+sale comparison, so all four share one runtime cache. With
+`ManufacturingOpportunityCostSheet.includesBlueprintAllocation` the projector
+sets `ManufacturingOpportunityCostProjection.blueprintContractAllocation` for
+rows without a BPC route (`notRequired`, `ownRights`); a missing median keeps
+the cost without a Blueprint share and `isMissing` marks it.
+`ManufacturingOpportunityVisibilityFilter` also applies
+`ManufacturingOpportunityMinimumResultFilter` (minimum ROI percent, ISK per
+hour and profit or daily profit potential; zero disables, a positive value
+requires a known value) and `ManufacturingOpportunityBlueprintAvailabilityFilter`
+on `ManufacturingOpportunityBlueprintSourceIndex.availability(blueprintTypeID:)`.
+The index combines Main-Hub BPO sell orders (`mainHubMarketState`), own
+Blueprint types decoded off the main thread by
+`OpportunityBlueprintSourceInputs.ownedBlueprintTypeIDs` and
+`RuntimeState.opportunityBlueprintContractTypeIDs` (attributable BPC or BPO
+contracts of every row's Blueprint or formula); a source that is `nil` makes
+"not found" unknown instead of missing.
 Coalition rows project logistics through `saleRoute(for:)`.
 `ManufacturingOpportunityLogisticsProjection.onwardTransportCost` and
 `ManufacturingOpportunityCostProjection.onwardTransportCost` expose the

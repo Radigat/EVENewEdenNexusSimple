@@ -791,3 +791,121 @@ Vertrag: [DOKTRIN_BEDARF_PLAN.md](Documentation/DOKTRIN_BEDARF_PLAN.md), Abschni
   Abschnitt I).
 - **Offen:** Sichtprüfung mit den Allumis- und Marktdaten des Eigentümers,
   Eigentümerabnahme der von Claude festgelegten Punkte (Abschnitte H und I).
+
+## Produktionsstatistik (28.11.2026)
+
+Beschreibung: [PRODUCT.md](PRODUCT.md), Abschnitt „Produktionsstatistik“;
+Entscheide: [DECISIONS.md](Documentation/Consolidation/DECISIONS.md).
+
+- **Eigentümerentscheide (28.11.2026):** nur ESI-Charakterjobs, keine
+  Planerdaten und keine Corporation-Jobs; es zählen nur ausgelieferte Jobs;
+  Mengen je Kategorie (Fertigung/Reaktion Runs × SDE-Ausbringung, Erfindung
+  erfolgreiche Runs, Kopieren Kopien, Forschung ohne Items); eigener Bereich
+  „Produktionsstatistik“ in der Gruppe Industrie; Filter Charakter und
+  Zeitraum, Spalten „Jobs“ und „Zuletzt“; Startsortierung Kategorie, dann
+  Item; beim Trennen eines Charakters bleibt seine Statistik erhalten.
+- **Implementiert:** eigene Datei `industry/industry-job-history.sqlite`
+  (`IndustryJobHistoryStore`, Schema 1), Erfassung bei jedem Charakter-Sync
+  und beim Verbinden, einmalige Übernahme der gespeicherten Job-Snapshots,
+  reine Statistik `ProductionStatistics` mit Sortierung, Ansicht
+  `ProductionStatisticsView`.
+- **Automatisch geprüft:** `swift test` (871 Core-, 184 App-Tests, 61
+  XCTest-Fälle), EVEStaticDataKit (13 Tests), `xcodebuild test` (Debug,
+  arm64, unsigniert) `TEST SUCCEEDED`. Sichtprüfung offscreen mit künstlichen
+  Jobs und dem öffentlichen SDE-Katalog.
+- **Ergänzung Wert und Kategorienfilter (28.11.2026):** Spalte „Wert (ca.)“
+  nur für Fertigung und Reaktion (produzierte Items × höchster Buy-Preis am
+  Main Hub, ohne Buy-Order ESI-Durchschnittspreis mit „*“), Gesamtwert in der
+  Statuszeile, Kategorienfilter als Mehrfachauswahl; implementiert und
+  automatisch geprüft (`swift test` 876 Core-, 184 App-Tests, 61
+  XCTest-Fälle; `xcodebuild test` `TEST SUCCEEDED`), offscreen mit festen
+  Preisen sichtgeprüft. Gewinn aus Kauf-/Verkaufshistorie: später, eigener
+  Schritt.
+- **Ergänzung Jobkosten und Rohertrag (28.11.2026):** ESI-Jobkosten (`cost`)
+  für alle Kategorien; für Fertigung und Reaktion Materialwert und Rohertrag
+  (ca.) zum Produktionszeitpunkt aus ESI-Tagesdurchschnitten der
+  Main-Hub-Region, ME aus dem Blueprint-Snapshot oder der Vorgabe, ohne
+  Struktur-Boni, je Job einmal eingefroren (Speicherschema 2). Implementiert
+  und automatisch geprüft (`swift test` 887 Core-, 184 App-Tests, 61
+  XCTest-Fälle; EVEStaticDataKit 13; `xcodebuild test` `TEST SUCCEEDED`),
+  offscreen mit Test-Transport sichtgeprüft. Ein realisierter Gewinn aus
+  Wallet-Käufen und -Verkäufen ist nicht beauftragt.
+- **Ergänzung BPC-Kosten (28.11.2026):** Fertigungsjobs mit Kopie (laut
+  Blueprint-Snapshot oder dort nicht mehr vorhanden) tragen BPC-Kosten =
+  Ø Vertragspreis je Run der öffentlichen Einzelkopie-Angebote × Job-Runs,
+  ohne Angebot 0 ISK mit Warnung; wartet, bis der Vertragsindex vollständig
+  und aktuell ist; je Job eingefroren (Speicherschema 3), geht in den
+  Rohertrag ein. Implementiert und automatisch geprüft (`swift test` 892
+  Core-, 184 App-Tests, 61 XCTest-Fälle; EVEStaticDataKit 13; `xcodebuild
+  test` `TEST SUCCEEDED`); offscreen nur ohne Vertragsindex sichtgeprüft.
+- **Ergänzung 30-Tage-Durchschnitt (28.11.2026):** Nach dem Ark-Befund
+  (dünner Markt der T2-Kapitalkomponenten, ein Job ohne Materialwert) gelten
+  für Produkt und Material volumengewichtete ESI-Durchschnitte über die 30
+  Tage bis zum Stichtag. Bewertungen mit dem Tagespreis werden einmal neu
+  berechnet (Regel-Version, Speicherschema 4). Implementiert und automatisch
+  geprüft (`swift test` 894 Core-, 184 App-Tests, 61 XCTest-Fälle;
+  EVEStaticDataKit 13; `xcodebuild test` `TEST SUCCEEDED`).
+- **Ergänzung Eigenkosten (28.11.2026):** neue Spalte „Rohertrag (Kette)“:
+  selbst gebautes Material zählt zu Eigenkosten (Ø eigene Jobs der 30 Tage vor
+  dem Start, Material + Jobkosten + BPC, rekursiv); „Rohertrag (Markt)“ bleibt
+  die summierte Spalte. Einmalige Neubewertung (Regel-Version 3,
+  Speicherschema 5), Bewertung in Fertigstellungsreihenfolge, Originale ohne
+  Vertragsindex sofort mit BPC-Kosten 0. Implementiert und automatisch
+  geprüft (`swift test` 898 Core-, 184 App-Tests, 61 XCTest-Fälle;
+  EVEStaticDataKit 13; `xcodebuild test` `TEST SUCCEEDED`).
+- **Ergänzung vier Korrekturen (28.11.2026):** Nach der Ark-Nachrechnung
+  (App-Werte exakt bestätigt, Minus aus Annahmen): Struktur- und Rig-Boni aus
+  der konfigurierten Struktur der Job-Anlage, Eigenkosten aus allen früheren
+  eigenen Jobs, Produktpreis aus eigenen Verkäufen der 60 Tage nach
+  Fertigstellung (live), BPC-Kosten als Erwartungswert der eigenen Erfindung.
+  Bewertungsregel 4, BPC-Regel 2, Speicherschema 6, einmalige Neubewertung.
+  Implementiert und automatisch geprüft (`swift test` 902 Core-, 184
+  App-Tests, 61 XCTest-Fälle; EVEStaticDataKit 13; `xcodebuild test` `TEST
+  SUCCEEDED`). Offen: Ark und andere Ketten in der App des Eigentümers nach
+  der Neubewertung.
+- **Grenze:** ESI liefert abgeschlossene Jobs nur etwa 90 Tage rückwirkend;
+  ältere Jobs vor der ersten Erfassung fehlen dauerhaft. Der Wert nutzt den
+  heutigen Preis, nicht den zum Produktionszeitpunkt.
+- **Offen:** Live-Prüfung mit einem echten Charakter-Sync und echten
+  Main-Hub-Preisen, Sichtprüfung und Abnahme durch den Eigentümer (auch der
+  von Claude festgelegten Punkte).
+
+## Hub-Chancen: BPC-Umlage aus Vertragsmedian und Mindestwert-Slider (28.11.2026)
+
+- **Blueprint-Umlage:** Der Schalter „Blueprint-Umlage einbeziehen“ rechnet
+  Fertigungszeilen ohne eigene BPC-Route (vor allem T1, auch bei „Eigene BPCs
+  vorhanden“) mit dem Median je Run der BPC-Verträge in den gewählten
+  Vertragsregionen. Ohne Vertrag wird ohne Blueprint-Anteil gerechnet und
+  „BPC-Kosten fehlen“ angezeigt. Die manuelle Eingabe „ISK je Run“ entfällt.
+  Gilt auch im Doktrin-Bedarf und im Lagerverkauf-Abgleich.
+- **Mindestwerte:** neue Filterkarte mit Stufen-Slidern und Zahlenfeldern für
+  Mindest-ROI, Mindest-ISK/h und Mindestgewinn bzw. tägliches
+  Gewinnpotenzial (Umschalter), je Hub gespeichert, auch für die Top 5 im
+  Dashboard.
+- **Blaupausenfilter:** Auswahl „Alle / Vorhanden / Fehlt“ in der
+  Ergebnis-Karte; Quellen sind BPO-Orders am Main Hub, eigene BPO/BPC und
+  BPC-/BPO-Verträge. Nicht geladene Quellen machen die Verfügbarkeit
+  unbekannt (nur unter „Alle“).
+- **Stand:** implementiert und automatisch geprüft (Nachweise in
+  `dev-diary.md`). Nicht geprüft: Ansicht in der laufenden App, Mediane und
+  Blaupausenquellen mit dem echten Vertragsindex und Blueprint-Sync. Offen: Sichtprüfung und Abnahme durch den
+  Eigentümer; Commit nur auf Auftrag.
+
+## Logistik: JF-Service-Routen (28.11.2026)
+
+- **Umfang:** JF-Service-Routen wie bei Kurierrechnern (Anbieter, Gruppe,
+  Pickup/Delivery-Systeme, Rate, Collateral-Steuer, Formel, Max-Volumen,
+  Max-Collateral, Mindestpreis, Rush, Aktiv) mit sortierbarer Tabelle, Editor
+  und Routenrechner unter Daten & Einstellungen → Logistik. Automatische
+  Zuordnung über Sonnensysteme, günstigste Route je Fracht, Ersatzwert der
+  Etappe ohne passende Route, Rush je Etappe, Aufteilung nach Max-Collateral.
+- **Mindestpreis:** Vorgabe „Mindestpreis je Vertrag anrechnen“ für Handel,
+  Hub-Chancen, Lagerverkauf und Reaktionen; Planer-Schalter
+  „Sammelfracht: nur anteilige Kosten“ in Schritt 1 (auch ohne
+  Kurier-Rundung), im Plan gespeichert.
+- **Stand:** implementiert und automatisch geprüft (Nachweise in
+  `dev-diary.md`), Regeln in `PRODUCT.md` und
+  `Documentation/PRODUCTION_BASIS.md`. Nicht geprüft: Bedienung in der
+  laufenden App und echte Hub-Konfigurationen. Offen: Sichtprüfung und Abnahme
+  durch den Eigentümer, auch der von Claude festgelegten Punkte; Commit nur auf
+  Auftrag.

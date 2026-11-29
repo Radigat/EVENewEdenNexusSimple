@@ -71,7 +71,7 @@ public struct TradeHubFees: Equatable, Sendable {
 }
 
 /// Who carries a contract leg and therefore how it is charged.
-public enum TradeCourierProvider: Equatable, Sendable {
+public enum TradeCourierProvider: String, Codable, Equatable, Sendable {
   /// Profile courier: the higher of volume and collateral charge, each
   /// contract rounded up to 1,000,000 ISK (existing logistics rule).
   case profileCourier
@@ -89,14 +89,18 @@ public enum TradeCourierProvider: Equatable, Sendable {
   }
 }
 
-/// Courier contract leg, charged according to its provider.
+/// Courier contract leg, charged according to its provider. With matching
+/// Jump Freighter service routes the pricing carries every candidate route
+/// (owner decision 28.11.2026).
 public struct TradeCourierLeg: Equatable, Sendable {
   public let origin: String
   public let destination: String
-  public let iskPerCubicMeter: Double
-  public let maximumContractVolumeM3: Double
-  public let collateralRate: Double
-  public let provider: TradeCourierProvider
+  public let pricing: LogisticsContractPricing
+
+  public var iskPerCubicMeter: Double { pricing.iskPerCubicMeter }
+  public var maximumContractVolumeM3: Double { pricing.maximumContractVolumeM3 }
+  public var collateralRate: Double { pricing.collateralRate }
+  public var provider: TradeCourierProvider { pricing.provider }
 
   public init(
     origin: String,
@@ -107,21 +111,32 @@ public struct TradeCourierLeg: Equatable, Sendable {
     collateralRate: Double = LogisticsConfiguration.collateralRate,
     provider: TradeCourierProvider = .profileCourier
   ) {
-    self.origin = origin
-    self.destination = destination
-    self.iskPerCubicMeter = iskPerCubicMeter
-    self.maximumContractVolumeM3 = maximumContractVolumeM3
-    self.collateralRate = collateralRate
-    self.provider = provider
+    self.init(
+      origin: origin,
+      destination: destination,
+      pricing: LogisticsContractPricing(
+        iskPerCubicMeter: iskPerCubicMeter,
+        maximumContractVolumeM3: maximumContractVolumeM3,
+        collateralRate: collateralRate,
+        provider: provider
+      )
+    )
   }
 
-  /// Per-unit charge without contract rounding.
+  public init(origin: String, destination: String, pricing: LogisticsContractPricing) {
+    self.origin = origin
+    self.destination = destination
+    self.pricing = pricing
+  }
+
+  /// Per-unit charge without contract rounding, minimum price or rush.
   public func unitCharge(volume: Double, collateral: Double) -> Double {
-    let volumeCharge = volume * iskPerCubicMeter
-    let collateralCharge = collateral * collateralRate
-    return provider.sumsVolumeAndCollateral
-      ? volumeCharge + collateralCharge
-      : max(volumeCharge, collateralCharge)
+    pricing.unitCharge(volume: volume, collateral: collateral)
+  }
+
+  /// The cheapest per-unit share over every candidate route.
+  public func cheapestUnitCharge(volume: Double, collateral: Double) -> Double? {
+    pricing.cheapestUnitCharge(volume: volume, collateral: collateral)
   }
 }
 
@@ -402,18 +417,25 @@ public struct HubTransportLegSetting: Codable, Equatable, Sendable {
   /// class assignment or automatic DOTLAN routing; legs touching Main
   /// require a profile.
   public var jumpRouteProfileID: UUID?
+  /// Rush delivery on a Jump Freighter service leg (owner decision
+  /// 28.11.2026); `nil` in older settings means no rush.
+  public var usesRush: Bool? = nil
 
   public init(
     leg: HubTransportLeg,
     method: HubTransportMethod,
     service: JumpFreighterServiceRate = .init(),
-    jumpRouteProfileID: UUID? = nil
+    jumpRouteProfileID: UUID? = nil,
+    usesRush: Bool = false
   ) {
     self.leg = leg
     self.method = method
     self.service = service
     self.jumpRouteProfileID = jumpRouteProfileID
+    self.usesRush = usesRush ? true : nil
   }
+
+  public var rushRequested: Bool { usesRush == true }
 }
 
 /// Whether Main ↔ Coalition travels via the Home Hub (two legs) or directly.
@@ -527,41 +549,191 @@ public struct MarketTransportSetting: Codable, Equatable, Sendable {
   public let marketID: UUID
   public var method: HubTransportMethod?
   public var service: JumpFreighterServiceRate
+  /// Rush delivery on a Jump Freighter service route; `nil` means no rush.
+  public var usesRush: Bool? = nil
 
   public init(
     marketID: UUID,
     method: HubTransportMethod? = nil,
-    service: JumpFreighterServiceRate = .init()
+    service: JumpFreighterServiceRate = .init(),
+    usesRush: Bool = false
   ) {
     self.marketID = marketID
     self.method = method
     self.service = service
+    self.usesRush = usesRush ? true : nil
   }
+
+  public var rushRequested: Bool { usesRush == true }
 }
 
 /// Contract prices of a leg carried by the Profile courier or a Jump
-/// Freighter service.
-public struct LogisticsContractPricing: Equatable, Sendable {
+/// Freighter service. With matching service routes (owner decision
+/// 28.11.2026) `alternatives` holds the further routes; the calculator prices
+/// every candidate for the actual cargo and takes the cheapest.
+public struct LogisticsContractPricing: Codable, Equatable, Sendable {
   public let iskPerCubicMeter: Double
   public let maximumContractVolumeM3: Double
   public let collateralRate: Double
   public let provider: TradeCourierProvider
+  public let formula: JumpFreighterServiceFormula
+  /// Per-contract minimum price; applies only to single contracts.
+  public let minimumPrice: Double?
+  /// Per-contract collateral limit; `nil` means none.
+  public let maximumCollateral: Double?
+  /// Rush fee added in full to every contract; `nil` without rush.
+  public let rushFee: Double?
+  /// The service route these prices come from; `nil` for the Profile courier
+  /// and for the per-leg fallback prices.
+  public let route: LogisticsServiceRouteReference?
+  public let chargeMode: LogisticsContractChargeMode
+  /// Information about how the prices were chosen, e.g. a fallback without
+  /// rush; appended to the calculation warnings.
+  public let notice: DomainWarning?
+  public let alternatives: [LogisticsContractPricing]
 
   public init(
     iskPerCubicMeter: Double,
     maximumContractVolumeM3: Double,
     collateralRate: Double = LogisticsConfiguration.collateralRate,
-    provider: TradeCourierProvider = .profileCourier
+    provider: TradeCourierProvider = .profileCourier,
+    formula: JumpFreighterServiceFormula? = nil,
+    minimumPrice: Double? = nil,
+    maximumCollateral: Double? = nil,
+    rushFee: Double? = nil,
+    route: LogisticsServiceRouteReference? = nil,
+    chargeMode: LogisticsContractChargeMode = .singleContract,
+    notice: DomainWarning? = nil,
+    alternatives: [LogisticsContractPricing] = []
   ) {
     self.iskPerCubicMeter = iskPerCubicMeter
     self.maximumContractVolumeM3 = maximumContractVolumeM3
     self.collateralRate = collateralRate
     self.provider = provider
+    self.formula =
+      formula
+      ?? (provider.sumsVolumeAndCollateral
+        ? .sumOfVolumeAndCollateral : .higherOfVolumeOrCollateral)
+    self.minimumPrice = minimumPrice
+    self.maximumCollateral = maximumCollateral
+    self.rushFee = rushFee
+    self.route = route
+    self.chargeMode = chargeMode
+    self.notice = notice
+    self.alternatives = alternatives
+  }
+
+  /// Rounding step of a contract under the current charge mode; `nil` means
+  /// none. Only the Profile courier rounds, and only single contracts.
+  public var roundingIncrement: Double? {
+    chargeMode == .singleContract ? provider.roundingIncrement : nil
   }
 
   /// Rounding step stored in a `LogisticsCostBreakdown`; 0 means none.
   public var breakdownRoundingIncrement: Double {
-    provider.roundingIncrement ?? 0
+    roundingIncrement ?? 0
+  }
+
+  /// The minimum price that applies to one contract under the charge mode.
+  public var effectiveMinimumPrice: Double? {
+    chargeMode == .singleContract ? minimumPrice : nil
+  }
+
+  /// This pricing first, then every alternative route.
+  public var candidates: [LogisticsContractPricing] {
+    [withAlternatives([])] + alternatives
+  }
+
+  /// The largest contract volume any candidate accepts.
+  public var largestMaximumContractVolumeM3: Double {
+    candidates.map(\.maximumContractVolumeM3).max() ?? maximumContractVolumeM3
+  }
+
+  /// Proportional share for per-unit estimates: no minimum price, no
+  /// rounding and no rush, because those exist only per contract.
+  public var unitEstimate: LogisticsContractPricing {
+    LogisticsContractPricing(
+      iskPerCubicMeter: iskPerCubicMeter,
+      maximumContractVolumeM3: maximumContractVolumeM3,
+      collateralRate: collateralRate,
+      provider: provider,
+      formula: formula,
+      minimumPrice: minimumPrice,
+      maximumCollateral: maximumCollateral,
+      rushFee: nil,
+      route: route.map {
+        LogisticsServiceRouteReference(
+          routeID: $0.routeID,
+          name: $0.name,
+          provider: $0.provider,
+          group: $0.group,
+          formula: $0.formula,
+          iskPerCubicMeter: $0.iskPerCubicMeter,
+          collateralRate: $0.collateralRate,
+          maximumContractVolumeM3: $0.maximumContractVolumeM3,
+          maximumCollateral: $0.maximumCollateral,
+          minimumPrice: $0.minimumPrice,
+          rushFee: nil
+        )
+      },
+      chargeMode: .bundledShare,
+      notice: nil,
+      alternatives: alternatives.map(\.unitEstimate)
+    )
+  }
+
+  /// Unrounded charge for one unit without minimum price or rush.
+  public func unitCharge(volume: Double, collateral: Double) -> Double {
+    formula.baseCharge(
+      volumeCharge: volume * iskPerCubicMeter,
+      collateralCharge: collateral * collateralRate
+    )
+  }
+
+  /// Cheapest proportional per-unit charge over every candidate that can
+  /// carry a unit of `volume`; `nil` when none can.
+  public func cheapestUnitCharge(volume: Double, collateral: Double) -> Double? {
+    candidates
+      .filter { volume <= $0.maximumContractVolumeM3 }
+      .map { $0.unitCharge(volume: volume, collateral: collateral) }
+      .min()
+  }
+
+  public func withChargeMode(_ mode: LogisticsContractChargeMode) -> LogisticsContractPricing {
+    LogisticsContractPricing(
+      iskPerCubicMeter: iskPerCubicMeter,
+      maximumContractVolumeM3: maximumContractVolumeM3,
+      collateralRate: collateralRate,
+      provider: provider,
+      formula: formula,
+      minimumPrice: minimumPrice,
+      maximumCollateral: maximumCollateral,
+      rushFee: rushFee,
+      route: route,
+      chargeMode: mode,
+      notice: notice,
+      alternatives: alternatives.map { $0.withChargeMode(mode) }
+    )
+  }
+
+  func withAlternatives(
+    _ alternatives: [LogisticsContractPricing],
+    notice: DomainWarning? = nil
+  ) -> LogisticsContractPricing {
+    LogisticsContractPricing(
+      iskPerCubicMeter: iskPerCubicMeter,
+      maximumContractVolumeM3: maximumContractVolumeM3,
+      collateralRate: collateralRate,
+      provider: provider,
+      formula: formula,
+      minimumPrice: minimumPrice,
+      maximumCollateral: maximumCollateral,
+      rushFee: rushFee,
+      route: route,
+      chargeMode: chargeMode,
+      notice: notice,
+      alternatives: alternatives
+    )
   }
 }
 
@@ -584,14 +756,21 @@ extension LogisticsConfiguration {
   }
 
   /// Pricing of one leg for Planner, Hub opportunities and Reactions. The
-  /// Profile-logistics switch stays the callers' concern.
+  /// Profile-logistics switch stays the callers' concern. A Jump Freighter
+  /// service leg uses the matching service routes (owner decision
+  /// 28.11.2026); the hub systems come from `resolvedHubSystems`.
   public func legPricing(for leg: HubTransportLeg) -> LogisticsLegPricing {
     let setting = transportSetting(for: leg)
     switch setting.method {
     case .profileCourier:
       return profileCourierPricing
     case .jumpFreighterService:
-      return servicePricing(setting.service)
+      return servicePricing(
+        fallback: setting.service,
+        usesRush: setting.rushRequested,
+        originSystemID: resolvedHubSystems?.system(for: leg.origin),
+        destinationSystemID: resolvedHubSystems?.system(for: leg.destination)
+      )
     case .selfJump:
       guard !leg.touchesMain else {
         return .unavailable(
@@ -631,22 +810,54 @@ extension LogisticsConfiguration {
     return .contract(
       LogisticsContractPricing(
         iskPerCubicMeter: rate,
-        maximumContractVolumeM3: maximumVolume
+        maximumContractVolumeM3: maximumVolume,
+        chargeMode: contractChargeMode
       )
     )
   }
 
-  private func servicePricing(_ service: JumpFreighterServiceRate) -> LogisticsLegPricing {
+  /// Active, complete service routes from `originSystemID` to
+  /// `destinationSystemID` in display order, regardless of rush.
+  public func matchingServiceRoutes(
+    originSystemID: Int64?,
+    destinationSystemID: Int64?
+  ) -> [JumpFreighterServiceRoute] {
+    serviceRoutes
+      .filter {
+        $0.isActive && $0.isComplete
+          && $0.serves(
+            originSystemID: originSystemID,
+            destinationSystemID: destinationSystemID
+          )
+      }
+      .sorted(by: JumpFreighterServiceRoute.displayOrder)
+  }
+
+  private func servicePricing(
+    fallback service: JumpFreighterServiceRate,
+    usesRush: Bool,
+    originSystemID: Int64?,
+    destinationSystemID: Int64?
+  ) -> LogisticsLegPricing {
+    let matching = matchingServiceRoutes(
+      originSystemID: originSystemID,
+      destinationSystemID: destinationSystemID
+    )
+    let candidates = matching.compactMap {
+      $0.pricing(usesRush: usesRush, chargeMode: contractChargeMode)
+    }
+    if let first = candidates.first {
+      return .contract(first.withAlternatives(Array(candidates.dropFirst())))
+    }
     guard let rate = service.effectiveISKPerCubicMeter,
       let collateralRate = service.effectiveCollateralRate,
       let maximumVolume = service.effectiveMaximumContractVolumeM3
     else {
       return .unavailable(
-        DomainWarning(
-          code: "logistics.jf-service-rate-missing",
-          message:
-            "The Jump Freighter service prices of this leg are incomplete in the logistics settings.",
-          severity: .blocking
+        serviceUnavailableWarning(
+          usesRush: usesRush,
+          hasRoutesWithoutRush: !matching.isEmpty,
+          systemsKnown: originSystemID != nil && destinationSystemID != nil
         )
       )
     }
@@ -655,8 +866,54 @@ extension LogisticsConfiguration {
         iskPerCubicMeter: rate,
         maximumContractVolumeM3: maximumVolume,
         collateralRate: collateralRate,
-        provider: .jumpFreighterService
+        provider: .jumpFreighterService,
+        chargeMode: contractChargeMode,
+        notice: usesRush
+          ? DomainWarning(
+            code: "logistics.jf-service-fallback-without-rush",
+            message:
+              "No matching Jump Freighter service route offers rush; the fallback prices apply without rush.",
+            severity: .information
+          ) : nil
       )
+    )
+  }
+
+  private func serviceUnavailableWarning(
+    usesRush: Bool,
+    hasRoutesWithoutRush: Bool,
+    systemsKnown: Bool
+  ) -> DomainWarning {
+    let activeRoutesExist = serviceRoutes.contains { $0.isActive }
+    if !activeRoutesExist {
+      return DomainWarning(
+        code: "logistics.jf-service-rate-missing",
+        message:
+          "The Jump Freighter service prices of this leg are incomplete in the logistics settings.",
+        severity: .blocking
+      )
+    }
+    if !systemsKnown {
+      return DomainWarning(
+        code: "logistics.jf-service-hub-system-unknown",
+        message:
+          "The solar system of a hub on this route is unknown, so no Jump Freighter service route can match, and the fallback prices are incomplete.",
+        severity: .blocking
+      )
+    }
+    if usesRush, hasRoutesWithoutRush {
+      return DomainWarning(
+        code: "logistics.jf-service-rush-route-missing",
+        message:
+          "Rush is requested, but no matching Jump Freighter service route offers rush, and the fallback prices are incomplete.",
+        severity: .blocking
+      )
+    }
+    return DomainWarning(
+      code: "logistics.jf-service-route-missing",
+      message:
+        "No active Jump Freighter service route matches this route, and the fallback prices are incomplete.",
+      severity: .blocking
     )
   }
 
@@ -677,7 +934,12 @@ extension LogisticsConfiguration {
     case .profileCourier:
       return profileCourierPricing
     case .jumpFreighterService:
-      return servicePricing(route.service)
+      return servicePricing(
+        fallback: route.service,
+        usesRush: route.rushRequested,
+        originSystemID: resolvedHubSystems?.markets[marketID],
+        destinationSystemID: resolvedHubSystems?.home
+      )
     case .selfJump, nil:
       return .unavailable(
         DomainWarning(
@@ -692,6 +954,11 @@ extension LogisticsConfiguration {
 }
 
 extension LogisticsCostCalculator {
+  /// Prices `cargo` with `pricing`. With several matching service routes
+  /// every candidate is priced for this cargo; the cheapest complete one wins
+  /// (owner decision 28.11.2026). A candidate that has to leave an item out
+  /// ranks behind every candidate that carries everything; equal totals keep
+  /// the candidates' display order.
   public static func calculateLegs(
     kind: LogisticsLegKind,
     origin: String,
@@ -699,16 +966,52 @@ extension LogisticsCostCalculator {
     cargo: [LogisticsCargoItem],
     pricing: LogisticsContractPricing
   ) -> (legs: [LogisticsCostLeg], warnings: [DomainWarning]) {
-    calculateLegs(
-      kind: kind,
-      origin: origin,
-      destination: destination,
-      cargo: cargo,
-      iskPerCubicMeter: pricing.iskPerCubicMeter,
-      maximumContractVolumeM3: pricing.maximumContractVolumeM3,
-      collateralRate: pricing.collateralRate,
-      sumsVolumeAndCollateral: pricing.provider.sumsVolumeAndCollateral,
-      roundingIncrement: pricing.provider.roundingIncrement
-    )
+    let results = pricing.candidates.map { candidate in
+      calculateLegs(
+        kind: kind,
+        origin: origin,
+        destination: destination,
+        cargo: cargo,
+        iskPerCubicMeter: candidate.iskPerCubicMeter,
+        maximumContractVolumeM3: candidate.maximumContractVolumeM3,
+        collateralRate: candidate.collateralRate,
+        sumsVolumeAndCollateral: candidate.formula == .sumOfVolumeAndCollateral,
+        roundingIncrement: candidate.roundingIncrement,
+        maximumCollateral: candidate.maximumCollateral,
+        minimumPrice: candidate.effectiveMinimumPrice,
+        rushFee: candidate.rushFee,
+        route: candidate.route
+      )
+    }
+    var best = results[0]
+    if results.count > 1 {
+      func rank(
+        _ result: (legs: [LogisticsCostLeg], warnings: [DomainWarning])
+      ) -> (blocked: Bool, skipped: Bool, total: Double) {
+        (
+          result.warnings.contains { $0.severity == .blocking },
+          result.warnings.contains { $0.severity == .warning },
+          result.legs.reduce(0) { $0 + $1.roundedCharge }
+        )
+      }
+      var bestRank = rank(best)
+      for result in results.dropFirst() {
+        let candidateRank = rank(result)
+        let better: Bool
+        if candidateRank.blocked != bestRank.blocked {
+          better = !candidateRank.blocked
+        } else if candidateRank.skipped != bestRank.skipped {
+          better = !candidateRank.skipped
+        } else {
+          better = candidateRank.total < bestRank.total
+        }
+        if better {
+          best = result
+          bestRank = candidateRank
+        }
+      }
+    }
+    guard let notice = pricing.notice, !best.legs.isEmpty else { return best }
+    return (best.legs, best.warnings + [notice])
   }
 }

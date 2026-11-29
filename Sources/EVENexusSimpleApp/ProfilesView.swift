@@ -1224,16 +1224,23 @@ struct LogisticsSettingsView: View {
         header
         courierConfiguration
         jumpConfiguration
+        JumpFreighterServiceRoutesPanel(logistics: $logistics)
+        JumpFreighterServiceCalculatorPanel(logistics: logistics)
         HubTransportLegEditor(
           configuration: $logistics.hubTransport,
-          jumpFreighter: logistics.jumpFreighter
+          jumpFreighter: logistics.jumpFreighter,
+          logistics: logistics,
+          hubSystems: runtime.productionBasis.logisticsHubSystems
         )
         MarketTransportEditor(
           logistics: $logistics,
-          markets: runtime.productionBasis.comparisonPurchaseLocations
+          markets: runtime.productionBasis.comparisonPurchaseLocations,
+          hubSystems: runtime.productionBasis.logisticsHubSystems
         )
       }
-      .frame(maxWidth: 1_040, alignment: .leading)
+      // Wider than other settings pages: the service-route table shows every
+      // provider field side by side (owner request 28.11.2026).
+      .frame(maxWidth: 1_280, alignment: .leading)
       .frame(maxWidth: .infinity, alignment: .top)
       .padding(DesignTokens.spacingLG)
     }
@@ -1637,6 +1644,9 @@ struct LogisticsSettingsView: View {
 private struct HubTransportLegEditor: View {
   @Binding var configuration: HubTransportConfiguration
   let jumpFreighter: JumpFreighterLogisticsConfiguration
+  /// The draft, for matching Jump Freighter service routes.
+  let logistics: LogisticsConfiguration
+  let hubSystems: LogisticsHubSystems
 
   var body: some View {
     Panel(title: "Trade transport per leg") {
@@ -1685,7 +1695,20 @@ private struct HubTransportLegEditor: View {
       case .selfJump:
         selfJumpContent(leg, setting: setting)
       case .jumpFreighterService:
-        JumpFreighterServiceRateFields(setting: setting.service)
+        JumpFreighterServiceMatchSummary(
+          logistics: logistics,
+          originSystemID: hubSystems.system(for: leg.origin),
+          destinationSystemID: hubSystems.system(for: leg.destination),
+          usesRush: setting.wrappedValue.rushRequested
+        )
+        Toggle(
+          "Use rush",
+          isOn: Binding(
+            get: { setting.wrappedValue.rushRequested },
+            set: { setting.wrappedValue.usesRush = $0 ? true : nil }
+          )
+        )
+        JumpFreighterServiceRateFields(setting: setting.service, isFallback: true)
       }
     }
     .padding(DesignTokens.spacingMD)
@@ -1770,8 +1793,15 @@ private struct HubTransportLegEditor: View {
 
 private struct JumpFreighterServiceRateFields: View {
   @Binding var setting: JumpFreighterServiceRate
+  /// Prices that apply only while no service route matches (owner decision
+  /// 28.11.2026).
+  var isFallback = false
 
   var body: some View {
+    if isFallback {
+      Text("Fallback prices – apply only without a matching route")
+        .appFont(.subheadline.weight(.semibold))
+    }
     LabeledContent("Volume price") {
       HStack(spacing: DesignTokens.spacingSM) {
         TextField(
@@ -1812,9 +1842,13 @@ private struct JumpFreighterServiceRateFields: View {
       }
     }
     Text(
-      setting.isComplete
-        ? "Each contract costs volume × rate plus collateral × percentage, without rounding."
-        : "Enter volume price and collateral percentage of the service; until then this leg stays unavailable."
+      isFallback
+        ? (setting.isComplete
+          ? "Without a matching route each contract costs volume × rate plus collateral × percentage, without rounding or minimum price."
+          : "Without a matching route and without complete fallback prices this leg stays unavailable.")
+        : (setting.isComplete
+          ? "Each contract costs volume × rate plus collateral × percentage, without rounding."
+          : "Enter volume price and collateral percentage of the service; until then this leg stays unavailable.")
     )
     .appFont(.caption)
     .foregroundStyle(
@@ -1835,6 +1869,7 @@ private struct JumpFreighterServiceRateFields: View {
 private struct MarketTransportEditor: View {
   @Binding var logistics: LogisticsConfiguration
   let markets: [TradingLocationConfiguration]
+  let hubSystems: LogisticsHubSystems
 
   private func routeBinding(_ marketID: UUID) -> Binding<MarketTransportSetting> {
     Binding(
@@ -1888,7 +1923,20 @@ private struct MarketTransportEditor: View {
           .appFont(.caption)
           .foregroundStyle(DesignTokens.textSecondary)
       case .jumpFreighterService:
-        JumpFreighterServiceRateFields(setting: route.service)
+        JumpFreighterServiceMatchSummary(
+          logistics: logistics,
+          originSystemID: hubSystems.markets[market.id],
+          destinationSystemID: hubSystems.home,
+          usesRush: route.wrappedValue.rushRequested
+        )
+        Toggle(
+          "Use rush",
+          isOn: Binding(
+            get: { route.wrappedValue.rushRequested },
+            set: { route.wrappedValue.usesRush = $0 ? true : nil }
+          )
+        )
+        JumpFreighterServiceRateFields(setting: route.service, isFallback: true)
       case .selfJump, nil:
         Text("No route set; this market cannot be priced for purchases.")
           .appFont(.caption)
@@ -2265,7 +2313,9 @@ private struct ActivitySystemRow: View {
   }
 }
 
-private struct SolarSystemPicker: View {
+/// ESI solar-system search; shared by jump-route profiles and Jump Freighter
+/// service routes.
+struct SolarSystemPicker: View {
   @Environment(RuntimeState.self) private var runtime
   let selectedName: String
   let selectedID: Int64

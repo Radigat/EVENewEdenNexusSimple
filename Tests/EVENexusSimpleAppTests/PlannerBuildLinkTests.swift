@@ -30,6 +30,47 @@ struct PlannerBuildLinkTests {
     #expect(withoutSDE.productTypeID(for: 1) == nil)
   }
 
+  /// Owner decision 29.11.2026: in the hub opportunities the hammer hands
+  /// the row over instead of preselecting the item, still only with a link.
+  @Test
+  func rowHandoffReplacesThePreselectionOnlyForLinkedTypes() {
+    let router = PlannerBuildRouter(targets: [100: 1])
+    var handoffs = 0
+
+    router.open(typeID: 100) { handoffs += 1 }
+    #expect(handoffs == 1)
+    #expect(router.request == nil)
+
+    router.open(typeID: 2) { handoffs += 1 }
+    PlannerBuildRouter().open(typeID: 100) { handoffs += 1 }
+    #expect(handoffs == 1)
+
+    router.open(typeID: 100, rowHandoff: nil)
+    #expect(router.request?.productTypeID == 1)
+  }
+
+  /// The opportunity row has no separate "Add to Planner" column any more;
+  /// its item name passes the row handoff to the hammer.
+  @Test
+  func opportunityRowsHandTheRowOverThroughTheHammer() throws {
+    let sources = try appSources()
+    let view = try #require(sources.first { $0.name == "MarketBrowserView.swift" })
+    #expect(!view.source.contains("Button(\"Add to Planner\")"))
+    #expect(!view.source.contains("column: .task"))
+    let row = try #require(
+      view.source.components(separatedBy: "private func opportunityRow(").last
+    )
+    let item = try #require(row.components(separatedBy: "dailyDemandCell(row)").first)
+    #expect(item.contains("plannerBuildRowHandoff: {"))
+    #expect(item.contains("MainHubOpportunityPlannerHandoff.request("))
+    #expect(item.contains("targetMarket: hubRole"))
+    #expect(
+      AppLanguage.german.localized(
+        "Adds this row's visible quantity, Runs, ME and TE as a new line to the Planner draft. Concrete Blueprint sources are selected and verified there."
+      ).hasPrefix("Fügt die sichtbare Menge")
+    )
+  }
+
   @Test
   func itemTextShowsTheHammerOnlyForBuildableTypesWithARouter() {
     let router = PlannerBuildRouter(targets: [34_000: 34_000])

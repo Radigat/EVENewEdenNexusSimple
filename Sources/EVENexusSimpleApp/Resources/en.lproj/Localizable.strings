@@ -1946,8 +1946,7 @@
 "Region selection saved. Newly selected regions are fetched with the next automatic update." = "Region selection saved. Newly selected regions are fetched with the next automatic update.";
 "The EVE region list could not be loaded. The saved contract region selection is unchanged." = "The EVE region list could not be loaded. The saved contract region selection is unchanged.";
 "The contract region selection could not be saved. The previous selection remains active." = "The contract region selection could not be saved. The previous selection remains active.";
-"Task: Build transfers the row with its quantity, Runs, ME and TE to the Planner. Click to sort." = "Task: Build transfers the row with its quantity, Runs, ME and TE to the Planner. Click to sort.";
-"Item: the manufactured or reacted product. Click the name to copy it. Click to sort." = "Item: the manufactured or reacted product. Click the name to copy it. Click to sort.";
+"Item: the manufactured or reacted product. Click the name to copy it; the hammer hands the row with its quantity, Runs, ME and TE to the Planner. Click to sort." = "Item: the manufactured or reacted product. Click the name to copy it; the hammer hands the row with its quantity, Runs, ME and TE to the Planner. Click to sort.";
 "Quantity: units produced by the row's Runs, using the SDE output per run. Click to sort." = "Quantity: units produced by the row's Runs, using the SDE output per run. Click to sort.";
 "Duration: production time of all Runs with the row's TE and the facility time bonus, without skills or slot planning. Click to sort." = "Duration: production time of all Runs with the row's TE and the facility time bonus, without skills or slot planning. Click to sort.";
 "Group: SDE item group of the product. Click to sort." = "Group: SDE item group of the product. Click to sort.";
@@ -2245,8 +2244,7 @@
 "Target hub %lld d (region)" = "Target hub %lld d (region)";
 "Regional ESI market history used as the target hub's volume, because the target hub is marked as the only market of its region in Market Settings. Up to yesterday (UTC); buy and sell side are not separated." = "Regional ESI market history used as the target hub's volume, because the target hub is marked as the only market of its region in Market Settings. Up to yesterday (UTC); buy and sell side are not separated.";
 
-/* Hub opportunities: Add to Planner (24.10.2026) */
-"Add to Planner" = "Add to Planner";
+/* Hub opportunities: the hammer hands the row to the Planner (29.11.2026) */
 "Adds this row's visible quantity, Runs, ME and TE as a new line to the Planner draft. Concrete Blueprint sources are selected and verified there." = "Adds this row's visible quantity, Runs, ME and TE as a new line to the Planner draft. Concrete Blueprint sources are selected and verified there.";
 
 /* Hub opportunities: build intermediates yourself (24.10.2026) */
@@ -2679,7 +2677,7 @@
 
 /* Planer: Schritte, Rentabilität und mehrere Produkte */
 "The Planner leads through eight steps and calculates only on click. Hover over a step or an arrow for its explanation." = "The Planner leads through eight steps and calculates only on click. Hover over a step or an arrow for its explanation.";
-"One line per job: product, quantity, ME and TE, optionally a BPC or BPO with its cost. The hammer beside an item elsewhere in the app selects it here for adding." = "One line per job: product, quantity, ME and TE, optionally a BPC or BPO with its cost. The hammer beside an item elsewhere in the app selects it here for adding.";
+"One line per job: product, quantity, ME and TE, optionally a BPC or BPO with its cost. The hammer elsewhere selects an item here; in hub opportunities it appends the whole row." = "One line per job: product, quantity, ME and TE, optionally a BPC or BPO with its cost. The hammer elsewhere selects an item here; in hub opportunities it appends the whole row.";
 "Yes or no. With yes, use the combined warehouse or enter stock by hand; manual stock replaces the warehouse. With no, the plan uses no stock." = "Yes or no. With yes, use the combined warehouse or enter stock by hand; manual stock replaces the warehouse. With no, the plan uses no stock.";
 "With yes, stock is used first. A manual list replaces the warehouse in every calculation pass, including Blueprint runs. Step 4 shows what the market tops up." = "With yes, stock is used first. A manual list replaces the warehouse in every calculation pass, including Blueprint runs. Step 4 shows what the market tops up.";
 "Manual stock is in use. It replaces the combined warehouse in this calculation." = "Manual stock is in use. It replaces the combined warehouse in this calculation.";
@@ -3145,3 +3143,228 @@
 /* Doctrine stock: top list current stock and difference (28.11.2026) */
 "Difference" = "Difference";
 "Current stock minus target: below 0 (red) too few, 0 or more (green) enough. “–” without a target." = "Current stock minus target: below 0 (red) too few, 0 or more (green) enough. “–” without a target.";
+
+/* Production statistics from ESI character industry jobs (28.11.2026) */
+"Production statistics" = "Production statistics";
+"Items your characters really produced according to ESI: delivered character industry jobs only, no planner data. ESI returns completed jobs for about 90 days only; jobs completed before the first capture are missing." = "Items your characters really produced according to ESI: delivered character industry jobs only, no planner data. ESI returns completed jobs for about 90 days only; jobs completed before the first capture are missing.";
+"All characters" = "All characters";
+"Period" = "Period";
+"All time" = "All time";
+"Last 30 days" = "Last 30 days";
+"Last 90 days" = "Last 90 days";
+"Last 365 days" = "Last 365 days";
+"Delivered jobs: %lld · rows: %lld" = "Delivered jobs: %lld · rows: %lld";
+"– unknown · — no product (research)" = "– unknown · — no product (research)";
+"The industry jobs could not be stored for the production statistics. Previously stored jobs were not changed." = "The industry jobs could not be stored for the production statistics. Previously stored jobs were not changed.";
+"Delivered jobs with an unknown activity (not counted): %lld" = "Delivered jobs with an unknown activity (not counted): %lld";
+"The active SDE provides no output per run; manufacturing and reaction items stay unknown." = "The active SDE provides no output per run; manufacturing and reaction items stay unknown.";
+"Loading production statistics…" = "Loading production statistics…";
+"The production statistics could not be read. Stored jobs were not changed." = "The production statistics could not be read. Stored jobs were not changed.";
+"No delivered industry jobs in this selection yet. They are recorded with every character sync." = "No delivered industry jobs in this selection yet. They are recorded with every character sync.";
+"Produced items" = "Produced items";
+"Job count" = "Jobs";
+"Last completed" = "Last completed";
+"Unknown: the active SDE has no output per run for this blueprint, or ESI reported no successful runs." = "Unknown: the active SDE has no output per run for this blueprint, or ESI reported no successful runs.";
+"Research produces no item." = "Research produces no item.";
+
+/* Production statistics: value and category filter (28.11.2026) */
+"No category" = "No category";
+"Show all categories" = "Show all categories";
+"Manufacturing and reactions only" = "Manufacturing and reactions only";
+"Shown categories" = "Shown categories";
+"Choose at least one category." = "Choose at least one category.";
+"Value (approx.)" = "Value (approx.)";
+"Total value ≈ %@ ISK" = "Total value ≈ %@ ISK";
+"Rows without a price: %lld" = "Rows without a price: %lld";
+"Rows with the ESI average price (*): %lld" = "Rows with the ESI average price (*): %lld";
+"Rough order of magnitude, not a profit: produced items × highest buy price at the Main Hub today, without costs." = "Rough order of magnitude, not a profit: produced items × highest buy price at the Main Hub today, without costs.";
+"Main Hub stock point %@." = "Main Hub stock point %@.";
+"No market stock point for the Main Hub yet; values use the ESI average price." = "No market stock point for the Main Hub yet; values use the ESI average price.";
+"The ESI average prices could not be loaded; items without a Main Hub buy order stay without a value." = "The ESI average prices could not be loaded; items without a Main Hub buy order stay without a value.";
+"* No buy order at the Main Hub: valued with the ESI average price." = "* No buy order at the Main Hub: valued with the ESI average price.";
+"Produced items × highest buy price at the Main Hub." = "Produced items × highest buy price at the Main Hub.";
+"Unknown: no price at the Main Hub and from ESI, or the produced items are unknown." = "Unknown: no price at the Main Hub and from ESI, or the produced items are unknown.";
+"Only manufacturing and reactions get a value; blueprint copies and research do not." = "Only manufacturing and reactions get a value; blueprint copies and research do not.";
+
+/* Production statistics: job costs, material value, gross profit (28.11.2026) */
+"Job costs" = "Job costs";
+"Material value" = "Material value";
+"Gross profit (market)" = "Gross profit (market)";
+"Only manufacturing and reactions get a material value and a gross profit." = "Only manufacturing and reactions get a material value and a gross profit.";
+"Installation fee plus facility tax of the jobs according to ESI." = "Installation fee plus facility tax of the jobs according to ESI.";
+"SDE materials with the blueprint's ME (otherwise the ME preset) and the structure and rig bonus of the configured structure of the job's facility, × volume-weighted ESI average of the Main Hub's region over the 30 days up to the start day." = "SDE materials with the blueprint's ME (otherwise the ME preset) and the structure and rig bonus of the configured structure of the job's facility, × volume-weighted ESI average of the Main Hub's region over the 30 days up to the start day.";
+"Produced items × your own average sale price of the 60 days after completion (otherwise the frozen volume-weighted ESI average of the 30 days up to completion) − material value − job costs − BPC costs." = "Produced items × your own average sale price of the 60 days after completion (otherwise the frozen volume-weighted ESI average of the 30 days up to completion) − material value − job costs − BPC costs.";
+"Unknown: ESI reported no job cost for at least one job (jobs stored before 28.11.2026)." = "Unknown: ESI reported no job cost for at least one job (jobs stored before 28.11.2026).";
+"Unknown: at least one job has no valuation yet, or a price or the job cost is missing." = "Unknown: at least one job has no valuation yet, or a price or the job cost is missing.";
+"Valuing jobs: price series %lld of %lld" = "Valuing jobs: price series %lld of %lld";
+"Gross profit (market) ≈ %@ ISK" = "Gross profit (market) ≈ %@ ISK";
+"Rows without a gross profit: %lld" = "Rows without a gross profit: %lld";
+"Jobs without a valuation: %lld" = "Jobs without a valuation: %lld";
+"Without a Main Hub there is no region for the prices at production time; gross profits stay unknown." = "Without a Main Hub there is no region for the prices at production time; gross profits stay unknown.";
+"ESI prices could not be loaded for %lld items; the affected jobs are valued again next time." = "ESI prices could not be loaded for %lld items; the affected jobs are valued again next time.";
+"The valuations could not be stored. Stored jobs were not changed." = "The valuations could not be stored. Stored jobs were not changed.";
+
+/* Production statistics: blueprint copy costs from public contracts (28.11.2026) */
+"BPC costs" = "BPC costs";
+"Jobs with a copy without any public contract offer, counted with 0 ISK: %lld" = "Jobs with a copy without any public contract offer, counted with 0 ISK: %lld";
+"Only manufacturing jobs use blueprint copies." = "Only manufacturing jobs use blueprint copies.";
+"Jobs with a copy (or a blueprint no longer in the snapshots): expected cost per run of your own invention if you invent this blueprint, otherwise the average public contract price per run of single copies; × job runs. Originals cost nothing." = "Jobs with a copy (or a blueprint no longer in the snapshots): expected cost per run of your own invention if you invent this blueprint, otherwise the average public contract price per run of single copies; × job runs. Originals cost nothing.";
+"Unknown: the public contracts index is not complete and fresh yet." = "Unknown: the public contracts index is not complete and fresh yet.";
+"Jobs without BPC costs: %lld" = "Jobs without BPC costs: %lld";
+"Jobs with a copy but no public contract offer (counted with 0 ISK): %lld" = "Jobs with a copy but no public contract offer (counted with 0 ISK): %lld";
+"The public contracts index is not complete and fresh yet; blueprint copy costs and gross profits of manufacturing jobs wait for it." = "The public contracts index is not complete and fresh yet; blueprint copy costs and gross profits of manufacturing jobs wait for it.";
+
+/* Production statistics: own production costs, chain gross profit (28.11.2026) */
+"Gross profit (chain)" = "Gross profit (chain)";
+"With own production costs: ≈ %@ ISK" = "With own production costs: ≈ %@ ISK";
+"Like the market gross profit, but materials you produced yourself count at your own production costs (all your earlier own jobs of that material, including their materials, job and BPC costs). Not summed, because those materials have their own rows." = "Like the market gross profit, but materials you produced yourself count at your own production costs (all your earlier own jobs of that material, including their materials, job and BPC costs). Not summed, because those materials have their own rows.";
+"Jobs waiting for the valuation or BPC costs of their own intermediate products: %lld" = "Jobs waiting for the valuation or BPC costs of their own intermediate products: %lld";
+
+/* Production statistics: structure bonus, own sale prices, invention costs (28.11.2026) */
+"Jobs with your own sale price: %lld of %lld" = "Jobs with your own sale price: %lld of %lld";
+"Jobs with your own sale price: %lld" = "Jobs with your own sale price: %lld";
+"Jobs without a configured structure for their facility (valued without structure or rig bonus): %lld" = "Jobs without a configured structure for their facility (valued without structure or rig bonus): %lld";
+
+/* Hub opportunities: BPC contract median allocation and minimum-value sliders (28.11.2026) */
+"Minimum values" = "Minimum values";
+"Minimum ROI, ISK per hour and profit use the market figures of the visible table, including the row's Runs, ME and TE. The switch chooses whether the profit slider compares the profit of the row or its daily profit potential. Drag a slider for steps or type an exact value. 0 disables a filter and keeps unavailable values visible; a positive value shows only rows whose known value reaches it." = "Minimum ROI, ISK per hour and profit use the market figures of the visible table, including the row's Runs, ME and TE. The switch chooses whether the profit slider compares the profit of the row or its daily profit potential. Drag a slider for steps or type an exact value. 0 disables a filter and keeps unavailable values visible; a positive value shows only rows whose known value reaches it.";
+"Minimum ROI" = "Minimum ROI";
+"Minimum ISK / h" = "Minimum ISK / h";
+"Profit filter" = "Profit filter";
+"Choose which figure the profit slider compares: the profit of the row or its daily profit potential." = "Choose which figure the profit slider compares: the profit of the row or its daily profit potential.";
+"Minimum profit" = "Minimum profit";
+"Minimum daily profit potential" = "Minimum daily profit potential";
+"0 disables a filter. A positive value hides rows without a known value." = "0 disables a filter. A positive value hides rows without a known value.";
+"Market material replacement value, installation, Profile logistics, sales tax and broker fee are applied automatically from the saved scan and Profile. Blueprint allocation is optional: when enabled, every manufacturing row without its own BPC route is charged the median price per run of the BPC contracts in the selected contract regions; without such a contract the row is calculated without a Blueprint share and marked as BPC cost missing. Reactions have no Blueprint allocation. Maximum material purchases limits only new wallet cash for material shortfalls; Warehouse stock keeps its replacement value but does not consume this limit. Missing market, Warehouse, volume, fee or logistics data remains unavailable and is never replaced by zero." = "Market material replacement value, installation, Profile logistics, sales tax and broker fee are applied automatically from the saved scan and Profile. Blueprint allocation is optional: when enabled, every manufacturing row without its own BPC route is charged the median price per run of the BPC contracts in the selected contract regions; without such a contract the row is calculated without a Blueprint share and marked as BPC cost missing. Reactions have no Blueprint allocation. Maximum material purchases limits only new wallet cash for material shortfalls; Warehouse stock keeps its replacement value but does not consume this limit. Missing market, Warehouse, volume, fee or logistics data remains unavailable and is never replaced by zero.";
+"Tech II/III, Loyalty Store, Faction and Storyline Blueprints exist only as BPCs. Their acquisition is priced with the cheapest available route: expected invention cost (Tech II/III), the cheapest attributable BPC contracts in the selected contract regions, or the Loyalty Store when a character has enough LP (ISK cost, required items and LP at the self-calculated LP value). Enable this when you already own the BPCs; the acquisition is then not priced and the optional Blueprint allocation (median of the BPC contracts) applies instead." = "Tech II/III, Loyalty Store, Faction and Storyline Blueprints exist only as BPCs. Their acquisition is priced with the cheapest available route: expected invention cost (Tech II/III), the cheapest attributable BPC contracts in the selected contract regions, or the Loyalty Store when a character has enough LP (ISK cost, required items and LP at the self-calculated LP value). Enable this when you already own the BPCs; the acquisition is then not priced and the optional Blueprint allocation (median of the BPC contracts) applies instead.";
+"Charges every manufacturing row without its own BPC route the median price per run of the BPC contracts in the selected contract regions, times the row's runs. Tech II/III, Loyalty Store, Faction and Storyline Blueprints keep their cheapest route. Without a BPC contract the row is calculated without a Blueprint share and marked as BPC cost missing." = "Charges every manufacturing row without its own BPC route the median price per run of the BPC contracts in the selected contract regions, times the row's runs. Tech II/III, Loyalty Store, Faction and Storyline Blueprints keep their cheapest route. Without a BPC contract the row is calculated without a Blueprint share and marked as BPC cost missing.";
+"Median price per run of the BPC contracts in the selected contract regions. Rows without a contract are marked as BPC cost missing." = "Median price per run of the BPC contracts in the selected contract regions. Rows without a contract are marked as BPC cost missing.";
+"BPC cost missing" = "BPC cost missing";
+"BPC cost missing: no attributable BPC contract for this Blueprint in the selected contract regions. The row is calculated without a Blueprint share, so cost is too low and profit, ROI and ISK rates are too high." = "BPC cost missing: no attributable BPC contract for this Blueprint in the selected contract regions. The row is calculated without a Blueprint share, so cost is too low and profit, ROI and ISK rates are too high.";
+"Includes %@ Blueprint allocation: median %@ per run from %lld BPC contract(s) × %lld runs." = "Includes %@ Blueprint allocation: median %@ per run from %lld BPC contract(s) × %lld runs.";
+"≈ Provisional: the Public Contracts index is still incomplete." = "≈ Provisional: the Public Contracts index is still incomplete.";
+"Total cost: material replacement value plus installation, the Blueprint share and both required Profile logistics legs. Tech II/III, Loyalty Store, Faction and Storyline Blueprints add the cheapest available acquisition (expected invention cost, BPC contracts in the selected contract regions or the Loyalty Store with own LP), charged for the used runs; without a route the cost stays unavailable. Other Blueprints use the optional Blueprint allocation: the median price per run of the BPC contracts; without a contract the row is marked as BPC cost missing. Warehouse stock keeps its replacement value; only the shortfall consumes purchase cash. Click to sort." = "Total cost: material replacement value plus installation, the Blueprint share and both required Profile logistics legs. Tech II/III, Loyalty Store, Faction and Storyline Blueprints add the cheapest available acquisition (expected invention cost, BPC contracts in the selected contract regions or the Loyalty Store with own LP), charged for the used runs; without a route the cost stays unavailable. Other Blueprints use the optional Blueprint allocation: the median price per run of the BPC contracts; without a contract the row is marked as BPC cost missing. Warehouse stock keeps its replacement value; only the shortfall consumes purchase cash. Click to sort.";
+"Ordinary manufacturing Blueprints are excluded unless Blueprint allocation is enabled under Costs and budget; it then uses the median price per run of BPC contracts in the selected contract regions. Without such a contract the row is calculated without a Blueprint share and marked as BPC cost missing. Reactions do not use Blueprint allocation. Logistics, installation, sales tax and broker fee use the saved Profile configuration automatically." = "Ordinary manufacturing Blueprints are excluded unless Blueprint allocation is enabled under Costs and budget; it then uses the median price per run of BPC contracts in the selected contract regions. Without such a contract the row is calculated without a Blueprint share and marked as BPC cost missing. Reactions do not use Blueprint allocation. Logistics, installation, sales tax and broker fee use the saved Profile configuration automatically.";
+"median of the BPC contracts" = "median of the BPC contracts";
+
+/* Hub opportunities: Blueprint availability filter (28.11.2026) */
+"Blueprint" = "Blueprint";
+"All blueprints" = "All blueprints";
+"Blueprint available" = "Blueprint available";
+"Blueprint missing" = "Blueprint missing";
+"Available: a BPO sell order at the Main Hub, an own BPO or BPC of any character, or a BPC or BPO contract in the selected contract regions. Missing: none of the three. Invention and Loyalty Store do not count." = "Available: a BPO sell order at the Main Hub, an own BPO or BPC of any character, or a BPC or BPO contract in the selected contract regions. Missing: none of the three. Invention and Loyalty Store do not count.";
+"Value limits rows by their already calculated profit state. Blueprint keeps rows whose Blueprint is offered at the Main Hub market, owned or on a public contract, or only rows where it is missing in all three; rows whose sources are not loaded appear only under All blueprints. Minimum average daily demand uses the known multi-day average: zero disables the threshold and keeps unavailable averages; a positive number accepts only known averages at or above it. Sorting remains controlled by the clickable table headings and missing values stay distinct from zero." = "Value limits rows by their already calculated profit state. Blueprint keeps rows whose Blueprint is offered at the Main Hub market, owned or on a public contract, or only rows where it is missing in all three; rows whose sources are not loaded appear only under All blueprints. Minimum average daily demand uses the known multi-day average: zero disables the threshold and keeps unavailable averages; a positive number accepts only known averages at or above it. Sorting remains controlled by the clickable table headings and missing values stay distinct from zero.";
+"Main Hub scan" = "Main Hub scan";
+"Blueprint sync" = "Blueprint sync";
+"contract index" = "contract index";
+"Not loaded: %@. Affected rows appear only under All blueprints." = "Not loaded: %@. Affected rows appear only under All blueprints.";
+"Main Hub market (BPO)" = "Main Hub market (BPO)";
+"own Blueprints" = "own Blueprints";
+"public contracts" = "public contracts";
+"Blueprint available: %@." = "Blueprint available: %@.";
+"Blueprint missing: no BPO at the Main Hub market, no own BPO or BPC and no BPC or BPO contract in the selected contract regions." = "Blueprint missing: no BPO at the Main Hub market, no own BPO or BPC and no BPC or BPO contract in the selected contract regions.";
+"Blueprint availability unknown: not every source is loaded." = "Blueprint availability unknown: not every source is loaded.";
+
+/* JF-Service-Routen (28.11.2026) */
+"%@ has a collateral of %@ ISK per unit and exceeds the %@ ISK collateral limit of one contract. Arrange this transport manually." = "%@ has a collateral of %@ ISK per unit and exceeds the %@ ISK collateral limit of one contract. Arrange this transport manually.";
+"The collateral limit of the Jump Freighter service route is invalid." = "The collateral limit of the Jump Freighter service route is invalid.";
+"%@ is automatically split into %@ contracts to stay within %@ m³ and %@ ISK collateral per contract." = "%@ is automatically split into %@ contracts to stay within %@ m³ and %@ ISK collateral per contract.";
+"No matching Jump Freighter service route offers rush; the fallback prices apply without rush." = "No matching Jump Freighter service route offers rush; the fallback prices apply without rush.";
+"The solar system of a hub on this route is unknown, so no Jump Freighter service route can match, and the fallback prices are incomplete." = "The solar system of a hub on this route is unknown, so no Jump Freighter service route can match, and the fallback prices are incomplete.";
+"Rush is requested, but no matching Jump Freighter service route offers rush, and the fallback prices are incomplete." = "Rush is requested, but no matching Jump Freighter service route offers rush, and the fallback prices are incomplete.";
+"No active Jump Freighter service route matches this route, and the fallback prices are incomplete." = "No active Jump Freighter service route matches this route, and the fallback prices are incomplete.";
+"Jump Freighter service %@ → %@: cheapest of %@ matching routes; per unit without minimum price or rush." = "Jump Freighter service %@ → %@: cheapest of %@ matching routes; per unit without minimum price or rush.";
+"Higher of volume or collateral" = "Higher of volume or collateral";
+"Volume plus collateral" = "Volume plus collateral";
+"Jump Freighter service routes" = "Jump Freighter service routes";
+"Enter the routes of your hauling providers. A leg or comparison market set to Jump Freighter service uses the cheapest matching active route for its cargo: the start hub's solar system must be a pickup system and the destination hub's solar system a delivery system. Without a matching route the leg's own prices apply as a fallback." = "Enter the routes of your hauling providers. A leg or comparison market set to Jump Freighter service uses the cheapest matching active route for its cargo: the start hub's solar system must be a pickup system and the destination hub's solar system a delivery system. Without a matching route the leg's own prices apply as a fallback.";
+"Charge the minimum price per contract" = "Charge the minimum price per contract";
+"Every shipment pays at least the route's minimum price per contract, and the Profile courier rounds each contract up to 1,000,000 ISK. Trade, Hub opportunities, stock sale comparison and Reactions use this default; the Planner can change it per plan in step 1." = "Every shipment pays at least the route's minimum price per contract, and the Profile courier rounds each contract up to 1,000,000 ISK. Trade, Hub opportunities, stock sale comparison and Reactions use this default; the Planner can change it per plan in step 1.";
+"Bundled freight: shipments pay only their proportional share, without minimum price and without the courier's 1,000,000 ISK rounding. A rush fee still counts in full per contract. The Planner can change it per plan in step 1." = "Bundled freight: shipments pay only their proportional share, without minimum price and without the courier's 1,000,000 ISK rounding. A rush fee still counts in full per contract. The Planner can change it per plan in step 1.";
+"New route" = "New route";
+"Edit" = "Edit";
+"Duplicate" = "Duplicate";
+"%@ (copy)" = "%@ (copy)";
+"No routes yet. Add the routes of your providers with “New route”." = "No routes yet. Add the routes of your providers with “New route”.";
+"Delete the route %@?" = "Delete the route %@?";
+"The route leaves the draft; the saved configuration changes only when you save." = "The route leaves the draft; the saved configuration changes only when you save.";
+"Active" = "Active";
+"Provider" = "Provider";
+"Route" = "Route";
+"Pickup" = "Pickup";
+"Tax" = "Tax";
+"Formula" = "Formula";
+"Max volume" = "Max volume";
+"Max collateral" = "Max collateral";
+"Rush" = "Rush";
+"Missing" = "Missing";
+"Higher value" = "Higher value";
+"Sum" = "Sum";
+"No limit" = "No limit";
+"None" = "None";
+"Unnamed route" = "Unnamed route";
+"Edit route" = "Edit route";
+"Route name" = "Route name";
+"Pickup systems" = "Pickup systems";
+"Delivery systems" = "Delivery systems";
+"Delivery = Pickup (both directions)" = "Delivery = Pickup (both directions)";
+"Prices" = "Prices";
+"Rate" = "Rate";
+"Collateral tax" = "Collateral tax";
+"Collateral limit per contract" = "Collateral limit per contract";
+"Minimum price per contract" = "Minimum price per contract";
+"Rush available" = "Rush available";
+"Rush fee per contract" = "Rush fee per contract";
+"Leave collateral limit and minimum price empty when the provider states none. The rush fee is added in full to every contract of a leg that uses rush." = "Leave collateral limit and minimum price empty when the provider states none. The rush fee is added in full to every contract of a leg that uses rush.";
+"Enter rate, collateral tax and at least one pickup and one delivery system; until then the route is not used." = "Enter rate, collateral tax and at least one pickup and one delivery system; until then the route is not used.";
+"Route calculator" = "Route calculator";
+"Simulate a contract price like the provider's calculator. Inactive routes can be selected too; cargo above a route limit is split evenly into several contracts." = "Simulate a contract price like the provider's calculator. Inactive routes can be selected too; cargo above a route limit is split evenly into several contracts.";
+"Add a route above to use the calculator." = "Add a route above to use the calculator.";
+"Select a route" = "Select a route";
+"%@ (inactive)" = "%@ (inactive)";
+"Collateral" = "Collateral";
+"Rush delivery" = "Rush delivery";
+"(unavailable for this route)" = "(unavailable for this route)";
+"Volume charge per contract" = "Volume charge per contract";
+"Collateral charge per contract" = "Collateral charge per contract";
+"Minimum price applied" = "Minimum price applied";
+"Rush per contract" = "Rush per contract";
+"Price per contract" = "Price per contract";
+"The route is incomplete." = "The route is incomplete.";
+"Rush is unavailable on this route." = "Rush is unavailable on this route.";
+"Enter a valid volume and collateral." = "Enter a valid volume and collateral.";
+"Above the volume limit of %@ m³; split into %@ contracts." = "Above the volume limit of %@ m³; split into %@ contracts.";
+"Above the collateral limit of %@; split into %@ contracts." = "Above the collateral limit of %@; split into %@ contracts.";
+"The solar system of a hub on this leg is unknown; no route can match." = "The solar system of a hub on this leg is unknown; no route can match.";
+"Matching routes: %@" = "Matching routes: %@";
+"The cheapest route for the actual cargo is used." = "The cheapest route for the actual cargo is used.";
+"No matching route offers rush; the fallback prices apply without rush." = "No matching route offers rush; the fallback prices apply without rush.";
+"No matching active route; the fallback prices below apply." = "No matching active route; the fallback prices below apply.";
+"Use rush" = "Use rush";
+"Fallback prices – apply only without a matching route" = "Fallback prices – apply only without a matching route";
+"Without a matching route each contract costs volume × rate plus collateral × percentage, without rounding or minimum price." = "Without a matching route each contract costs volume × rate plus collateral × percentage, without rounding or minimum price.";
+"Without a matching route and without complete fallback prices this leg stays unavailable." = "Without a matching route and without complete fallback prices this leg stays unavailable.";
+"Transport costs" = "Transport costs";
+"Bundled freight: proportional costs only" = "Bundled freight: proportional costs only";
+"On: this plan pays no minimum price and no 1,000,000 ISK courier rounding per contract, because the goods travel with other orders. A rush fee still counts in full." = "On: this plan pays no minimum price and no 1,000,000 ISK courier rounding per contract, because the goods travel with other orders. A rush fee still counts in full.";
+"Default in the logistics settings: bundled freight." = "Default in the logistics settings: bundled freight.";
+"Default in the logistics settings: minimum price per contract." = "Default in the logistics settings: minimum price per contract.";
+"Jump Freighter service route" = "Jump Freighter service route";
+"%@ collateral charge" = "%@ collateral charge";
+"Maximum %@ m³ per contract · oversized routes are split automatically · bundled freight: proportional share without minimum price or rounding" = "Maximum %@ m³ per contract · oversized routes are split automatically · bundled freight: proportional share without minimum price or rounding";
+"Structures, rigs, taxes and transport routes, kept outside the Planner. Service legs use the cheapest matching route. Bundled freight in step 1 drops minimum price and rounding." = "Structures, rigs, taxes and transport routes, kept outside the Planner. Service legs use the cheapest matching route. Bundled freight in step 1 drops minimum price and rounding.";
+"Each order is compared by unit price plus its transport share, without minimum price or rush. Quantities can split across locations." = "Each order is compared by unit price plus its transport share, without minimum price or rush. Quantities can split across locations.";
+"Max m³" = "Max m³";
+"Inactive" = "Inactive";
+"Max" = "Max";
+
+/* Hub opportunities: four filter columns and filter info overlay (28.11.2026) */
+"How the filters work" = "How the filters work";
+"Explanations of the filter cards. Warnings about missing or outdated data stay in the card." = "Explanations of the filter cards. Warnings about missing or outdated data stay in the card.";
+"Value limits rows by their already calculated profit state. Blueprint keeps rows whose Blueprint is offered at the Main Hub market, owned or on a public contract, or only rows where it is missing in all three; rows whose sources are not loaded appear only under All blueprints. Sorting remains controlled by the clickable table headings and missing values stay distinct from zero." = "Value limits rows by their already calculated profit state. Blueprint keeps rows whose Blueprint is offered at the Main Hub market, owned or on a public contract, or only rows where it is missing in all three; rows whose sources are not loaded appear only under All blueprints. Sorting remains controlled by the clickable table headings and missing values stay distinct from zero.";
+"Uses the known multi-day average: zero disables the threshold and keeps unavailable averages; a positive number accepts only known averages at or above it." = "Uses the known multi-day average: zero disables the threshold and keeps unavailable averages; a positive number accepts only known averages at or above it.";
+
+/* Hub opportunities: data basis overlay (29.11.2026) */
+"Data basis" = "Data basis";
+"Scan notes" = "Scan notes";
+"Explanations" = "Explanations";

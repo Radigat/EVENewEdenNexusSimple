@@ -13,7 +13,8 @@ final class HUDNavigationGroupTests: XCTestCase {
         .homeHubOpportunities, .coalitionHubOpportunities, .trade,
         .tradeLogbook, .marketStock, .doctrineStock, .stockSaleComparison,
         .publicContracts, .reactions, .moonMaterialAnalysis, .mineralPurchaseAnalysis, .items,
-        .warehouse, .blueprints, .productionBook, .netWorth, .data,
+        .warehouse, .blueprints, .productionBook, .productionStatistics,
+        .netWorth, .data,
       ]
     )
   }
@@ -26,7 +27,7 @@ final class HUDNavigationGroupTests: XCTestCase {
     XCTAssertEqual(NavigationGroup.overview.sections, [.dashboard, .netWorth])
     XCTAssertEqual(
       NavigationGroup.industry.sections,
-      [.planner, .reactions, .blueprints, .productionBook]
+      [.planner, .reactions, .blueprints, .productionBook, .productionStatistics]
     )
     XCTAssertEqual(
       NavigationGroup.opportunities.sections,

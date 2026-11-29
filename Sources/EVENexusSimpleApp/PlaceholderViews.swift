@@ -331,6 +331,9 @@ struct PlannerView: View {
   private var isRecentProductionsExpanded = false
   @State private var procurementPreferences: [Int64: MaterialProcurementPreference] = [:]
   @State private var jobSplitting = IndustryJobSplitting()
+  /// Per-plan logistics charge mode; `nil` follows the logistics settings
+  /// (owner decision 28.11.2026).
+  @State private var logisticsChargeMode: LogisticsContractChargeMode?
   @State private var historicalPlan: HistoricalPlanPresentation?
   /// Explicit target market of the draft; `nil` means not chosen (P10).
   @State private var storedPurchaseLocationIDs: Set<UUID>?
@@ -1083,6 +1086,7 @@ struct PlannerView: View {
       )
     }
     purchaseLocationsPanel
+    logisticsChargeModePanel
     Panel(title: "Production basis") {
       Text("Structures, rigs, taxes and transport routes. They are maintained outside the Planner.")
         .appFont(.caption)
@@ -4092,19 +4096,44 @@ struct PlannerView: View {
               } label: {
                 Text("Cargo volume")
               }
+              if let route = leg.route {
+                LabeledContent {
+                  Text(
+                    verbatim: route.provider.isEmpty
+                      ? route.name : "\(route.provider) · \(route.name)"
+                  )
+                } label: {
+                  Text("Jump Freighter service route")
+                }
+                LabeledContent {
+                  Text(LocalizedStringKey(route.formula.displayName))
+                } label: {
+                  Text("Formula")
+                }
+              }
               metric("Accurate collateral", leg.collateral)
               metric("Volume charge", leg.volumeCharge)
-              metric("0.5% collateral charge", leg.collateralCharge)
-              LabeledContent {
-                Text(
-                  LocalizedStringKey(
-                    leg.chargedBy == .volume ? "Cargo volume" : "Collateral"
+              metric(
+                AppLocalization.format(
+                  "%@ collateral charge",
+                  (leg.route?.collateralRate ?? logistics.collateralRate).formatted(
+                    .percent.precision(.fractionLength(0...2))
                   )
-                )
+                ),
+                leg.collateralCharge
+              )
+              LabeledContent {
+                Text(Self.chargeBasisText(leg.chargedBy))
               } label: {
                 Text("Charged by")
               }
+              if let minimumPrice = leg.minimumPrice {
+                metric("Minimum price per contract", minimumPrice)
+              }
               metric("Before rounding", leg.unroundedCharge)
+              if let rushCharge = leg.rushCharge {
+                metric("Rush", rushCharge)
+              }
               metric("Rounded contract", leg.roundedCharge)
             }
             .padding(.top, DesignTokens.spacingMD)
@@ -4136,19 +4165,32 @@ struct PlannerView: View {
       }
       metric("Total logistics", logistics.total)
       Text(
-        logistics.roundingIncrement > 0
+        logistics.chargeMode == .bundledShare
           ? AppLocalization.format(
-            "Maximum %@ m³ per contract · oversized routes are split automatically · each contract is rounded up in %@ steps",
-            logistics.maximumContractVolumeM3.formatted(),
-            formatISK(logistics.roundingIncrement)
-          )
-          : AppLocalization.format(
-            "Maximum %@ m³ per contract · oversized routes are split automatically · Jump Freighter service without rounding",
+            "Maximum %@ m³ per contract · oversized routes are split automatically · bundled freight: proportional share without minimum price or rounding",
             logistics.maximumContractVolumeM3.formatted()
           )
+          : logistics.roundingIncrement > 0
+            ? AppLocalization.format(
+              "Maximum %@ m³ per contract · oversized routes are split automatically · each contract is rounded up in %@ steps",
+              logistics.maximumContractVolumeM3.formatted(),
+              formatISK(logistics.roundingIncrement)
+            )
+            : AppLocalization.format(
+              "Maximum %@ m³ per contract · oversized routes are split automatically · Jump Freighter service without rounding",
+              logistics.maximumContractVolumeM3.formatted()
+            )
       )
       .appFont(.caption)
       .foregroundStyle(DesignTokens.textSecondary)
+    }
+  }
+
+  static func chargeBasisText(_ basis: LogisticsChargeBasis) -> LocalizedStringKey {
+    switch basis {
+    case .volume: "Cargo volume"
+    case .collateral: "Collateral"
+    case .minimumPrice: "Minimum price"
     }
   }
 
@@ -5707,6 +5749,11 @@ struct PlannerView: View {
       }
       ?? runtime.plan?.jobSplitting
       ?? IndustryJobSplitting()
+    logisticsChargeMode =
+      (try? modelContext.appSettingValue(
+        for: AppSettingKey.plannerLogisticsChargeModeDraft
+      )).flatMap { $0 }.flatMap(LogisticsContractChargeMode.init(rawValue:))
+      ?? runtime.plan?.logisticsChargeMode
     if let stored = try? modelContext.appSettingValue(
       for: AppSettingKey.plannerAllianceSaleDraft
     ), let data = stored.data(using: .utf8),
@@ -5813,8 +5860,9 @@ struct PlannerView: View {
 
   private func applyPlannerLaunchRequestIfNeeded() {
     guard let request = launchRequest else { return }
-    // "Add to Planner" always appends to an existing draft (owner decision
-    // 24.10.2026); only an empty Planner starts from the handed-off line.
+    // The hub-opportunity hammer always appends to an existing draft (owner
+    // decisions 24.10. and 29.11.2026); only an empty Planner starts from the
+    // handed-off line.
     applyPlannerLaunchRequest(
       request,
       mode: PlannerLaunchInputPolicy.mode(
@@ -6684,6 +6732,55 @@ struct PlannerView: View {
     .disabled(runtime.isWorking)
   }
 
+  /// The charge mode this plan calculates with: its own choice or the
+  /// default of the logistics settings.
+  private var effectiveLogisticsChargeMode: LogisticsContractChargeMode {
+    logisticsChargeMode ?? runtime.productionBasis.logistics.contractChargeMode
+  }
+
+  /// Step 1 switch "bundled freight" (owner decision 28.11.2026).
+  private var logisticsChargeModePanel: some View {
+    Panel(title: "Transport costs") {
+      Toggle(
+        "Bundled freight: proportional costs only",
+        isOn: Binding(
+          get: { effectiveLogisticsChargeMode == .bundledShare },
+          set: { setLogisticsChargeMode($0 ? .bundledShare : .singleContract) }
+        )
+      )
+      .accessibilityIdentifier("planner.logistics.bundled-freight")
+      Text(
+        "On: this plan pays no minimum price and no 1,000,000 ISK courier rounding per contract, because the goods travel with other orders. A rush fee still counts in full."
+      )
+      .appFont(.caption)
+      .foregroundStyle(DesignTokens.textSecondary)
+      .fixedSize(horizontal: false, vertical: true)
+      Text(
+        runtime.productionBasis.logistics.contractChargeMode == .bundledShare
+          ? "Default in the logistics settings: bundled freight."
+          : "Default in the logistics settings: minimum price per contract."
+      )
+      .appFont(.caption)
+      .foregroundStyle(DesignTokens.textSecondary)
+    }
+    .disabled(runtime.isWorking)
+  }
+
+  private func setLogisticsChargeMode(_ mode: LogisticsContractChargeMode) {
+    guard logisticsChargeMode != mode else { return }
+    logisticsChargeMode = mode
+    do {
+      try modelContext.upsertAppSetting(
+        key: AppSettingKey.plannerLogisticsChargeModeDraft,
+        value: mode.rawValue
+      )
+      try modelContext.save()
+    } catch {
+      modelContext.rollback()
+      persistenceError = error.localizedDescription
+    }
+  }
+
   private func jobSplittingBinding(
     _ keyPath: WritableKeyPath<IndustryJobSplitting, Bool>
   ) -> Binding<Bool> {
@@ -6805,6 +6902,7 @@ struct PlannerView: View {
       ownedEfficiencyOptions: blueprintOwnedEfficiencyOptionIDs,
       handedOffBlueprintTypeIDs: Set(handedOffBlueprintSupplyPlans.keys),
       jobSplitting: jobSplitting,
+      logisticsChargeMode: effectiveLogisticsChargeMode,
       productCharacters: chosenProductCharacters
     )
   }
@@ -6923,6 +7021,7 @@ struct PlannerView: View {
         usesExactPlannerPreferences: true,
         automaticSupply: automaticSupply,
         minimumBlueprintRuns: minimumBlueprintRuns,
+        logisticsChargeMode: logisticsChargeMode,
         session: session
       )
     }
@@ -7056,6 +7155,7 @@ struct PlannerView: View {
     let manualPreferences = procurementPreferences
     let manualTypeIDs = Set(manualPreferences.keys)
     let requestedJobSplitting = jobSplitting
+    let requestedLogisticsChargeMode = logisticsChargeMode
     let authorizationPayloads = storedCharacters.map(\.authorizationSnapshot)
     let capabilityPayloads = storedCharacters.compactMap(\.capabilitySnapshot)
     consolidation.updateESIStock(assetWarehouse.availability(targetQuantities: targetQuantities).allocatableQuantities, known: !assetWarehouse.snapshotIDs.isEmpty && assetWarehouse.stockRelevantSourceStates.allSatisfy { $0 == .fresh })
@@ -7167,6 +7267,7 @@ struct PlannerView: View {
         manualSupplyTypeIDs: manualTypeIDs,
         formulaShipments: request.basis.formulaShipments,
         stockReferenceProductionCost: request.stockReferenceProductionCost,
+        logisticsChargeMode: requestedLogisticsChargeMode,
         session: session
       )
       return PlannerCalculationStepResult(
@@ -11303,5 +11404,6 @@ private struct PlannerAutomaticCalculationKey: Equatable {
   var ownedEfficiencyOptions: [Int64: String]
   var handedOffBlueprintTypeIDs: Set<Int64>
   var jobSplitting: IndustryJobSplitting
+  var logisticsChargeMode: LogisticsContractChargeMode
   var productCharacters: [String: Int64]
 }

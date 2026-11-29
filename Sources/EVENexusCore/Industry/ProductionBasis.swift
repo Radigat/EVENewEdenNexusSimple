@@ -2505,6 +2505,19 @@ public struct LogisticsConfiguration: Codable, Equatable, Sendable {
   public var hubTransport: HubTransportConfiguration
   /// Routes from comparison markets to the Home Hub; used by the Planner.
   public var marketRoutes: [MarketTransportSetting]? = nil
+  /// Published Jump Freighter service routes (owner request 28.11.2026). A
+  /// leg or market set to Jump Freighter service uses the cheapest matching
+  /// active route; its own prices remain the fallback without a match.
+  public var serviceRoutes: [JumpFreighterServiceRoute] = []
+  /// Default for all areas: pay every contract on its own (minimum price,
+  /// courier rounding) or only the proportional share of bundled freight.
+  /// The Planner may override it per plan.
+  public var contractChargeMode: LogisticsContractChargeMode = .singleContract
+  /// Hub and market solar systems, filled by
+  /// `ProductionBasis.resolvedLogistics` for pricing and frozen with
+  /// opportunity scans. Never edited and never stored in the Production
+  /// Basis itself; `nil` matches no service route.
+  public var resolvedHubSystems: LogisticsHubSystems? = nil
   public var ruleVersion: String
 
   public init(
@@ -2557,7 +2570,8 @@ public struct LogisticsConfiguration: Codable, Equatable, Sendable {
     case isEnabled, includeInboundMaterials, includeOutboundProducts
     case productionLocationName, marketLocationName, homeTradeHub
     case iskPerCubicMeter, maximumContractVolumeM3, jumpFreighter, hubTransport
-    case marketRoutes, ruleVersion
+    case marketRoutes, serviceRoutes, contractChargeMode, resolvedHubSystems
+    case ruleVersion
   }
 
   public init(from decoder: Decoder) throws {
@@ -2592,6 +2606,20 @@ public struct LogisticsConfiguration: Codable, Equatable, Sendable {
     marketRoutes = try container.decodeIfPresent(
       [MarketTransportSetting].self,
       forKey: .marketRoutes
+    )
+    serviceRoutes =
+      try container.decodeIfPresent(
+        [JumpFreighterServiceRoute].self,
+        forKey: .serviceRoutes
+      ) ?? []
+    contractChargeMode =
+      try container.decodeIfPresent(
+        LogisticsContractChargeMode.self,
+        forKey: .contractChargeMode
+      ) ?? .singleContract
+    resolvedHubSystems = try container.decodeIfPresent(
+      LogisticsHubSystems.self,
+      forKey: .resolvedHubSystems
     )
     ruleVersion =
       try container.decodeIfPresent(String.self, forKey: .ruleVersion) ?? Self.ruleVersion
@@ -3316,6 +3344,34 @@ public struct ProductionBasis: Identifiable, Codable, Equatable, Sendable {
       options.append(market)
     }
     return options
+  }
+
+  /// Solar systems of the hubs and comparison markets for matching Jump
+  /// Freighter service routes (owner decision 28.11.2026).
+  public var logisticsHubSystems: LogisticsHubSystems {
+    LogisticsHubSystems(
+      main: mainTradingLocation?.location.solarSystemID,
+      home: homeTradingLocation?.location.solarSystemID,
+      coalition: coalitionTradingLocation?.location.solarSystemID,
+      markets: Dictionary(
+        comparisonPurchaseLocations.compactMap { market in
+          market.location.solarSystemID.map { (market.id, $0) }
+        },
+        uniquingKeysWith: { first, _ in first }
+      )
+    )
+  }
+
+  /// The logistics settings ready for pricing: hub systems resolved and,
+  /// for the Planner, the per-plan charge mode applied. Never store this
+  /// value back into the Production Basis.
+  public func resolvedLogistics(
+    chargeMode: LogisticsContractChargeMode? = nil
+  ) -> LogisticsConfiguration {
+    var configuration = logistics
+    configuration.resolvedHubSystems = logisticsHubSystems
+    if let chargeMode { configuration.contractChargeMode = chargeMode }
+    return configuration
   }
 
   public var marketHubSnapshots: [MarketHubConfigurationSnapshot] {
