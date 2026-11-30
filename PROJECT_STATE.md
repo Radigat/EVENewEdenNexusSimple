@@ -157,9 +157,23 @@ Der Eigentümer hat die Korrektur am 19.10.2026 mit dem signierten Build
 `~/Developer/EVE New Eden Nexus Builds/2026-10-19-debug-8961e00-bplocations/`
 live geprüft: Die Standorte werden korrekt angezeigt.
 
-## Git-Stand (20.11.2026)
+## Git-Stand (30.11.2026)
 
-- `origin/main` steht seit dem Push vom 20.11.2026 auf `c83f726`. Am
+- `origin/main` steht seit dem Push vom 30.11.2026 auf `413fa3f`; mit ihm
+  ging `2e4a12b` (Logistik mit JF-Services oder eigenem Jump Freighter),
+  davor lag es auf `bbee582`. Die Commits nach `c83f726` gingen einzeln nach
+  `origin/main`; Einzelheiten im [dev-diary.md](dev-diary.md).
+- **CI grün mit `413fa3f`:** Lauf `46389667301` (`macos-15`, Swift 6.1.2)
+  mit 1.160 Swift-Testing-Tests, den XCTest-Suiten und der
+  Planer-Info-Prüfung; zwei Tests wie vorgesehen übersprungen (Real-SDE-
+  Vergleich, 90-Tage-Messung).
+- **CI rot von `7f27f03` bis `bbee582` (29./30.11.2026):** Jeder Lauf brach
+  beim Übersetzen ab, weil Swift 6.1.2 die Literal-Summe in
+  `ProductionStatisticsTests.swift:427` nicht in vertretbarer Zeit prüfen
+  konnte; Tests liefen in dieser Zeit im CI nicht. Korrektur `413fa3f`
+  (Summe in Schritten, nur Testcode). Einzelheiten im
+  [dev-diary.md](dev-diary.md), Eintrag vom 30.11.2026.
+- Am 20.11.2026 ging `origin/main` auf `c83f726`. Am
   20.11.2026 gingen die Reaktionsgeschwindigkeits-Commits `831fca1`,
   `48357ea`, `f1a8eb7`, `52688ec` und `6ff37cc` sowie die CI-Korrekturen
   `957b693`, `a8ceec5` und `c83f726` nach `origin/main`; davor lag es auf
