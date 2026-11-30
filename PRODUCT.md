@@ -346,7 +346,11 @@ von der Fensterhöhe und dem gewählten Seiteninhalt unabhängig. Auch ein breit
 Seiteninhalt verändert weder ihre horizontale Position noch ihre Breite; die
 Auswahl bleibt vollständig innerhalb der Detailspalte. Der Seiteninhalt scrollt
 darunter. Bei ausreichender Breite erscheinen Reiter; bei wenig Platz bleibt die
-bestehende kompakte Menüauswahl verfügbar.
+bestehende kompakte Menüauswahl verfügbar. Die Seiten „Allgemein“, „SDE“, „ESI“,
+„Industrieeinstellungen“ und „Markteinstellungen“ füllen die Breite der
+Detailspalte; ihr Scrollbalken liegt am rechten Fensterrand. „Logistik“ begrenzt
+den Inhalt auf 1.280 Punkte und zeigt ihn mittig, der Scrollbalken liegt
+ebenfalls am Rand.
 
 Aufgelöste EVE-Items mit positiver Type-ID verwenden zusätzlich die gemeinsame
 Darstellung `EVEItemText`: Ein kleines, vom offiziellen EVE-Bilddienst geladenes

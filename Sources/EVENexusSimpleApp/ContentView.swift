@@ -5057,7 +5057,7 @@ struct DataSettingsNavigationBar: View {
   }
 }
 
-private struct GeneralSettingsView: View {
+struct GeneralSettingsView: View {
   @AppStorage(AppLanguage.storageKey, store: AppDefaults.store)
   private var storedLanguage = AppLanguage.defaultLanguage.rawValue
   @AppStorage(AppTextSize.storageKey, store: AppDefaults.store)
@@ -5192,7 +5192,10 @@ private struct GeneralSettingsView: View {
         ConsolidationBackupView()
       }
       .padding(DesignTokens.spacingLG)
-      .frame(maxWidth: 1_600, alignment: .leading)
+      // A vertical ScrollView takes its content's width. A fixed cap left
+      // the scroll bar mid-window on wide screens; the page now fills the
+      // detail column like the other settings pages.
+      .frame(maxWidth: .infinity, alignment: .leading)
     }
     .navigationTitle(AppLocalization.text("General Settings"))
   }

@@ -1158,6 +1158,61 @@ struct RuntimeFeatureStateTests {
     }
   }
 
+  /// A vertical ScrollView takes its content's width. The general settings
+  /// page once capped that width at 1,600 pt, which left the scroll bar in
+  /// the middle of wide windows (owner report 29.11.2026).
+  @Test
+  func generalSettingsScrollViewFillsTheDetailColumn() throws {
+    let schema = Schema(versionedSchema: EVENexusSchemaV3.self)
+    let container = try ModelContainer(
+      for: schema,
+      configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)]
+    )
+    let marker = NSView()
+    let page = NSView()
+    let controller = NSHostingController(
+      rootView: NavigationSplitView {
+        Text("Navigation").navigationSplitViewColumnWidth(220)
+      } detail: {
+        SettingsWorkspaceLayout {
+          DataSettingsNavigationBar(selection: .constant(.general))
+            .background(SettingsNavigationFrameProbe(view: marker))
+        } content: {
+          // The background takes the frame of the page's ScrollView.
+          GeneralSettingsView()
+            .background(SettingsNavigationFrameProbe(view: page))
+        }
+      }
+      .environment(RuntimeState(startBackgroundServices: false))
+      .environmentObject(ConsolidationController())
+      .modelContainer(container)
+      .environment(\.locale, Locale(identifier: "de"))
+    )
+    let window = NSWindow(
+      contentRect: NSRect(x: 0, y: 0, width: 1_280, height: 760),
+      styleMask: [.titled, .resizable, .fullSizeContentView],
+      backing: .buffered,
+      defer: false
+    )
+    window.isReleasedWhenClosed = false
+    window.contentViewController = controller
+    defer { window.close() }
+
+    for size in [NSSize(width: 3_000, height: 1_300), NSSize(width: 900, height: 540)] {
+      window.setContentSize(size)
+      controller.view.layoutSubtreeIfNeeded()
+      drainMainRunLoop()
+      controller.view.layoutSubtreeIfNeeded()
+
+      let navigation = marker.convert(marker.bounds, to: nil)
+      let pageFrame = page.convert(page.bounds, to: nil)
+      #expect(page.window === window)
+      #expect(navigation.width > 600)
+      #expect(abs(pageFrame.minX - navigation.minX) <= 1)
+      #expect(abs(pageFrame.maxX - navigation.maxX) <= 1)
+    }
+  }
+
   @Test
   func settingsNavigationStaysBelowNativeToolbar() {
     let marker = NSView()
