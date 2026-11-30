@@ -1945,6 +1945,17 @@ in der Karte **Kosten und Budget**, standardmäßig an):
   markierbarem Text. Die Kosten-Erklärung zeigt:
   - oben Gesamtkosten, Material und Installation, darunter Bauplan und
     Logistik;
+  - **Verkauf am Markt** (Eigentümerentscheid 29.11.2026): die Kette
+    `Erlös − Verkaufssteuer − Brokergebühr = Nettoerlös` und
+    `Nettoerlös − Gesamtkosten = Gewinn` mit den Werten der Zeile. Darunter
+    der Hinweis, dass jedes Produkt als Sell-Order am gezeigten Hub (Main,
+    Home oder Coalition) zum aktuell niedrigsten Verkaufspreis eingestellt
+    wird, kein Direktverkauf an Buy-Orders. Verkaufssteuer und Brokergebühr
+    fallen einmal zu den Sätzen aus dem Profil dieses Hubs an.
+    Preisänderungen der Order (jede kostet erneut Gebühr), Konkurrenz und
+    Wartezeit bis zum Verkauf sind nicht eingerechnet. Fehlende Werte bleiben
+    „—“. Die Spalte Kosten und der ROI enthalten die Verkaufsgebühren
+    weiterhin nicht;
   - eine Liste aller Eingangsstoffe der Zeile mit kopierbarem Namen, Menge,
     Stückpreis, Gesamtpreis und Bezug („Gekauft“ oder „Eigenbau“). Alle
     Spalten sind sortierbar, Standard ist der Gesamtpreis absteigend.
@@ -2811,7 +2822,9 @@ Jeder Spaltenkopf der Chancentabelle erklärt seine Berechnung im Mouse-Over.
 Der Bruttoerlös ist der niedrigste aktive Verkaufsorderpreis am exakten Main
 Hub mal vollständiger Szenarioausgabe. Verkaufssteuer und Brokergebühr stammen
 aus dem konfigurierten Main-Hub-Händlerprofil und werden vom Bruttoerlös
-abgezogen. `Gewinn = Bruttoerlös − Verkaufssteuer − Brokergebühr −
+abgezogen. Gerechnet wird also mit einer Sell-Order am Hub, nicht mit einem
+Direktverkauf an Buy-Orders; die Kosten-Erklärung zeigt die Kette unter
+**Verkauf am Markt**. `Gewinn = Bruttoerlös − Verkaufssteuer − Brokergebühr −
 Gesamtkosten`; das tägliche Gewinnpotenzial ist `Gewinn / produzierte Einheiten
 × Minimum(produzierte Einheiten, aktuell beobachteter Tagesbedarf)`. Es
 entspricht bei ausreichendem Tagesbedarf höchstens dem Gewinn der gewählten

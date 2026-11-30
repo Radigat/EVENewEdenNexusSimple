@@ -1439,3 +1439,29 @@ der Betrag rot. Für Gelb gibt es einen eigenen Farbton, weil der bisherige
 Hinweiston orange ist. Die Regel gilt über die gemeinsame Beschaffungsrechnung
 auch für Dashboard Top 5, Doktrin-Bedarf und Lagerverkauf-Abgleich. Der Planer
 ist unverändert.
+
+### Ergänzung 29.11.2026: Hub-Chancen – Verkauf am Markt im Kosten-Popover
+
+Anlass: Screenshot der Home-Hub-Chancen mit offenem Kosten-Popover
+(„Einherji I“). Der Eigentümer vermisste die Kosten für das Einstellen am
+Markt und wollte geklärt haben, dass alles, was für Main oder Home Hub gebaut
+wird, am Markt eingestellt werden muss. Befund: Die Hub-Chancen rechnen den
+Erlös bereits als Sell-Order zum niedrigsten aktiven Verkaufspreis am
+gezeigten Hub und ziehen Verkaufssteuer und Brokergebühr vom Gewinn ab
+(100.000.000 − 4.200.000 − 5.000.000 − 51.156.039 = 39.643.961 ISK); sichtbar
+war das nur in den Spalten und deren Mouse-Over, nicht im Kosten-Popover.
+
+Eigentümerentscheide per Rückfrage:
+
+1. Darstellung als eigener Abschnitt „Verkauf am Markt“ im Kosten-Popover mit
+   Erlös, Verkaufssteuer, Brokergebühr, Nettoerlös, Gesamtkosten und Gewinn
+   sowie dem Hinweis „Sell-Order am Hub, kein Direktverkauf“. Die Spalte
+   Kosten und der ROI bleiben unverändert (Verkaufsgebühren nicht in den
+   Kosten).
+2. Gebühren für Preisänderungen der Sell-Order werden nicht eingerechnet, aber
+   im Hinweis ausdrücklich genannt.
+
+Von Claude festgelegt: Der Abschnitt steht direkt unter der Kostenzeile,
+vor der Materialliste. Der Hinweis nennt den gezeigten Hub (Main, Home oder
+Coalition) über dieselbe Hub-Anpassung wie die Spaltenhilfen. Fehlende Werte
+bleiben „—“. Rechenregeln sind unverändert.

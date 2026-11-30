@@ -2253,6 +2253,10 @@
 "Built" = "Built";
 "Total cost %@ · Materials %@ · Installation %@" = "Total cost %@ · Materials %@ · Installation %@";
 "Blueprint %@ · Logistics %@" = "Blueprint %@ · Logistics %@";
+"Sale on the market" = "Sale on the market";
+"Revenue %@ − sales tax %@ − broker fee %@ = net revenue %@" = "Revenue %@ − sales tax %@ − broker fee %@ = net revenue %@";
+"Net revenue %@ − total cost %@ = profit %@" = "Net revenue %@ − total cost %@ = profit %@";
+"Every product is listed as a sell order at the Main Hub at the current lowest sell price; there is no direct sale to buy orders. Sales tax and broker fee are charged once at the rates of this hub's Profile. Price changes, which charge a fee again, competition and time to sale are not included." = "Every product is listed as a sell order at the Main Hub at the current lowest sell price; there is no direct sale to buy orders. Sales tax and broker fee are charged once at the rates of this hub's Profile. Price changes, which charge a fee again, competition and time to sale are not included.";
 "%lld item(s) copied for EVE Multibuy." = "%lld item(s) copied for EVE Multibuy.";
 "The shopping list could not be copied to the clipboard." = "The shopping list could not be copied to the clipboard.";
 "Shopping list" = "Shopping list";

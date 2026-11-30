@@ -1956,6 +1956,7 @@ struct ManufacturingOpportunitiesView: View {
     return OpportunityCostBreakdown(
       summary: summary,
       secondarySummary: secondary,
+      sale: OpportunityMarketSaleSummary.make(costs: costs, role: hubRole),
       lines: ManufacturingOpportunityMaterialCostLine.lines(for: row),
       notes: [buildText] + [costCellHelp(row, costs)].compactMap { $0 },
       shoppingList: shoppingList,
@@ -5314,9 +5315,7 @@ struct ManufacturingOpportunitiesView: View {
   }
 
   private func formatSignedISK(_ value: Double?) -> String {
-    guard let value, value.isFinite else { return "—" }
-    let formatted = formatISK(abs(value))
-    return value > 0 ? "+\(formatted)" : value < 0 ? "−\(formatted)" : formatted
+    OpportunityValueFormat.signedISK(value)
   }
 
   private func formatPercent(_ value: Double?) -> String {
@@ -5842,6 +5841,7 @@ private struct ExplainedTableText: View {
 private struct OpportunityCostBreakdown: View {
   let summary: String
   let secondarySummary: String?
+  let sale: OpportunityMarketSaleSummary
   let lines: [ManufacturingOpportunityMaterialCostLine]
   let notes: [String]
   let shoppingList: ManufacturingOpportunityMultibuy.ShoppingList
@@ -5893,6 +5893,22 @@ private struct OpportunityCostBreakdown: View {
           .foregroundStyle(DesignTokens.textSecondary)
           .textSelection(.enabled)
       }
+      Divider()
+      // Sale side next to the production cost (owner decision 29.11.2026):
+      // the products go to the market as a sell order, so both fees count.
+      VStack(alignment: .leading, spacing: 2) {
+        Text("Sale on the market")
+          .appFont(.callout.weight(.semibold))
+        Text(verbatim: sale.revenueLine)
+          .appFont(.caption.monospacedDigit())
+        Text(verbatim: sale.profitLine)
+          .appFont(.caption.weight(.semibold).monospacedDigit())
+        Text(verbatim: sale.note)
+          .appFont(.caption)
+          .foregroundStyle(DesignTokens.textSecondary)
+          .fixedSize(horizontal: false, vertical: true)
+      }
+      .textSelection(.enabled)
       Divider()
       HStack(spacing: DesignTokens.spacingSM) {
         SortableTableHeader(title: "Material", column: .material, sort: $sort)
@@ -6550,6 +6566,41 @@ enum OpportunityHubText {
       text
       .replacingOccurrences(of: "Main Hub", with: replacement.spaced)
       .replacingOccurrences(of: "Main-Hub", with: replacement.hyphenated)
+  }
+}
+
+/// Sale side of a Hub opportunity row for the cost popover (owner decision
+/// 29.11.2026): every product is listed as a sell order at the shown hub, so
+/// sales tax and broker fee are deducted from the gross revenue before the
+/// total cost. Price changes of the order are named but not charged.
+struct OpportunityMarketSaleSummary: Equatable {
+  static let noteKey =
+    "Every product is listed as a sell order at the Main Hub at the current lowest sell price; there is no direct sale to buy orders. Sales tax and broker fee are charged once at the rates of this hub's Profile. Price changes, which charge a fee again, competition and time to sale are not included."
+
+  let revenueLine: String
+  let profitLine: String
+  let note: String
+
+  static func make(
+    costs: ManufacturingOpportunityCostProjection,
+    role: OpportunityHubRole
+  ) -> OpportunityMarketSaleSummary {
+    OpportunityMarketSaleSummary(
+      revenueLine: AppLocalization.format(
+        "Revenue %@ − sales tax %@ − broker fee %@ = net revenue %@",
+        OpportunityValueFormat.isk(costs.grossRevenue),
+        OpportunityValueFormat.isk(costs.salesTax),
+        OpportunityValueFormat.isk(costs.brokerFee),
+        OpportunityValueFormat.isk(costs.netRevenue)
+      ),
+      profitLine: AppLocalization.format(
+        "Net revenue %@ − total cost %@ = profit %@",
+        OpportunityValueFormat.isk(costs.netRevenue),
+        OpportunityValueFormat.isk(costs.totalCost),
+        OpportunityValueFormat.signedISK(costs.profit)
+      ),
+      note: OpportunityHubText.adapt(AppLocalization.text(noteKey), for: role)
+    )
   }
 }
 
@@ -7385,6 +7436,12 @@ enum OpportunityValueFormat {
         .grouping(.automatic)
         .precision(.fractionLength(0))
     )
+  }
+
+  static func signedISK(_ value: Double?) -> String {
+    guard let value, value.isFinite else { return "—" }
+    let formatted = isk(abs(value))
+    return value > 0 ? "+\(formatted)" : value < 0 ? "−\(formatted)" : formatted
   }
 
   static func percent(_ value: Double?) -> String {

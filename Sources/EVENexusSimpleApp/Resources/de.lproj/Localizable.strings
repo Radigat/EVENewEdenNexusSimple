@@ -2879,6 +2879,10 @@
 "Built" = "Eigenbau";
 "Total cost %@ · Materials %@ · Installation %@" = "Gesamtkosten %@ · Material %@ · Installation %@";
 "Blueprint %@ · Logistics %@" = "Bauplan %@ · Logistik %@";
+"Sale on the market" = "Verkauf am Markt";
+"Revenue %@ − sales tax %@ − broker fee %@ = net revenue %@" = "Erlös %1$@ − Verkaufssteuer %2$@ − Brokergebühr %3$@ = Nettoerlös %4$@";
+"Net revenue %@ − total cost %@ = profit %@" = "Nettoerlös %1$@ − Gesamtkosten %2$@ = Gewinn %3$@";
+"Every product is listed as a sell order at the Main Hub at the current lowest sell price; there is no direct sale to buy orders. Sales tax and broker fee are charged once at the rates of this hub's Profile. Price changes, which charge a fee again, competition and time to sale are not included." = "Jedes Produkt wird als Sell-Order am Main Hub zum aktuell niedrigsten Verkaufspreis eingestellt, kein Direktverkauf an Buy-Orders. Verkaufssteuer und Brokergebühr fallen einmal zu den Sätzen aus dem Profil dieses Hubs an. Preisänderungen (sie kosten erneut Gebühr), Konkurrenz und Wartezeit bis zum Verkauf sind nicht eingerechnet.";
 "%lld item(s) copied for EVE Multibuy." = "%lld Position(en) für EVE Multibuy kopiert.";
 "The shopping list could not be copied to the clipboard." = "Die Einkaufsliste konnte nicht in die Zwischenablage kopiert werden.";
 "Shopping list" = "Einkaufsliste";
