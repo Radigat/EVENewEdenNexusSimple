@@ -29,6 +29,7 @@ public enum LogisticsCostCalculator {
   public static let manualTransferWarningCodes: Set<String> = [
     "logistics.single-item-volume-exceeded",
     "logistics.single-item-collateral-exceeded",
+    "jump-freighter.single-item-volume-exceeded",
   ]
 
   public static func calculateLegs(

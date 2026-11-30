@@ -3938,14 +3938,48 @@ struct PlannerView: View {
       )
   }
 
+  /// Own Jump Freighter flights of one origin (owner decision 29.11.2026).
+  private func ownJumpFlightsCard(_ jump: JumpFreighterCostBreakdown) -> some View {
+    VStack(alignment: .leading, spacing: DesignTokens.spacingXS) {
+      HStack(alignment: .firstTextBaseline, spacing: DesignTokens.spacingSM) {
+        Text("Own Jump Freighter")
+          .appFont(.headline)
+        Spacer(minLength: DesignTokens.spacingMD)
+        Text(formatISK(jump.totalCost))
+          .appFont(.headline.monospacedDigit())
+          .foregroundStyle(DesignTokens.highlight)
+      }
+      HStack(alignment: .firstTextBaseline, spacing: DesignTokens.spacingSM) {
+        EVEEntityText(value: jump.route.request.originSystemName, font: .caption, lineLimit: 1)
+        Image(systemName: "arrow.right")
+          .foregroundStyle(DesignTokens.textSecondary)
+        EVEEntityText(value: jump.route.request.destinationSystemName, font: .caption, lineLimit: 1)
+      }
+      Text(
+        AppLocalization.format(
+          "%@ flights · %@ jumps · %@ isotopes per flight at %@",
+          "\(jump.flights.count)",
+          "\(jump.route.legs.count)",
+          jump.isotopeQuantityPerFlight.formatted(),
+          formatISK(jump.averageIsotopeUnitPrice)
+        )
+      )
+      .appFont(.caption)
+      .foregroundStyle(DesignTokens.textSecondary)
+    }
+    .padding(DesignTokens.spacingSM)
+    .background(DesignTokens.elevated)
+    .clipShape(RoundedRectangle(cornerRadius: DesignTokens.badgeRadius))
+  }
+
   private func logisticsContractSummary(
     _ breakdown: LogisticsCostBreakdown
   ) -> String {
     let count = Int64(breakdown.legs.count)
     return AppLocalization.format(
       count == 1
-        ? "%lld courier contract · %@ total"
-        : "%lld courier contracts · %@ total",
+        ? "%lld transport contract · %@ total"
+        : "%lld transport contracts · %@ total",
       count,
       formatISK(breakdown.total)
     )
@@ -4166,6 +4200,9 @@ struct PlannerView: View {
         .padding(DesignTokens.spacingSM)
         .background(DesignTokens.elevated)
         .clipShape(RoundedRectangle(cornerRadius: DesignTokens.badgeRadius))
+      }
+      ForEach(Array((logistics.jumpFlights ?? []).enumerated()), id: \.offset) { _, jump in
+        ownJumpFlightsCard(jump)
       }
       metric("Total logistics", logistics.total)
       Text(
@@ -6757,7 +6794,7 @@ struct PlannerView: View {
       )
       .accessibilityIdentifier("planner.logistics.bundled-freight")
       Text(
-        "On: this plan pays no minimum price and no 1,000,000 ISK courier rounding per contract, because the goods travel with other orders. A rush fee still counts in full."
+        "On: this plan pays no minimum price per contract, because the goods travel with other orders. A rush fee still counts in full."
       )
       .appFont(.caption)
       .foregroundStyle(DesignTokens.textSecondary)
@@ -7410,13 +7447,20 @@ struct PlannerView: View {
     runtime.productionBasis.plannerPurchaseLocations
   }
 
-  /// A comparison market whose transport to the Home Hub would count but is unset.
-  private func lacksTransportRoute(_ option: TradingLocationConfiguration) -> Bool {
+  /// Why a comparison market has no priced way to the Home Hub: neither a
+  /// matching service route nor the own Jump Freighter (owner decision
+  /// 29.11.2026); `nil` when it has one.
+  private func missingTransportReason(_ option: TradingLocationConfiguration) -> String? {
     let basis = runtime.productionBasis
     guard basis.comparisonPurchaseLocations.contains(where: { $0.id == option.id }),
       basis.logistics.isEnabled, basis.logistics.includeInboundMaterials
-    else { return false }
-    return basis.logistics.marketRoute(for: option.id).method == nil
+    else { return nil }
+    if case .unavailable(let warning) = runtime.pricingLogistics().marketRoutePricing(
+      marketID: option.id
+    ) {
+      return warning.message
+    }
+    return nil
   }
 
   /// The saved choice among the current options; the Main Hub without a choice.
@@ -7445,13 +7489,14 @@ struct PlannerView: View {
             .labelsHidden()
             .disabled(runtime.isWorking && !isPlannerCalculationActive)
             EVEEntityText(value: option.location.name, font: .body)
-            if lacksTransportRoute(option) {
-              Button("No transport route set") {
+            if let reason = missingTransportReason(option) {
+              Button("No transport route") {
                 onOpenDataSettings(.logistics)
               }
               .buttonStyle(.link)
               .appFont(.caption)
               .foregroundStyle(DesignTokens.caution)
+              .help(reason.localizedUI)
               .accessibilityIdentifier("planner.purchase-location.route.\(option.id)")
             }
             Spacer()

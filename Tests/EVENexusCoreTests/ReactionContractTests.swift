@@ -131,13 +131,14 @@ struct ReactionContractTests {
     )
 
     let row = try #require(analysis.rows.first)
-    #expect(row.inputLogisticsCost == 1_000_000)
-    #expect(row.evaluatedCost == 1_001_940)
+    // 900 m³ × 1,000 ISK without the former 1M rounding (29.11.2026).
+    #expect(row.inputLogisticsCost == 900_000)
+    #expect(row.evaluatedCost == 901_940)
     #expect(row.outputBuyCost == 100_000)
     #expect(row.outputPurchaseLogisticsCost == 2_000_000)
     #expect(row.outputPurchaseTotalCost == 2_100_000)
-    #expect(row.makeOrBuySavings == 1_098_060)
-    #expect(row.valueCreation == 1_098_060)
+    #expect(row.makeOrBuySavings == 1_198_060)
+    #expect(row.valueCreation == 1_198_060)
   }
 
   @Test
@@ -159,13 +160,7 @@ struct ReactionContractTests {
       adjustedPrices: [:],
       facility: nil,
       logistics: ReactionLogisticsCostContext(
-        configuration: LogisticsConfiguration(
-          isEnabled: true,
-          includeInboundMaterials: true,
-          productionLocationName: "Fixture Tatara",
-          homeTradeHub: .jita,
-          iskPerCubicMeter: 1_000
-        ),
+        configuration: courierEquivalent(isEnabled: true),
         origin: .jita,
         destinationName: "Fixture Tatara",
         destinationLocationID: 9_999,
@@ -495,18 +490,38 @@ struct ReactionContractTests {
     isEnabled: Bool
   ) -> ReactionLogisticsCostContext {
     ReactionLogisticsCostContext(
-      configuration: LogisticsConfiguration(
-        isEnabled: isEnabled,
-        includeInboundMaterials: true,
-        productionLocationName: "Fixture Tatara",
-        homeTradeHub: .jita,
-        iskPerCubicMeter: isEnabled ? 1_000 : nil
-      ),
+      configuration: courierEquivalent(isEnabled: isEnabled),
       origin: .jita,
       destinationName: "Fixture Tatara",
       destinationLocationID: 9_999,
       packagedVolumes: [11: 0.1, 12: 1]
     )
+  }
+
+  /// The former Profile courier (1,000 ISK per m³) as an equivalent
+  /// service route from Jita to the reaction home (29.11.2026).
+  private func courierEquivalent(isEnabled: Bool) -> LogisticsConfiguration {
+    var configuration = LogisticsConfiguration(
+      isEnabled: isEnabled,
+      includeInboundMaterials: true,
+      productionLocationName: "Fixture Tatara",
+      homeTradeHub: .jita
+    )
+    let jita = ProcurementLocation.jita.solarSystemID!
+    configuration.serviceRoutes = [
+      LogisticsTestSupport.courierRoute(
+        rate: 1_000,
+        from: jita,
+        "Jita",
+        to: LogisticsTestSupport.homeSystemID,
+        "Home"
+      )
+    ]
+    configuration.resolvedHubSystems = LogisticsHubSystems(
+      main: jita,
+      home: LogisticsTestSupport.homeSystemID
+    )
+    return configuration
   }
 
   private func marketOrder(

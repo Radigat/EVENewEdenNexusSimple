@@ -92,11 +92,25 @@ enum TradeHubText {
     case "trade.jf-service-rate-missing":
       AppLocalization.text("The Jump Freighter service prices of a leg are incomplete in the logistics settings.")
     case "logistics.jf-service-route-missing":
-      AppLocalization.text("No active Jump Freighter service route matches this route, and the fallback prices are incomplete.")
+      AppLocalization.text("No active Jump Freighter service route matches this route.")
     case "logistics.jf-service-hub-system-unknown":
-      AppLocalization.text("The solar system of a hub on this route is unknown, so no Jump Freighter service route can match, and the fallback prices are incomplete.")
+      AppLocalization.text("The solar system of a hub on this route is unknown, so no Jump Freighter service route can match.")
+    case "logistics.self-jump-disabled":
+      AppLocalization.text("No matching Jump Freighter service route, and no own Jump Freighter is configured in the logistics settings.")
+    case "logistics.jump-point-missing":
+      AppLocalization.text("A high-security market of this route has no jump point in the logistics settings, so the own Jump Freighter cannot serve it.")
+    case "logistics.self-jump-system-unresolved":
+      AppLocalization.text("The solar system of a market on this route is unknown, so no own Jump Freighter route can be calculated.")
+    case "logistics.self-jump-pilot-unavailable":
+      AppLocalization.text("No eligible Jump Freighter pilot with fresh skills is available for the own Jump Freighter.")
+    case "logistics.self-jump-route-unavailable":
+      AppLocalization.text("DOTLAN did not return a verifiable Jump Freighter route for this route. It stays unavailable instead of 0 ISK.")
+    case "logistics.self-jump-isotope-price-unavailable":
+      AppLocalization.text("One of the four Main Hub isotope sell prices is unavailable, so the own Jump Freighter fuel cost stays unavailable.")
+    case "logistics.self-jump-unresolved":
+      AppLocalization.text("The own Jump Freighter route of this route has not been resolved yet. Recalculate to load it.")
     case "logistics.jf-service-rush-route-missing":
-      AppLocalization.text("Rush is requested, but no matching Jump Freighter service route offers rush, and the fallback prices are incomplete.")
+      AppLocalization.text("Rush is requested, but no matching Jump Freighter service route offers rush.")
     case "trade.main-jump-profile-missing":
       AppLocalization.text("A self-jump to or from the Main Hub needs a jump-route profile ending in a jumpable system near the Main Hub.")
     case "trade.jump-profile-unavailable":

@@ -262,10 +262,10 @@ Die Navigation bildet die folgenden Arbeitsbereiche ab:
 | --- | --- |
 | Dashboard | verdichteter Überblick über Jobs, persönliche Wallet-Salden, Finanzen und Markt; übernimmt die Charakterdaten aus dem zentralen Startablauf |
 | Planner | Produktionsgraph, Build/Buy/Warehouse-Auswahl, Installation, Logistik, Gebühren, Erlös, Profit und ROI |
-| Daten & Einstellungen → Logistik | Pflege der Main-Hub-Kurierwerte, Jump-Freighter-Annahmen, festen Capital-Routen, der JF-Service-Routen samt Routenrechner und Mindestpreis-Vorgabe sowie der Transportart je Handelsetappe (Profil-Kurier, selbst springen, JF-Service mit Rush-Schalter) im horizontalen Einstellungsmenü; Änderungen werden erst beim Speichern in die gemeinsame Production Basis übernommen |
+| Daten & Einstellungen → Logistik | [Streckenübersicht](#logistik-strecken-services-und-eigene-sprünge) mit Hauptschalter, Regel und Rush je Strecke und Beispielkosten, JF-Service-Routen samt Routenrechner und Mindestpreis-Vorgabe sowie der eigene Jump Freighter mit Sprungpunkten je Highsec-Markt im horizontalen Einstellungsmenü; Änderungen werden erst beim Speichern in die gemeinsame Production Basis übernommen |
 | Main Hub Opportunities | Fertigungskandidaten und sortierbare Chancenkennzahlen für den exakt konfigurierten Main Hub; der Hammer neben dem Produktnamen hängt die konkrete Charge an den Planner-Entwurf an |
 | Home Hub Opportunities | dieselbe Chancenansicht für Verkäufe am Home Hub (Material vom Main Hub, ohne Rückweg); eigene Filter, gemeinsamer Scan mit dem Main Hub |
-| Coalition Hub Opportunities | Chancenansicht für Verkäufe am Coalition Hub inklusive sortierbarem Transport Home → Coalition (Jump Freighter oder Kurier); eigene Filter, gemeinsamer Scan |
+| Coalition Hub Opportunities | Chancenansicht für Verkäufe am Coalition Hub inklusive sortierbarem Transport Home → Coalition (JF-Service-Route oder eigener Jump Freighter); eigene Filter, gemeinsamer Scan |
 | Doctrine stock | Doktrin-Bedarf: Items und Schiffe der Allianz-Doktrinen (Import aus dem Brave-Wiki, Soll-Vorgaben, Verkäufe und Verluste aus Allumis) am Home Hub mit Soll aus Allumis, Ist (gelistet), Fehlmenge, Verkäufen je Tag, Reichweite, Doktrin-Zuordnung und Schnellkalkulation Bauen oder Import vom Main Hub |
 | Stock sale comparison | Lagerverkauf-Abgleich: aus dem Spiel kopierte Items samt Anzahl je Hub gegen die Neuproduktion bewerten; Mindestpreis für Sell-Order und Direktverkauf, Marktpreise, Gewinn und Empfehlung |
 | Public Contracts | lokaler, resumierbarer Index öffentlicher ESI-Contracts mit sicherem Stopp und Teilstatus |
@@ -973,47 +973,28 @@ Referenzbild des Eigentümers. Die verbindlichen Formeln stehen im
     Coalition sind je eine Etappe. Main → Coalition und Coalition → Main
     laufen wahlweise über Home (zwei Etappen) oder direkt (eine Etappe);
     die Wahl gilt je Richtung.
-  - Je Etappe und Richtung wählt der Nutzer unter **Daten & Einstellungen →
-    Logistik → Handelstransport je Etappe** eine Transportart:
-    - **Profil-Kurier:** Satz je m³ und Vertragsgrenze des Profil-Kuriers, in
-      jeder Richtung gleich; je Vertrag der höhere Wert aus Volumen- und
-      Collateral-Anteil (0,5 %), auf 1 Mio. ISK aufgerundet.
-    - **Selbst springen:** eigener Jump Freighter (Rumpf, Pilot, nutzbare
-      Ladung aus der Sprunglogistik), DOTLAN-geprüfte Route, Treibstoff zum
-      Ø Main-Hub-Verkaufspreis der vier Rassen-Isotope. Ohne eigenes
-      Etappenprofil nutzt Home ↔ Coalition das Profil der Klasse Jump
-      Freighter oder die automatische DOTLAN-Route. Etappen mit Main brauchen
-      ein Sprungroutenprofil: Jita liegt im Highsec, Sprungendpunkt ist das
-      Profilsystem nächst dem Main Hub; der Gate-Rest kostet keinen
-      Treibstoff. Die Treibstoffkosten je Flug gelten in beiden Richtungen als
-      gleich, wenn dasselbe Profil genutzt wird.
-    - **JF-Service:** die günstigste passende aktive
-      [JF-Service-Route](#jf-service-routen); ohne passende Route die je Etappe
-      eingetragenen Ersatzwerte (ISK je m³, Collateral-Prozentsatz,
-      Vertragsgrenze; je Vertrag Volumen × Satz plus Collateral ×
-      Prozentsatz, ohne Rundung und Mindestpreis). Fehlt beides, bleibt die
-      Etappe unverfügbar.
-  - Ohne eigene Auswahl gilt die frühere Regel: Main ↔ Home per
-    Profil-Kurier, Home ↔ Coalition per eigenem Jump Freighter bei aktiver
-    Sprunglogistik, sonst per Profil-Kurier, Main ↔ Coalition über Home.
-  - Dieselbe Auswahl gilt auch in Planer, Hub-Chancen und Reaktionen (siehe
-    dort). Selbst springen zum oder vom Main Hub rechnet nur der Handel.
-  - Im Handel ist ein JF-Service unabhängig vom Profil-Logistikschalter.
-  - Die Etappen werden mit ihren Sätzen angezeigt; fehlende Angaben verlinken
-    die Logistikeinstellungen.
+  - Jede Etappe folgt ihrer Regel aus der
+    [Streckenübersicht](#logistik-strecken-services-und-eigene-sprünge):
+    passende JF-Service-Route, sonst eigener Jump Freighter. Dieselbe Regel
+    gilt in Planer, Hub-Chancen, Reaktionen und Lagerverkauf.
+  - Der Handel rechnet immer mit Transport, unabhängig vom Hauptschalter
+    „Transportkosten in Berechnungen einbeziehen“.
+  - Die Etappen werden mit ihrer genutzten Route oder ihrem Sprung angezeigt;
+    fehlende Angaben verlinken die Logistikeinstellungen.
 - **Rechenregeln:**
   - Eigene Orders liegen einen zulässigen Preisschritt besser als die beste
     Order. Zulässig sind höchstens 4 signifikante Stellen und mindestens
     0,01 ISK. Diese Regel stammt aus dem Wissensstand des Assistenten und ist
     nicht gegen eine CCP-Quelle belegt.
   - Gebühren für Relist oder Orderänderung sind nicht enthalten.
-  - Kurier je Einheit: der höhere Wert aus Volumen × ISK/m³ und
-    Collateral × 0,5 %, ohne 1-Mio.-Rundung. Collateral ist der Einkaufswert.
   - JF-Service-Route je Einheit: anteilig nach der Formel der günstigsten
     passenden Route, ohne Mindestpreis, Rundung und Rush. Das Mengenangebot
     für eine konkrete Menge (Logbuch, Wallet-Abgleich) enthält Mindestpreis
-    und Rush nach der Vorgabe der Logistikeinstellungen.
-  - Jump Freighter je Einheit: Kosten bei voller Ladung.
+    und Rush nach der Vorgabe der Logistikeinstellungen. Collateral ist der
+    Einkaufswert.
+  - Eigener Jump Freighter je Einheit: Kosten je Flug ÷ nutzbare Ladung ×
+    Stückvolumen (volle Ladung); das Mengenangebot zahlt jeden angefangenen
+    Flug.
   - Fehlende Preise, Gebühren, Packvolumen oder Transportwege bleiben
     unbekannt und werden nie als 0 angesetzt.
 
@@ -1663,15 +1644,15 @@ Planer-Änderung mitgepflegt (Regel in `AGENTS.md`).
   Transportanteil entscheidet nur den Ort (bei JF-Service-Routen anteilig nach
   Routenformel, ohne Mindestpreis und Rush); die Einkaufskosten bleiben
   Marktpreise, der Transport läuft je Herkunft über die gesummte Fracht mit
-  Rundung bzw. Mindestpreis je Vertrag, außer bei Sammelfracht.
+  Mindestpreis je Vertrag (außer bei Sammelfracht) oder mit eigenen Flügen,
+  von denen jeder angefangene Flug voll zählt.
 - **Strecken:** Main über Main → Home, Coalition über Coalition → Home,
-  Vergleichsmärkte über ihren eigenen Transportweg zum Home Hub (Logistik →
-  **Transport aus Vergleichsmärkten**: Profile Courier oder Jump Freighter Service
-  mit passender JF-Service-Route bzw. Ersatzwert,
-  ein eigener Jump Freighter ist für Einkäufe nicht berechenbar). Ohne festgelegten
-  Weg nennt Schritt 1 das am Markt. Am Home Hub fällt kein Transport an; liegt eine Anlage woanders, nennt das ein Hinweis.
-  Ein Ort ohne Preis der Strecke (auch bei eigenem Jump Freighter) oder mit zu
-  großem Item entfällt für dieses Material mit sichtbarer Warnung. Ist nur ein
+  Vergleichsmärkte über ihre eigene Strecke zum Home Hub. Jede folgt ihrer
+  Regel in der [Streckenübersicht](#logistik-strecken-services-und-eigene-sprünge)
+  (JF-Service-Route oder eigener Jump Freighter). Ohne nutzbaren Weg nennt
+  Schritt 1 den Grund am Markt. Am Home Hub fällt kein Transport an; liegt eine Anlage woanders, nennt das ein Hinweis.
+  Ein Ort ohne Preis der Strecke oder mit zu großem Item entfällt für dieses
+  Material mit sichtbarer Warnung. Ist nur ein
   Ort gewählt, entfällt er nicht; dann zeigt die Logistik die fehlende Strecke.
 - **Ergebnis:** Einkaufsliste und Multibuy sind je Ort getrennt, die
   Materialzeile nennt die Orte. Gespeicherte ältere Pläne behalten ihren Ort.
@@ -2067,16 +2048,16 @@ Hub. Verglichen werden der direkte Mineraleinkauf und -transport mit
 Erzeinkauf, Transport zur gewählten Refining-Anlage, skillabhängiger
 Mineralausbeute und bestätigter Refining-Gebühr. Den Transport bewertet der
 Planner bereits bei der Auswahl jedes Erzes am gemeinsamen Lieferpaket
-Main Hub → Home Hub: Maßgeblich ist, wie sich die Kurierkosten aller
+Main Hub → Home Hub: Maßgeblich ist, wie sich die Transportkosten aller
 verbleibenden Direktkäufe zusammen mit den bereits gewählten Erzen nach
-Vertragsaufteilung und Millionenrundung ändern. Ein separat gerundeter
-Einzeltransport je Erz wird nicht mehr angesetzt. Reicht die Markttiefe am
+Vertragsaufteilung bzw. Flugzahl ändern. Ein separater Einzeltransport je Erz
+wird nicht angesetzt. Reicht die Markttiefe am
 Main Hub für eine vollständige Deckung durch ein Erz nicht aus, kauft der
 Planner die dort tatsächlich angebotenen ganzen Chargen. Den Rest decken
 weitere Erze oder der direkte Mineralkauf. Der Hinweis
 `refining.ore-depth-limited` nennt die betroffenen Erze. Anschließend werden
-beide vollständigen Wege nochmals mit der tatsächlichen Kurieraufteilung und
-Millionenrundung bewertet. Nur ein positiver vollständiger Kostenvorteil
+beide vollständigen Wege nochmals mit der tatsächlichen Vertragsaufteilung bzw.
+Flugzahl bewertet. Nur ein positiver vollständiger Kostenvorteil
 ersetzt Mineralien durch Erz. Ist der Vergleich in **Data & Settings →
 Industrie** ausgeschaltet, kommt aber ein komprimiertes Erz für die gelieferten
 Mineralien in Frage, zeigt der Planner den Bereich **Compressed-Ore-Vergleich**
@@ -2201,10 +2182,11 @@ Main-Hub-Chancen.
   Runs/ME/TE, Favoriten und Planer-Übergabe über den Hammer.
 - **Daten:** der gespeicherte Home-Hub-Scan.
 - **Logistik:** nur der Hintransport vom Main Hub zur Produktion, ohne Rückweg
-  zum Main Hub. Er folgt der Transportart der Etappe Main → Home
-  (Profil-Kurier oder JF-Service); ein Abstecher von einem abweichenden
-  Produktionsort zum Home Hub bleibt beim Profil-Kurier. Main-Hub-Chancen
-  rechnen Hin- und Rückweg mit den Etappen Main → Home und Home → Main.
+  zum Main Hub. Er folgt der Regel der Etappe Main → Home (JF-Service-Route
+  oder eigener Jump Freighter). Liegt der Produktionsort nicht am Home Hub,
+  rechnet die Zeile keinen weiteren Transport und nennt die abweichende Anlage
+  in einem Hinweis. Main-Hub-Chancen rechnen Hin- und Rückweg mit den Etappen
+  Main → Home und Home → Main.
 - **Gespeicherte Filter:** eigene Schlüssel
   (`market-opportunities.home.…`, `manufacturing-opportunity.home.…`).
   Suche, Kategorie, Gruppe, Ergebniswert, Produktarten, Produktionsklassen,
@@ -2240,29 +2222,25 @@ jede Rolle hat eigenen Zustand und eigene Dateien. Ein Abbruch beendet beide.
 - **Kein eigener Scan:** Ist der Coalition Hub gleich dem Main oder dem Home
   Hub, läuft kein zweiter Scan.
 - **Transport Home → Coalition:** Wie im Planner gilt für jede Zeile die
-  Transportart der Etappe Home → Coalition (Daten & Einstellungen → Logistik →
-  Handelstransport je Etappe):
-  - **Selbst springen** (Standard bei aktiver Sprunglogistik): ein
-    Jump-Freighter-Frachtflug mit der DOTLAN-Route des konfigurierten Rumpfs
-    und Piloten und den Isotopenpreisen des Main Hubs. Ist die Sprunglogistik
-    aus, bleibt die Etappe unverfügbar.
-  - **Profil-Kurier** (Standard ohne Sprunglogistik): m³-Tarif,
-    0,5-%-Sicherheitsuntergrenze, Millionenrundung.
-  - **JF-Service:** die günstigste passende [JF-Service-Route](#jf-service-routen)
-    mit Mindestpreis und Rush nach der Vorgabe der Logistikeinstellungen,
-    sonst der Ersatzwert (Volumen × Satz plus Collateral × Prozentsatz, ohne
-    Rundung); ein selbstspringendes Capital bleibt dabei blockiert.
+  Regel der Etappe Home → Coalition aus der
+  [Streckenübersicht](#logistik-strecken-services-und-eigene-sprünge):
+  - **JF-Service-Route:** die günstigste passende
+    [JF-Service-Route](#jf-service-routen) mit Mindestpreis und Rush nach der
+    Vorgabe der Logistikeinstellungen.
+  - **Eigener Jump Freighter:** ein Frachtflug mit der automatischen
+    DOTLAN-Route des konfigurierten Rumpfs und Piloten und den
+    Isotopenpreisen des Main Hubs.
   - Die Grundlage wird im Snapshot gespeichert, die Kosten entstehen je Zeile aus
     Menge und Erlös.
 - **Wann der Transport unverfügbar bleibt:**
   - kein Home Hub,
-  - deaktivierte Logistik ohne Sprunglogistik,
-  - fehlender Tarif,
-  - fehlende DOTLAN-Route oder fehlender Pilot.
+  - Hauptschalter „Transportkosten in Berechnungen einbeziehen“ aus,
+  - keine passende Service-Route und kein eigener Jump Freighter,
+  - fehlende DOTLAN-Route, fehlender Pilot oder fehlender Isotopenpreis.
 
   Der Gewinn ist dann ebenfalls nicht verfügbar und wird nie 0.
 - **Capitals:** Sie dürfen am Coalition Hub verkauft werden. Ein selbstspringendes
-  Capital bleibt ohne Sprunglogistik blockiert. Mit Sprunglogistik wird es in der
+  Capital bleibt ohne eigenen Jump Freighter (Pilot) blockiert. Sonst wird es in der
   Chancenliste ausdrücklich nicht gerechnet, weil seine rumpfspezifische Route
   der Planner bestimmt.
 - **Fehler:** Fehlender Scope oder ACL-Zugriff bleibt sichtbar unverfügbar und
@@ -2515,14 +2493,14 @@ Warnungen stehen in der App-Sprache; EVE- und Fachbegriffe bleiben englisch. Pl�
 von vor der Umstellung zeigen Warnungen mit Werten bis zur nächsten Berechnung
 englisch. Die Warnung zum unvollständigen Public-Contracts-Index erscheint nur, wenn
 ein gewählter Verkauf ein Vertragsverkauf ist. Die Warnung zu einem Produkt, das nicht
-in einen Kurierauftrag passt, erscheint nur, wenn sein gewählter Verkauf diesen
+in einen Transportvertrag passt, erscheint nur, wenn sein gewählter Verkauf diesen
 manuellen Transport braucht; bei Materialien erscheint sie immer. Der Verkauf ohne
 Warnung ändert sich dadurch nicht, betroffene Werte tragen weiter „~“.
 Reine Informationshinweise (zum Beispiel nicht baubare Fuel Blocks aus der
 Produktionssperrliste, die Makespan-Schätzung aus Slotzahlen oder eigene Blueprints
 mit 0 ISK) werden dort nicht angezeigt; gleichlautende Meldungen mehrerer
 Planungsstufen erscheinen einmal. Meldungen zu fehlenden Blueprint-Runs und zu
-Items, die für einen Kurierauftrag zu groß sind, nennen den Blueprint- bzw.
+Items, die für einen Transportvertrag zu groß sind, nennen den Blueprint- bzw.
 Itemnamen statt einer Typ-ID; nur ein nicht auflösbarer Name bleibt ausdrücklich
 als unaufgelöster Typ mit ID sichtbar. Die Meldungstexte sind englisch.
 
@@ -3319,7 +3297,7 @@ Kaufmengen, die kein ausgewählter Markt deckt, bleiben unverfügbar. Der tatsä
 **Plan mit mehreren Produkten:** Das Panel **Produkte im Plan** ersetzt das Szenariopanel und steht zugeklappt in Schritt 4 unter „Alle Verkaufswege im Detail“. Einzelne Produkte behalten dort das Szenariopanel.
 
 - Die sortierbare Tabelle zeigt je Produkt Einheiten, Material, Installation, BPC/BPO, Logistik, Gesamtkosten, Kosten pro Item, Zielmarkt, Erlös, Gewinn und ROI. Eine Summe erscheint nur, wenn alle Werte bekannt sind.
-- Kosten werden nach Verursachung verteilt: Material und Installation nach dem Bedarf des Produkts im Produktionsbaum, eingetragene Blueprint-Kosten bei ihrer Zeile, automatisch ermittelte nach der gebauten Menge der Produkte, die dieses Item bauen, und die Lieferung nach der Fracht der Kurierverträge und den Kaufmengen der Produkte. Am Home Hub Gekauftes bekommt also keinen Lieferanteil. Die Anteile ergeben exakt die Plansumme. Gespeicherte Pläne behalten ihre Anteile bis zur nächsten Berechnung.
+- Kosten werden nach Verursachung verteilt: Material und Installation nach dem Bedarf des Produkts im Produktionsbaum, eingetragene Blueprint-Kosten bei ihrer Zeile, automatisch ermittelte nach der gebauten Menge der Produkte, die dieses Item bauen, und die Lieferung nach der Fracht der Transportverträge bzw. Flüge und den Kaufmengen der Produkte. Am Home Hub Gekauftes bekommt also keinen Lieferanteil. Die Anteile ergeben exakt die Plansumme. Gespeicherte Pläne behalten ihre Anteile bis zur nächsten Berechnung.
 - Für das markierte Produkt stehen dort Vorschlag, die Szenarien und der Allianzverkauf. Der Entwurf liegt in `planner.product-decisions.draft.v1`, das Ergebnis im Plan-Snapshot (`productEconomics`, `productDecisions`).
 
 **Produktionsübersicht:** Neue Zeilen übernehmen Kostenanteile, Zielmarkt und Szenario des Produkts. Beim eingestellten Verkauf gelten Steuer, Broker, Preis und Ausgangstransport des Hubs, beim Sofortverkauf Preis und Steuer ohne Broker, beim Vertragshandel Preis und Vertragsgebühr in der Steuerspalte. Eine Wahl ohne Szenario bleibt beim eingestellten Verkauf. Beim Allianzmarkt gelten der Allianzpreis, die Allianzgebühr (Steuerspalte, Broker nicht anwendbar) und die Lieferung als Logistik, und der erwartete Erlös gilt nur für die abgenommene Menge. Der Haken „Vollständig verkauft“ setzt die abgenommene Menge, das Feld „Verkauft“ bleibt bis zur produzierten Menge frei editierbar. Allianzmarkt ohne Preis und, bei mehreren Produkten, ein Produkt ohne Zielmarkt zeigen die Kosten, aber keinen Vorschlagspreis und keinen erwarteten Gewinn; ein von Hand eingetragener Preis gilt weiter. Einzelne Produkte ohne Zielmarkt behalten den Main-Hub-Vorschlag. Steht ein manueller Transport oder eine Vertragsgebühr aus, steht vor dem Gewinn „~“ mit einem Hinweis auf das vorläufige Ergebnis. Zeilen aus älteren Snapshots behalten ihre Werte.
@@ -3386,7 +3364,7 @@ Quellen, bleibt die betroffene Logistik unverfügbar. Für die am 13. August
 einen 350.000-m³-Vertrag. Das entpackte Volumen von 150.000 m³ je Hulk wird
 nicht mehr verwendet.
 
-Jeder neu berechnete Kuriervertrag speichert außerdem seine tatsächlich
+Jeder neu berechnete Transportvertrag speichert außerdem seine tatsächlich
 zugeteilten Frachtpositionen mit Gegenstand, Menge, Volumen und anteiliger
 Sicherheitsleistung. Die aufgeklappte Logistikkarte zeigt diese Positionen;
 aufgelöste Gegenstandsnamen sind über die gemeinsame EVE-Kopierfunktion direkt
@@ -3402,7 +3380,7 @@ für die konfigurierte Route **Main Hub → Home Hub** zusammengeführt und nach
 dem Vertragsvolumen geteilt. Die Refining-Struktur ist der betriebliche Ort der
 Aufbereitung, erzeugt aber keinen zusätzlichen künstlichen Langstreckenvertrag;
 eine lokale Verteilung innerhalb des Home-Hub-Systems gehört nicht zu dieser
-konfigurierten Kurierstrecke.
+konfigurierten Strecke.
 
 Die gemeinsame Vertrags- und Positionsaufschlüsselung steht einmalig in der
 Kostenkarte unter **Lieferung · Main Hub → Home Hub** bereit. Ihre Anzahl stammt
@@ -3420,18 +3398,76 @@ Zeilen der Produktionshistorie behalten dagegen die beim damaligen Speichern
 ermittelten Logistik- und Refiningwerte. Aktuelle Tarife, Anlagen oder
 Erzentscheidungen schreiben diese historischen Nachweise nicht nachträglich um.
 
-**Transportart je Etappe im Planner:** Main → Home (Einkauf, Make-or-Buy,
-Erzvergleich), Home → Main (Verkauf am Main Hub) und Home → Coalition folgen
-der Auswahl unter **Daten & Einstellungen → Logistik → Handelstransport je
-Etappe**. Ein JF-Service nutzt die günstigste passende
-[JF-Service-Route](#jf-service-routen) und sonst den Ersatzwert der Etappe
-(Volumen × Satz plus Collateral × Prozentsatz ohne Rundung); die Kostenkarte
-nennt Route, Formel, Collateral-Satz, angewendeten Mindestpreis und Rush. Selbst springen zum oder vom Main Hub bleibt im
-Planner unverfügbar (`logistics.main-self-jump-unsupported`). Der
-Profil-Logistikschalter schaltet weiterhin alle Kurier- und Servicekosten des
-Planners ein oder aus. Dieselben Regeln gelten für den Main-→-Home-Transport
-der Reaktionen. Ein selbstspringendes Capital bleibt blockiert, wenn Home →
-Coalition per Kurier oder JF-Service läuft.
+**Transport je Strecke im Planner:** Main → Home (Einkauf, Make-or-Buy,
+Erzvergleich), Home → Main (Verkauf am Main Hub), Home → Coalition und die
+Strecken der Vergleichsmärkte folgen ihrer Regel in der
+[Streckenübersicht](#logistik-strecken-services-und-eigene-sprünge). Eine
+Service-Route zeigt in der Kostenkarte Route, Formel, Collateral-Satz,
+angewendeten Mindestpreis und Rush; eigene Flüge zeigen Route, Flüge,
+Isotope und Kosten je Herkunft. Der Hauptschalter schaltet alle
+Transportkosten des Planners ein oder aus. Dieselben Regeln gelten für den
+Main-→-Home-Transport der Reaktionen. Ein selbstspringendes Capital springt
+immer auf eigenem Rumpf, auch wenn die übrige Fracht per Service-Route fährt;
+ohne eigenen Jump Freighter (Pilot) bleibt es blockiert.
+
+### Logistik: Strecken, Services und eigene Sprünge
+
+Eigentümerentscheide vom 29.11.2026, Herkunft in
+[DECISIONS](Documentation/Consolidation/DECISIONS.md), Vertrag in
+[PRODUCTION_BASIS.md](Documentation/PRODUCTION_BASIS.md#logistics-routes-service-or-own-jump).
+Stand: implementiert und automatisch geprüft, vom Eigentümer noch nicht abgenommen.
+
+Es gibt nur noch zwei Wege: eine eingerichtete **JF-Service-Route** oder den
+**eigenen Jump Freighter**. Der frühere Profil-Kurier (Tarif je m³, 0,5 %,
+1-Mio.-Rundung), die Ersatzwerte je Etappe und feste Sprungroutenprofile
+entfallen.
+
+- **Seite Daten & Einstellungen → Logistik**, von oben nach unten:
+  1. **Strecken:** Hauptschalter „Transportkosten in Berechnungen
+     einbeziehen“ (Planer, Hub-Chancen, Reaktionen, Lagerverkauf; der Handel
+     rechnet immer mit Transport), Unterschalter „Einkäufe zum Home Hub“,
+     Beispielfracht (Vorgabe 10.000 m³ und 1 Mrd. ISK Collateral) und eine
+     sortierbare Tabelle mit allen Strecken: Main → Home, Home → Main,
+     Home → Coalition, Coalition → Home, Main ↔ Coalition direkt nur bei
+     direkter Führung, jeder Vergleichsmarkt → Home. Je Zeile stehen Regel,
+     Rush, die genutzte Route oder der Sprung bzw. der Grund der
+     Nichtverfügbarkeit und die Beispielkosten. Darunter die Wahl, ob
+     Main ↔ Coalition über Home oder direkt läuft.
+  2. **JF-Services:** Routentabelle, Mindestpreis-Vorgabe und Routenrechner
+     (siehe [JF-Service-Routen](#jf-service-routen)).
+  3. **Eigene Sprünge:** „Eigener Jump Freighter vorhanden“, Rumpf, Pilot
+     und nutzbare Ladung; **Sprungpunkte** je Highsec-Markt (Main Hub und
+     Vergleichsmärkte).
+- **Regel je Strecke:**
+  - **Automatik** (Standard): die günstigste passende aktive Service-Route,
+    sonst der eigene Jump Freighter. Ein Service geht vor, auch wenn der
+    Sprung billiger wäre.
+  - **Nur Service:** ohne passende Route bleibt die Strecke mit Grund
+    unverfügbar.
+  - **Nur selbst springen:** immer der eigene Jump Freighter.
+- **Eigener Jump Freighter:** ein Rumpf, Pilot und eine Ladung für alle
+  Strecken, auf denen gesprungen wird. Die Route rechnet DOTLAN automatisch
+  vom Sprungpunkt bzw. Hub-System aus; die Gate-Strecke zum Highsec-Markt
+  kostet keinen Treibstoff. Treibstoff zum Mittel der vier
+  Main-Hub-Isotopenpreise, je Einwegflug; ein Rückflug ist nicht enthalten.
+  Mengen zahlen jeden angefangenen Flug, Stückschätzungen den Anteil bei
+  voller Ladung.
+- **Sprungpunkt:** ein Lowsec-System je Highsec-Markt. Ein Highsec-Markt
+  ohne Sprungpunkt ist für eigene Sprünge unverfügbar. Ist der
+  Sicherheitsstatus nicht abrufbar, versucht die App die direkte Route;
+  scheitert sie, steht „nicht verfügbar“ mit Grund.
+- **Capitals:** springen weiter automatisch je Rumpf mit der DOTLAN-Route.
+- **Hub-Chancen:** Liegt die Anlage nicht am Home Hub, entsteht kein
+  zusätzlicher Transport, sondern ein Hinweis.
+- **Übernahme alter Einstellungen:** Beim Start wandelt die App vollständige
+  Ersatzwerte einmalig in Service-Routen um (Name „<Strecke> (übernommen)“,
+  Anbieter „Ersatzwert“, Formel „Summe“, kein Mindestpreis). Der Main-seitige
+  Endpunkt eines festen Profils wird Sprungpunkt des Main Hubs, wenn keiner
+  gesetzt ist. Gespeicherte Strecken auf „Profil-Kurier“ folgen der Automatik.
+  Alte Felder bleiben lesbar; gespeicherte Pläne und Scans zeigen ihre
+  eingefrorenen Werte weiter.
+- **Fehlende Daten:** fehlende Route, Pilot, Isotopenpreis, DOTLAN-Antwort
+  oder Sprungpunkt ergeben „nicht verfügbar“ mit Grund, nie 0 ISK.
 
 ### JF-Service-Routen
 
@@ -3452,48 +3488,48 @@ Stand: implementiert und automatisch geprüft, vom Eigentümer noch nicht abgeno
   (Vorgabe neuer Routen) oder „Summe“ = Volumen × Rate + Collateral × Steuer.
   Danach gilt je Vertrag der Mindestpreis, dann kommt Rush voll hinzu.
 - **Zuordnung:** automatisch über Sonnensysteme. Eine Route passt zu einer
-  Etappe mit JF-Service, wenn sie aktiv und vollständig ist, das System des
+  Strecke mit Regel „Automatik“ oder „Nur Service“, wenn sie aktiv und vollständig ist, das System des
   Start-Hubs unter Pickup und das des Ziel-Hubs unter Delivery steht; bei
   Vergleichsmärkten ist der Markt der Start und der Home Hub das Ziel. Passen
   mehrere, gilt je Fracht die günstigste; bei Gleichstand Gruppe, Name,
   Anbieter, ID. Maßgeblich sind die Hub-Rollen der Etappe, nicht die konkrete
   Anlage. Ein Hub ohne bekanntes Sonnensystem passt zu keiner Route.
-- **Ersatzwert:** Die bisherigen JF-Service-Preise an Etappe bzw.
-  Vergleichsmarkt gelten nur, solange keine Route passt (Summe, ohne Rundung,
-  ohne Mindestpreis). Ohne Route und ohne vollständigen Ersatzwert bleibt der
-  Transport mit Hinweis unverfügbar.
+- **Ohne passende Route** springt bei „Automatik“ der eigene Jump Freighter;
+  bei „Nur Service“ bleibt die Strecke mit Hinweis unverfügbar. Frühere
+  Ersatzwerte sind seit 29.11.2026 eigene Service-Routen.
 - **Rush:** Schalter „Rush verwenden“ je Etappe und je Vergleichsmarkt. Dann
   kommen nur Routen mit Rush in Frage; der Aufschlag zählt voll je Vertrag,
-  auch bei Sammelfracht. Bietet keine passende Route Rush an, gilt der
-  Ersatzwert ohne Rush mit Hinweis.
+  auch bei Sammelfracht. Bietet keine passende Route Rush an, springt bei
+  „Automatik“ der eigene Jump Freighter; bei „Nur Service“ bleibt die Strecke
+  mit Hinweis unverfügbar.
 - **Max-Collateral:** Die Fracht wird in ganzen Stückzahlen auf Verträge
   verteilt, die Max-Volumen und Max-Collateral einhalten. Ein einzelnes Item
   über dem Collateral-Limit braucht eine manuelle Übergabe und zählt nie als 0.
 - **Mindestpreis und Sammelfracht:** Die Logistikeinstellungen geben vor, ob je
   Vertrag der Mindestpreis gilt („Mindestpreis je Vertrag anrechnen“, Standard)
-  oder nur der anteilige Preis (Sammelfracht). Sammelfracht schaltet auch die
-  1-Mio.-ISK-Rundung des Profil-Kuriers ab. Handel, Hub-Chancen,
+  oder nur der anteilige Preis (Sammelfracht). Handel, Hub-Chancen,
   Lagerverkauf und Reaktionen folgen der Vorgabe; der Planner kann sie je Plan
   in Schritt 1 („Sammelfracht: nur anteilige Kosten“) überschreiben und
   speichert die Wahl im Plan. Stückschätzungen (Handel-Kacheln,
   Doktrin-Import/Stück, Einkaufsort-Wahl, Build/Buy-Vorbewertung) rechnen
-  immer anteilig ohne Mindestpreis, Rundung und Rush.
+  immer anteilig ohne Mindestpreis und Rush.
 - **Rechner:** Der Routenrechner simuliert für eine gewählte Route (auch
   inaktiv) Volumen, Collateral und Rush: Vertragsanzahl, Volumen- und
   Collateral-Anteil, angewendeter Mindestpreis, Rush, Preis je Vertrag und
   Summe. Über einem Limit teilt er gleichmäßig auf mehrere Verträge.
-- **Anzeige:** Etappen- und Vergleichsmarktkarten nennen die aktuell passenden
-  Routen oder warum keine passt. Die Logistikkarte des Planners zeigt Route,
+- **Anzeige:** Die Streckenübersicht nennt je Strecke die genutzte Route oder
+  warum keine passt. Die Logistikkarte des Planners zeigt Route,
   Formel, Collateral-Satz, angewendeten Mindestpreis und Rush je Vertrag.
 - **Speicherung:** Routen und Vorgabe liegen in der Production Basis.
-  Hub-Chancen-Scans frieren die aufgelösten Hub-Systeme mit ein. Ältere
-  Einstellungen, Pläne und Scans laden unverändert und rechnen wie bisher.
+  Hub-Chancen-Scans frieren die aufgelösten Hub-Systeme und eigenen Sprünge
+  mit ein. Ältere Pläne und Scans laden unverändert und zeigen ihre damaligen
+  Werte.
 
-Für die Route **Home Hub → Coalition Hub** kann unter **Daten & Einstellungen →
-Logistik** statt des Kurierpreises eine Sprungtreibstoff-Rechnung aktiviert
-werden. Sie gilt, solange die Etappe Home → Coalition auf „selbst springen“
-steht (Standard bei aktiver Sprunglogistik). Normale
-Produkte werden als Fracht eines auswählbaren Jump Freighters transportiert;
+Der eigene Jump Freighter rechnet auf jeder Strecke, deren Regel ihn
+verwendet (siehe [Logistik](#logistik-strecken-services-und-eigene-sprünge)),
+Sprungtreibstoff statt eines Vertragspreises. Auf der Strecke
+**Home Hub → Coalition Hub** werden normale
+Produkte als Fracht eines auswählbaren Jump Freighters transportiert;
 wählbar sind Rhea, Nomad, Anshar und Ark. Ein selbst sprungfähiges, im Plan
 gebautes Capital wird dagegen vor der Frachtaufteilung entfernt und erhält je
 fertiggestellter Hülle einen eigenen Sprungplan. Das gilt insbesondere auch für
@@ -3513,43 +3549,22 @@ nicht als geeignet. Die konkrete Berechtigung, jede einzelne Capital-Hülle zu
 fliegen, ist noch kein automatisch bestätigter Nachweis und bleibt vor dem
 tatsächlichen Transport mit EVE abzugleichen.
 
-Die App löst die Sonnensysteme der beiden Hubs über CCP ESI auf. Für
-**Jump Freighter**, **Carrier**, **Dreadnought**, **Force Auxiliary**,
-**Supercarrier**, **Titan** und **Capital Industrial** kann einzeln entweder
-die automatische DOTLAN-Route oder ein festes Sprungroutenprofil gewählt
-werden. Ein Profil enthält geordnete Zwischen-Sonnensysteme und optional je
-Zwischenpunkt einen manuell gepflegten Cyno-Struktur- oder Einsatzortnamen.
-Alternativ darf es die vollständige Route einschließlich Home Hub und
-Koalitions-Hub enthalten. Stimmen der erste beziehungsweise letzte Profilpunkt
-mit den konfigurierten Endpunkten überein, werden sie normalisiert und nicht als
-künstliche Nullsprünge doppelt angefügt.
-Mehrere Klassen dürfen bewusst dasselbe Profil verwenden. Die Auswahl bleibt
-trotzdem je Klasse getrennt, sodass beispielsweise Carrier und Force Auxiliary
-eine Route teilen, während Titan oder Jump Freighter ein anderes Profil nutzen.
-
-Bei einer festen Route wählt DOTLAN keinen anderen Weg: Die App prüft jeden
-aufeinanderfolgenden Abschnitt vom Home Hub über die festgelegten
-Zwischensysteme zum Coalition Hub einzeln. Jeder Abschnitt muss für das
-tatsächliche Schiff und den ausgewählten Piloten als genau ein direkter Sprung
-zurückkommen. Reichweite und Treibstoff werden deshalb auch bei gemeinsam
-genutzten Profilen je Hülle neu geprüft. Ein unvollständiges Profil, ein nicht
-direkter Abschnitt oder eine Reichweitenüberschreitung blockiert diese
-Berechnung ausdrücklich; es gibt keinen stillen Rückfall auf die automatische
-Route, 0 ISK, Fracht oder Kurierkosten. Nur eine ausdrücklich auf
-**Automatische DOTLAN-Route** gestellte Klasse verwendet die von DOTLAN
-ermittelte Gesamtstrecke. Der optionale Cyno-Ortsname ist Betriebsdokumentation
-und verändert weder Reichweite noch Treibstoff.
+Die App löst die Sonnensysteme der Hubs über CCP ESI auf. Frachtflüge und
+selbstspringende Capitals (Jump Freighter, Carrier, Dreadnought, Force
+Auxiliary, Supercarrier, Titan, Capital Industrial) nutzen seit 29.11.2026
+immer die automatische DOTLAN-Route für das tatsächliche Schiff und den
+gewählten Piloten. Feste Sprungroutenprofile werden nicht mehr gepflegt und
+nicht mehr genutzt; gespeicherte Profile bleiben lesbar.
 
 Eine DOTLAN-Seite, die sich zu einer Route auswerten ließ, gilt während der
 App-Laufzeit höchstens 24 Stunden (Eigentümerentscheid 03.11.2026). Der
 Schlüssel ist die Abfrage-URL aus Start, Ziel, Schiff und den drei
-Skill-Stufen; feste Routen werden je Abschnitt gespeichert. Ein Fehler oder eine
+Skill-Stufen. Ein Fehler oder eine
 nicht auswertbare Seite wird nie gespeichert. Der Nachweis nennt den Zeitpunkt
 des tatsächlichen Abrufs. Planer, Handel und Logbuch-Abgleich teilen diesen
 Speicher.
 
-Der gespeicherte Nachweis enthält die gewählte automatische oder feste
-Routenquelle, den Profilnamen samt Zwischenpunkten, sämtliche geprüften
+Der gespeicherte Nachweis enthält die Routenquelle, sämtliche geprüften
 Abschnitte und Quelllinks, Lichtjahre und die Isotopenmenge pro Flug oder pro
 selbstspringender Hülle. Die
 nutzbare Frachterkapazität ist eine sichtbare Planannahme mit 350.000 m³ als
@@ -3565,10 +3580,10 @@ den tatsächlich von jedem Schiff verwendeten Isotopentyp, Menge je Flug oder
 Hülle, Gesamtmenge und Gesamtkosten. Fehlt eine Route, ein geeigneter Pilot, ein
 verpacktes Volumen oder auch nur einer der vier Preise, bleibt Route 2 und damit
 die vollständige Coalition-Rentabilität ausdrücklich unverfügbar. Ein
-DOTLAN-Formatwechsel darf weder 0 ISK noch den normalen Kurierpreis als
-vermeintliches Ergebnis erzeugen. Ist die Sprunglogistik deaktiviert, blockiert
+DOTLAN-Formatwechsel darf weder 0 ISK noch einen Service-Preis als
+vermeintliches Ergebnis erzeugen. Ohne eigenen Jump Freighter blockiert
 ein selbstspringendes Capital die Coalition-Berechnung ausdrücklich, statt
-unbemerkt in einen gewöhnlichen Kuriervertrag zu fallen.
+unbemerkt in einen gewöhnlichen Transportvertrag zu fallen.
 
 Jede Strategiekarte zeigt ihre Abzüge genau einmal: Ein Sofortverkauf verwendet
 vollständig gedeckte Kauforders, zieht die orts- und händlerbezogene
@@ -4435,8 +4450,8 @@ Standardsatz getrennt.
 4. Synchronisation ausführen und Teil-, Rechte- oder Fehlerzustände prüfen.
 5. Unter **Industry Settings** Produktionsorte, Aktivitäten, Steuern und
    Zuschläge konfigurieren.
-6. Unter **Data & Settings → Logistik** Kurierwerte, Jump-Freighter-Annahmen und feste
-   Capital-Routen konfigurieren. Die Sonnensystemsuche wird beim Öffnen im
+6. Unter **Data & Settings → Logistik** die Regel je Strecke, JF-Service-Routen
+   und den eigenen Jump Freighter samt Sprungpunkten konfigurieren. Die Sonnensystemsuche wird beim Öffnen im
    Hintergrund vorbereitet; bestehende Routen bleiben bei einem ESI-Fehler
    erhalten.
 7. Unter **Market Settings** Main, Home und gegebenenfalls Coalition Hub sowie

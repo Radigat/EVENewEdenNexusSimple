@@ -48,6 +48,7 @@
       "chargeMode": null,
       "collateralRate": 0.005,
       "iskPerCubicMeter": 800,
+      "jumpFlights": null,
       "legs": [
         {
           "cargo": [
@@ -70,171 +71,183 @@
           "kind": "inboundMaterials",
           "minimumPrice": null,
           "origin": "Jita IV - Moon 4 - Caldari Navy Assembly Plant",
-          "roundedCharge": 1000000,
-          "route": null,
+          "roundedCharge": 4000,
+          "route": {
+            "collateralRate": 0.005,
+            "formula": "higherOfVolumeOrCollateral",
+            "group": "",
+            "iskPerCubicMeter": 800,
+            "maximumCollateral": null,
+            "maximumContractVolumeM3": 350000,
+            "minimumPrice": null,
+            "name": "Jita <-> Amarr",
+            "provider": "Golden courier",
+            "routeID": "uuid-6",
+            "rushFee": null
+          },
           "rushCharge": null,
           "unroundedCharge": 4000,
           "volumeCharge": 4000
         }
       ],
       "maximumContractVolumeM3": 350000,
-      "roundingIncrement": 1000000,
+      "roundingIncrement": 0,
       "ruleVersion": "planner-hub-routes-2026-08-04",
-      "total": 1000000
+      "total": 4000
     },
-    "logisticsCost": 1000000,
+    "logisticsCost": 4000,
     "materialCost": 241868,
     "purchasedMaterialCost": 241868,
     "refiningCost": null,
     "sccSurcharge": 37345.6,
     "stockMaterialCost": 0,
     "systemIndexCost": 37620.218,
-    "totalProductionCost": 3316833.818
+    "totalProductionCost": 2320833.818
   },
   "createdAt": "<date>",
   "explanations": [
     {
       "explanation": "This child supplies material required by 1002.",
-      "fromNodeID": "uuid-6",
-      "id": "uuid-7",
+      "fromNodeID": "uuid-7",
+      "id": "uuid-8",
       "rule": "industry.material-requirement",
       "source": {
         "capturedAt": "<date>",
         "provider": "CCP SDE",
-        "snapshotID": "uuid-8",
+        "snapshotID": "uuid-9",
         "version": "4242"
       },
-      "toNodeID": "uuid-9"
+      "toNodeID": "uuid-10"
     },
     {
       "explanation": "This child supplies material required by 1002.",
-      "fromNodeID": "uuid-6",
-      "id": "uuid-10",
+      "fromNodeID": "uuid-7",
+      "id": "uuid-11",
       "rule": "industry.material-requirement",
       "source": {
         "capturedAt": "<date>",
         "provider": "CCP SDE",
-        "snapshotID": "uuid-8",
-        "version": "4242"
-      },
-      "toNodeID": "uuid-11"
-    },
-    {
-      "explanation": "This child supplies material required by 1001.",
-      "fromNodeID": "uuid-12",
-      "id": "uuid-13",
-      "rule": "industry.material-requirement",
-      "source": {
-        "capturedAt": "<date>",
-        "provider": "CCP SDE",
-        "snapshotID": "uuid-14",
-        "version": "4242"
-      },
-      "toNodeID": "uuid-15"
-    },
-    {
-      "explanation": "This child supplies material required by 1001.",
-      "fromNodeID": "uuid-12",
-      "id": "uuid-16",
-      "rule": "industry.material-requirement",
-      "source": {
-        "capturedAt": "<date>",
-        "provider": "CCP SDE",
-        "snapshotID": "uuid-14",
-        "version": "4242"
-      },
-      "toNodeID": "uuid-17"
-    },
-    {
-      "explanation": "This child supplies material required by 1003.",
-      "fromNodeID": "uuid-18",
-      "id": "uuid-19",
-      "rule": "industry.material-requirement",
-      "source": {
-        "capturedAt": "<date>",
-        "provider": "CCP SDE",
-        "snapshotID": "uuid-20",
-        "version": "4242"
-      },
-      "toNodeID": "uuid-6"
-    },
-    {
-      "explanation": "This child supplies material required by 1003.",
-      "fromNodeID": "uuid-18",
-      "id": "uuid-21",
-      "rule": "industry.material-requirement",
-      "source": {
-        "capturedAt": "<date>",
-        "provider": "CCP SDE",
-        "snapshotID": "uuid-20",
+        "snapshotID": "uuid-9",
         "version": "4242"
       },
       "toNodeID": "uuid-12"
     },
     {
+      "explanation": "This child supplies material required by 1001.",
+      "fromNodeID": "uuid-13",
+      "id": "uuid-14",
+      "rule": "industry.material-requirement",
+      "source": {
+        "capturedAt": "<date>",
+        "provider": "CCP SDE",
+        "snapshotID": "uuid-15",
+        "version": "4242"
+      },
+      "toNodeID": "uuid-16"
+    },
+    {
+      "explanation": "This child supplies material required by 1001.",
+      "fromNodeID": "uuid-13",
+      "id": "uuid-17",
+      "rule": "industry.material-requirement",
+      "source": {
+        "capturedAt": "<date>",
+        "provider": "CCP SDE",
+        "snapshotID": "uuid-15",
+        "version": "4242"
+      },
+      "toNodeID": "uuid-18"
+    },
+    {
       "explanation": "This child supplies material required by 1003.",
-      "fromNodeID": "uuid-18",
+      "fromNodeID": "uuid-19",
+      "id": "uuid-20",
+      "rule": "industry.material-requirement",
+      "source": {
+        "capturedAt": "<date>",
+        "provider": "CCP SDE",
+        "snapshotID": "uuid-21",
+        "version": "4242"
+      },
+      "toNodeID": "uuid-7"
+    },
+    {
+      "explanation": "This child supplies material required by 1003.",
+      "fromNodeID": "uuid-19",
       "id": "uuid-22",
       "rule": "industry.material-requirement",
       "source": {
         "capturedAt": "<date>",
         "provider": "CCP SDE",
-        "snapshotID": "uuid-20",
+        "snapshotID": "uuid-21",
         "version": "4242"
       },
-      "toNodeID": "uuid-23"
+      "toNodeID": "uuid-13"
     },
     {
-      "explanation": "This child supplies material required by 1002.",
-      "fromNodeID": "uuid-24",
-      "id": "uuid-25",
+      "explanation": "This child supplies material required by 1003.",
+      "fromNodeID": "uuid-19",
+      "id": "uuid-23",
       "rule": "industry.material-requirement",
       "source": {
         "capturedAt": "<date>",
         "provider": "CCP SDE",
-        "snapshotID": "uuid-8",
-        "version": "4242"
-      },
-      "toNodeID": "uuid-26"
-    },
-    {
-      "explanation": "This child supplies material required by 1002.",
-      "fromNodeID": "uuid-24",
-      "id": "uuid-27",
-      "rule": "industry.material-requirement",
-      "source": {
-        "capturedAt": "<date>",
-        "provider": "CCP SDE",
-        "snapshotID": "uuid-8",
-        "version": "4242"
-      },
-      "toNodeID": "uuid-28"
-    },
-    {
-      "explanation": "This child supplies material required by 1004.",
-      "fromNodeID": "uuid-29",
-      "id": "uuid-30",
-      "rule": "industry.material-requirement",
-      "source": {
-        "capturedAt": "<date>",
-        "provider": "CCP SDE",
-        "snapshotID": "uuid-31",
+        "snapshotID": "uuid-21",
         "version": "4242"
       },
       "toNodeID": "uuid-24"
     },
     {
-      "explanation": "This child supplies material required by 1004.",
-      "fromNodeID": "uuid-29",
-      "id": "uuid-32",
+      "explanation": "This child supplies material required by 1002.",
+      "fromNodeID": "uuid-25",
+      "id": "uuid-26",
       "rule": "industry.material-requirement",
       "source": {
         "capturedAt": "<date>",
         "provider": "CCP SDE",
-        "snapshotID": "uuid-31",
+        "snapshotID": "uuid-9",
         "version": "4242"
       },
-      "toNodeID": "uuid-33"
+      "toNodeID": "uuid-27"
+    },
+    {
+      "explanation": "This child supplies material required by 1002.",
+      "fromNodeID": "uuid-25",
+      "id": "uuid-28",
+      "rule": "industry.material-requirement",
+      "source": {
+        "capturedAt": "<date>",
+        "provider": "CCP SDE",
+        "snapshotID": "uuid-9",
+        "version": "4242"
+      },
+      "toNodeID": "uuid-29"
+    },
+    {
+      "explanation": "This child supplies material required by 1004.",
+      "fromNodeID": "uuid-30",
+      "id": "uuid-31",
+      "rule": "industry.material-requirement",
+      "source": {
+        "capturedAt": "<date>",
+        "provider": "CCP SDE",
+        "snapshotID": "uuid-32",
+        "version": "4242"
+      },
+      "toNodeID": "uuid-25"
+    },
+    {
+      "explanation": "This child supplies material required by 1004.",
+      "fromNodeID": "uuid-30",
+      "id": "uuid-33",
+      "rule": "industry.material-requirement",
+      "source": {
+        "capturedAt": "<date>",
+        "provider": "CCP SDE",
+        "snapshotID": "uuid-32",
+        "version": "4242"
+      },
+      "toNodeID": "uuid-34"
     }
   ],
   "formulaShipments": null,
@@ -250,6 +263,7 @@
         "chargeMode": null,
         "collateralRate": 0.005,
         "iskPerCubicMeter": 800,
+        "jumpFlights": null,
         "legs": [
           {
             "cargo": [
@@ -272,19 +286,31 @@
             "kind": "inboundMaterials",
             "minimumPrice": null,
             "origin": "Jita IV - Moon 4 - Caldari Navy Assembly Plant",
-            "roundedCharge": 1000000,
-            "route": null,
+            "roundedCharge": 4000,
+            "route": {
+              "collateralRate": 0.005,
+              "formula": "higherOfVolumeOrCollateral",
+              "group": "",
+              "iskPerCubicMeter": 800,
+              "maximumCollateral": null,
+              "maximumContractVolumeM3": 350000,
+              "minimumPrice": null,
+              "name": "Jita <-> Amarr",
+              "provider": "Golden courier",
+              "routeID": "uuid-6",
+              "rushFee": null
+            },
             "rushCharge": null,
             "unroundedCharge": 4000,
             "volumeCharge": 4000
           }
         ],
         "maximumContractVolumeM3": 350000,
-        "roundingIncrement": 1000000,
+        "roundingIncrement": 0,
         "ruleVersion": "planner-hub-routes-2026-08-04",
-        "total": 1000000
+        "total": 4000
       },
-      "cost": 1000000,
+      "cost": 4000,
       "destination": "Amarr VIII (Oris) - Emperor Family Academy",
       "jumpFreighter": null,
       "origin": "Jita IV - Moon 4 - Caldari Navy Assembly Plant, Amarr VIII (Oris) - Emperor Family Academy",
@@ -320,13 +346,13 @@
       {
         "capturedAt": "<date>",
         "filledQuantity": 0,
-        "id": "uuid-34",
+        "id": "uuid-35",
         "quantity": 3,
         "scenario": "contractSale",
         "source": {
           "capturedAt": "<date>",
           "provider": "ESI Public Contracts",
-          "snapshotID": "uuid-35",
+          "snapshotID": "uuid-36",
           "version": "public-item-exchange-reference-2026-08-13"
         },
         "total": null,
@@ -334,7 +360,7 @@
         "warnings": [
           {
             "code": "contracts.reference-unavailable",
-            "id": "uuid-36",
+            "id": "uuid-37",
             "message": "A complete Public Contracts reference snapshot for the configured comparison regions is unavailable.",
             "severity": "warning",
             "source": null,
@@ -346,13 +372,13 @@
       {
         "capturedAt": "<date>",
         "filledQuantity": 0,
-        "id": "uuid-37",
+        "id": "uuid-38",
         "quantity": 20,
         "scenario": "contractSale",
         "source": {
           "capturedAt": "<date>",
           "provider": "ESI Public Contracts",
-          "snapshotID": "uuid-38",
+          "snapshotID": "uuid-39",
           "version": "public-item-exchange-reference-2026-08-13"
         },
         "total": null,
@@ -360,7 +386,7 @@
         "warnings": [
           {
             "code": "contracts.reference-unavailable",
-            "id": "uuid-39",
+            "id": "uuid-40",
             "message": "A complete Public Contracts reference snapshot for the configured comparison regions is unavailable.",
             "severity": "warning",
             "source": null,
@@ -374,7 +400,7 @@
     "salesTax": null,
     "salesTaxRate": 0,
     "scenario": "contractSale",
-    "totalCost": 3316833.818
+    "totalCost": 2320833.818
   },
   "homeImmediateSale": {
     "brokerFee": null,
@@ -388,6 +414,7 @@
         "chargeMode": null,
         "collateralRate": 0.005,
         "iskPerCubicMeter": 800,
+        "jumpFlights": null,
         "legs": [
           {
             "cargo": [
@@ -410,19 +437,31 @@
             "kind": "inboundMaterials",
             "minimumPrice": null,
             "origin": "Jita IV - Moon 4 - Caldari Navy Assembly Plant",
-            "roundedCharge": 1000000,
-            "route": null,
+            "roundedCharge": 4000,
+            "route": {
+              "collateralRate": 0.005,
+              "formula": "higherOfVolumeOrCollateral",
+              "group": "",
+              "iskPerCubicMeter": 800,
+              "maximumCollateral": null,
+              "maximumContractVolumeM3": 350000,
+              "minimumPrice": null,
+              "name": "Jita <-> Amarr",
+              "provider": "Golden courier",
+              "routeID": "uuid-6",
+              "rushFee": null
+            },
             "rushCharge": null,
             "unroundedCharge": 4000,
             "volumeCharge": 4000
           }
         ],
         "maximumContractVolumeM3": 350000,
-        "roundingIncrement": 1000000,
+        "roundingIncrement": 0,
         "ruleVersion": "planner-hub-routes-2026-08-04",
-        "total": 1000000
+        "total": 4000
       },
-      "cost": 1000000,
+      "cost": 4000,
       "destination": "Amarr VIII (Oris) - Emperor Family Academy",
       "jumpFreighter": null,
       "origin": "Jita IV - Moon 4 - Caldari Navy Assembly Plant, Amarr VIII (Oris) - Emperor Family Academy",
@@ -458,13 +497,13 @@
       {
         "capturedAt": "<date>",
         "filledQuantity": 3,
-        "id": "uuid-40",
+        "id": "uuid-41",
         "quantity": 3,
         "scenario": "immediateSale",
         "source": {
           "capturedAt": "<date>",
           "provider": "ESI",
-          "snapshotID": "uuid-41",
+          "snapshotID": "uuid-42",
           "version": "2025-12-16"
         },
         "total": 7800000,
@@ -475,13 +514,13 @@
       {
         "capturedAt": "<date>",
         "filledQuantity": 0,
-        "id": "uuid-42",
+        "id": "uuid-43",
         "quantity": 20,
         "scenario": "immediateSale",
         "source": {
           "capturedAt": "<date>",
           "provider": "ESI",
-          "snapshotID": "uuid-41",
+          "snapshotID": "uuid-42",
           "version": "2025-12-16"
         },
         "total": null,
@@ -489,13 +528,13 @@
         "warnings": [
           {
             "code": "market.no-orders",
-            "id": "uuid-43",
+            "id": "uuid-44",
             "message": "No usable market orders are available at the selected trade hub.",
             "severity": "blocking",
             "source": {
               "capturedAt": "<date>",
               "provider": "ESI",
-              "snapshotID": "uuid-41",
+              "snapshotID": "uuid-42",
               "version": "2025-12-16"
             },
             "text": null
@@ -508,7 +547,7 @@
     "salesTax": null,
     "salesTaxRate": 0.045,
     "scenario": "immediateSale",
-    "totalCost": 3316833.818
+    "totalCost": 2320833.818
   },
   "homeListedSale": {
     "brokerFee": 222000,
@@ -522,6 +561,7 @@
         "chargeMode": null,
         "collateralRate": 0.005,
         "iskPerCubicMeter": 800,
+        "jumpFlights": null,
         "legs": [
           {
             "cargo": [
@@ -544,19 +584,31 @@
             "kind": "inboundMaterials",
             "minimumPrice": null,
             "origin": "Jita IV - Moon 4 - Caldari Navy Assembly Plant",
-            "roundedCharge": 1000000,
-            "route": null,
+            "roundedCharge": 4000,
+            "route": {
+              "collateralRate": 0.005,
+              "formula": "higherOfVolumeOrCollateral",
+              "group": "",
+              "iskPerCubicMeter": 800,
+              "maximumCollateral": null,
+              "maximumContractVolumeM3": 350000,
+              "minimumPrice": null,
+              "name": "Jita <-> Amarr",
+              "provider": "Golden courier",
+              "routeID": "uuid-6",
+              "rushFee": null
+            },
             "rushCharge": null,
             "unroundedCharge": 4000,
             "volumeCharge": 4000
           }
         ],
         "maximumContractVolumeM3": 350000,
-        "roundingIncrement": 1000000,
+        "roundingIncrement": 0,
         "ruleVersion": "planner-hub-routes-2026-08-04",
-        "total": 1000000
+        "total": 4000
       },
-      "cost": 1000000,
+      "cost": 4000,
       "destination": "Amarr VIII (Oris) - Emperor Family Academy",
       "jumpFreighter": null,
       "origin": "Jita IV - Moon 4 - Caldari Navy Assembly Plant, Amarr VIII (Oris) - Emperor Family Academy",
@@ -564,7 +616,7 @@
       "selfJumpingCapitals": null,
       "status": "calculated"
     },
-    "margin": 0.6804129866551043,
+    "margin": 0.7763806120344944,
     "marketLocation": {
       "id": "npc:60008494",
       "kind": "npcTradeHub",
@@ -587,18 +639,18 @@
       "status": "notRequired"
     },
     "outboundLogisticsCost": 0,
-    "profit": 7061666.182,
+    "profit": 8057666.182,
     "quotes": [
       {
         "capturedAt": "<date>",
         "filledQuantity": 3,
-        "id": "uuid-44",
+        "id": "uuid-45",
         "quantity": 3,
         "scenario": "listedSale",
         "source": {
           "capturedAt": "<date>",
           "provider": "ESI",
-          "snapshotID": "uuid-41",
+          "snapshotID": "uuid-42",
           "version": "2025-12-16"
         },
         "total": 8976000,
@@ -609,13 +661,13 @@
       {
         "capturedAt": "<date>",
         "filledQuantity": 20,
-        "id": "uuid-45",
+        "id": "uuid-46",
         "quantity": 20,
         "scenario": "listedSale",
         "source": {
           "capturedAt": "<date>",
           "provider": "ESI",
-          "snapshotID": "uuid-41",
+          "snapshotID": "uuid-42",
           "version": "2025-12-16"
         },
         "total": 1402500,
@@ -624,13 +676,13 @@
         "weightedUnitPrice": 70125
       }
     ],
-    "roi": 2.129038284546338,
+    "roi": 3.4718841648661294,
     "salesTax": 499500,
     "salesTaxRate": 0.045,
     "scenario": "listedSale",
-    "totalCost": 3316833.818
+    "totalCost": 2320833.818
   },
-  "id": "uuid-46",
+  "id": "uuid-47",
   "immediateSale": {
     "brokerFee": 0,
     "brokerFeeIsApplicable": false,
@@ -643,6 +695,7 @@
         "chargeMode": null,
         "collateralRate": 0.005,
         "iskPerCubicMeter": 800,
+        "jumpFlights": null,
         "legs": [
           {
             "cargo": [
@@ -665,19 +718,31 @@
             "kind": "inboundMaterials",
             "minimumPrice": null,
             "origin": "Jita IV - Moon 4 - Caldari Navy Assembly Plant",
-            "roundedCharge": 1000000,
-            "route": null,
+            "roundedCharge": 4000,
+            "route": {
+              "collateralRate": 0.005,
+              "formula": "higherOfVolumeOrCollateral",
+              "group": "",
+              "iskPerCubicMeter": 800,
+              "maximumCollateral": null,
+              "maximumContractVolumeM3": 350000,
+              "minimumPrice": null,
+              "name": "Jita <-> Amarr",
+              "provider": "Golden courier",
+              "routeID": "uuid-6",
+              "rushFee": null
+            },
             "rushCharge": null,
             "unroundedCharge": 4000,
             "volumeCharge": 4000
           }
         ],
         "maximumContractVolumeM3": 350000,
-        "roundingIncrement": 1000000,
+        "roundingIncrement": 0,
         "ruleVersion": "planner-hub-routes-2026-08-04",
-        "total": 1000000
+        "total": 4000
       },
-      "cost": 1000000,
+      "cost": 4000,
       "destination": "Amarr VIII (Oris) - Emperor Family Academy",
       "jumpFreighter": null,
       "origin": "Jita IV - Moon 4 - Caldari Navy Assembly Plant, Amarr VIII (Oris) - Emperor Family Academy",
@@ -685,7 +750,7 @@
       "selfJumpingCapitals": null,
       "status": "calculated"
     },
-    "margin": -0.24443136857087716,
+    "margin": -0.013320686336003085,
     "marketLocation": {
       "id": "npc:60003760",
       "kind": "npcTradeHub",
@@ -700,6 +765,7 @@
       "chargeMode": null,
       "collateralRate": 0.005,
       "iskPerCubicMeter": 800,
+      "jumpFlights": null,
       "legs": [
         {
           "cargo": [
@@ -725,27 +791,40 @@
           "contractCount": 1,
           "contractNumber": 1,
           "destination": "Jita IV - Moon 4 - Caldari Navy Assembly Plant",
-          "id": "uuid-47",
+          "id": "uuid-48",
           "kind": "outboundProducts",
           "minimumPrice": null,
           "origin": "Amarr VIII (Oris) - Emperor Family Academy",
-          "roundedCharge": 7000000,
-          "route": null,
+          "roundedCharge": 6080000,
+          "route": {
+            "collateralRate": 0.005,
+            "formula": "higherOfVolumeOrCollateral",
+            "group": "",
+            "iskPerCubicMeter": 800,
+            "maximumCollateral": null,
+            "maximumContractVolumeM3": 350000,
+            "minimumPrice": null,
+            "name": "Jita <-> Amarr",
+            "provider": "Golden courier",
+            "routeID": "uuid-6",
+            "rushFee": null
+          },
           "rushCharge": null,
           "unroundedCharge": 6080000,
           "volumeCharge": 6080000
         }
       ],
       "maximumContractVolumeM3": 350000,
-      "roundingIncrement": 1000000,
+      "roundingIncrement": 0,
       "ruleVersion": "planner-hub-routes-2026-08-04",
-      "total": 7000000
+      "total": 6080000
     },
     "outboundLogisticsAssessment": {
       "breakdown": {
         "chargeMode": null,
         "collateralRate": 0.005,
         "iskPerCubicMeter": 800,
+        "jumpFlights": null,
         "legs": [
           {
             "cargo": [
@@ -771,23 +850,35 @@
             "contractCount": 1,
             "contractNumber": 1,
             "destination": "Jita IV - Moon 4 - Caldari Navy Assembly Plant",
-            "id": "uuid-47",
+            "id": "uuid-48",
             "kind": "outboundProducts",
             "minimumPrice": null,
             "origin": "Amarr VIII (Oris) - Emperor Family Academy",
-            "roundedCharge": 7000000,
-            "route": null,
+            "roundedCharge": 6080000,
+            "route": {
+              "collateralRate": 0.005,
+              "formula": "higherOfVolumeOrCollateral",
+              "group": "",
+              "iskPerCubicMeter": 800,
+              "maximumCollateral": null,
+              "maximumContractVolumeM3": 350000,
+              "minimumPrice": null,
+              "name": "Jita <-> Amarr",
+              "provider": "Golden courier",
+              "routeID": "uuid-6",
+              "rushFee": null
+            },
             "rushCharge": null,
             "unroundedCharge": 6080000,
             "volumeCharge": 6080000
           }
         ],
         "maximumContractVolumeM3": 350000,
-        "roundingIncrement": 1000000,
+        "roundingIncrement": 0,
         "ruleVersion": "planner-hub-routes-2026-08-04",
-        "total": 7000000
+        "total": 6080000
       },
-      "cost": 7000000,
+      "cost": 6080000,
       "destination": "Jita IV - Moon 4 - Caldari Navy Assembly Plant",
       "jumpFreighter": null,
       "origin": "Amarr VIII (Oris) - Emperor Family Academy",
@@ -795,19 +886,19 @@
       "selfJumpingCapitals": null,
       "status": "calculated"
     },
-    "outboundLogisticsCost": 7000000,
-    "profit": -2026433.818,
+    "outboundLogisticsCost": 6080000,
+    "profit": -110433.81799999997,
     "quotes": [
       {
         "capturedAt": "<date>",
         "filledQuantity": 3,
-        "id": "uuid-48",
+        "id": "uuid-49",
         "quantity": 3,
         "scenario": "immediateSale",
         "source": {
           "capturedAt": "<date>",
           "provider": "ESI",
-          "snapshotID": "uuid-49",
+          "snapshotID": "uuid-50",
           "version": "2025-12-16"
         },
         "total": 7500000,
@@ -818,13 +909,13 @@
       {
         "capturedAt": "<date>",
         "filledQuantity": 20,
-        "id": "uuid-50",
+        "id": "uuid-51",
         "quantity": 20,
         "scenario": "immediateSale",
         "source": {
           "capturedAt": "<date>",
           "provider": "ESI",
-          "snapshotID": "uuid-49",
+          "snapshotID": "uuid-50",
           "version": "2025-12-16"
         },
         "total": 1100000,
@@ -833,11 +924,11 @@
         "weightedUnitPrice": 55000
       }
     ],
-    "roi": -0.19642012789470717,
+    "roi": -0.013145578211936482,
     "salesTax": 309600,
     "salesTaxRate": 0.036,
     "scenario": "immediateSale",
-    "totalCost": 10316833.818
+    "totalCost": 8400833.818
   },
   "installationCost": 74965.818,
   "jobSplitting": {
@@ -856,7 +947,7 @@
       "estimatedItemValue": 442500,
       "facilityName": "Unnamed structure / station",
       "facilityTax": 0,
-      "id": "uuid-51",
+      "id": "uuid-52",
       "isTopLevel": true,
       "manufacturingCategory": "module",
       "materialEfficiency": 10,
@@ -882,7 +973,7 @@
       "estimatedItemValue": 400000,
       "facilityName": "Unnamed structure / station",
       "facilityTax": 0,
-      "id": "uuid-52",
+      "id": "uuid-53",
       "isTopLevel": true,
       "manufacturingCategory": "module",
       "materialEfficiency": 8,
@@ -908,7 +999,7 @@
       "estimatedItemValue": 42500,
       "facilityName": "Golden Reactor",
       "facilityTax": 0,
-      "id": "uuid-53",
+      "id": "uuid-54",
       "isTopLevel": false,
       "manufacturingCategory": null,
       "materialEfficiency": null,
@@ -934,7 +1025,7 @@
       "estimatedItemValue": 48640,
       "facilityName": "Unnamed structure / station",
       "facilityTax": 0,
-      "id": "uuid-54",
+      "id": "uuid-55",
       "isTopLevel": false,
       "manufacturingCategory": "module",
       "materialEfficiency": 10,
@@ -962,6 +1053,7 @@
         "chargeMode": null,
         "collateralRate": 0.005,
         "iskPerCubicMeter": 800,
+        "jumpFlights": null,
         "legs": [
           {
             "cargo": [
@@ -984,19 +1076,31 @@
             "kind": "inboundMaterials",
             "minimumPrice": null,
             "origin": "Jita IV - Moon 4 - Caldari Navy Assembly Plant",
-            "roundedCharge": 1000000,
-            "route": null,
+            "roundedCharge": 4000,
+            "route": {
+              "collateralRate": 0.005,
+              "formula": "higherOfVolumeOrCollateral",
+              "group": "",
+              "iskPerCubicMeter": 800,
+              "maximumCollateral": null,
+              "maximumContractVolumeM3": 350000,
+              "minimumPrice": null,
+              "name": "Jita <-> Amarr",
+              "provider": "Golden courier",
+              "routeID": "uuid-6",
+              "rushFee": null
+            },
             "rushCharge": null,
             "unroundedCharge": 4000,
             "volumeCharge": 4000
           }
         ],
         "maximumContractVolumeM3": 350000,
-        "roundingIncrement": 1000000,
+        "roundingIncrement": 0,
         "ruleVersion": "planner-hub-routes-2026-08-04",
-        "total": 1000000
+        "total": 4000
       },
-      "cost": 1000000,
+      "cost": 4000,
       "destination": "Amarr VIII (Oris) - Emperor Family Academy",
       "jumpFreighter": null,
       "origin": "Jita IV - Moon 4 - Caldari Navy Assembly Plant, Amarr VIII (Oris) - Emperor Family Academy",
@@ -1004,7 +1108,7 @@
       "selfJumpingCapitals": null,
       "status": "calculated"
     },
-    "margin": -0.04531428001134798,
+    "margin": 0.14881719441517388,
     "marketLocation": {
       "id": "npc:60003760",
       "kind": "npcTradeHub",
@@ -1019,6 +1123,7 @@
       "chargeMode": null,
       "collateralRate": 0.005,
       "iskPerCubicMeter": 800,
+      "jumpFlights": null,
       "legs": [
         {
           "cargo": [
@@ -1044,27 +1149,40 @@
           "contractCount": 1,
           "contractNumber": 1,
           "destination": "Jita IV - Moon 4 - Caldari Navy Assembly Plant",
-          "id": "uuid-47",
+          "id": "uuid-48",
           "kind": "outboundProducts",
           "minimumPrice": null,
           "origin": "Amarr VIII (Oris) - Emperor Family Academy",
-          "roundedCharge": 7000000,
-          "route": null,
+          "roundedCharge": 6080000,
+          "route": {
+            "collateralRate": 0.005,
+            "formula": "higherOfVolumeOrCollateral",
+            "group": "",
+            "iskPerCubicMeter": 800,
+            "maximumCollateral": null,
+            "maximumContractVolumeM3": 350000,
+            "minimumPrice": null,
+            "name": "Jita <-> Amarr",
+            "provider": "Golden courier",
+            "routeID": "uuid-6",
+            "rushFee": null
+          },
           "rushCharge": null,
           "unroundedCharge": 6080000,
           "volumeCharge": 6080000
         }
       ],
       "maximumContractVolumeM3": 350000,
-      "roundingIncrement": 1000000,
+      "roundingIncrement": 0,
       "ruleVersion": "planner-hub-routes-2026-08-04",
-      "total": 7000000
+      "total": 6080000
     },
     "outboundLogisticsAssessment": {
       "breakdown": {
         "chargeMode": null,
         "collateralRate": 0.005,
         "iskPerCubicMeter": 800,
+        "jumpFlights": null,
         "legs": [
           {
             "cargo": [
@@ -1090,23 +1208,35 @@
             "contractCount": 1,
             "contractNumber": 1,
             "destination": "Jita IV - Moon 4 - Caldari Navy Assembly Plant",
-            "id": "uuid-47",
+            "id": "uuid-48",
             "kind": "outboundProducts",
             "minimumPrice": null,
             "origin": "Amarr VIII (Oris) - Emperor Family Academy",
-            "roundedCharge": 7000000,
-            "route": null,
+            "roundedCharge": 6080000,
+            "route": {
+              "collateralRate": 0.005,
+              "formula": "higherOfVolumeOrCollateral",
+              "group": "",
+              "iskPerCubicMeter": 800,
+              "maximumCollateral": null,
+              "maximumContractVolumeM3": 350000,
+              "minimumPrice": null,
+              "name": "Jita <-> Amarr",
+              "provider": "Golden courier",
+              "routeID": "uuid-6",
+              "rushFee": null
+            },
             "rushCharge": null,
             "unroundedCharge": 6080000,
             "volumeCharge": 6080000
           }
         ],
         "maximumContractVolumeM3": 350000,
-        "roundingIncrement": 1000000,
+        "roundingIncrement": 0,
         "ruleVersion": "planner-hub-routes-2026-08-04",
-        "total": 7000000
+        "total": 6080000
       },
-      "cost": 7000000,
+      "cost": 6080000,
       "destination": "Jita IV - Moon 4 - Caldari Navy Assembly Plant",
       "jumpFreighter": null,
       "origin": "Amarr VIII (Oris) - Emperor Family Academy",
@@ -1114,19 +1244,19 @@
       "selfJumpingCapitals": null,
       "status": "calculated"
     },
-    "outboundLogisticsCost": 7000000,
-    "profit": -447233.81799999997,
+    "outboundLogisticsCost": 6080000,
+    "profit": 1468766.182,
     "quotes": [
       {
         "capturedAt": "<date>",
         "filledQuantity": 3,
-        "id": "uuid-55",
+        "id": "uuid-56",
         "quantity": 3,
         "scenario": "listedSale",
         "source": {
           "capturedAt": "<date>",
           "provider": "ESI",
-          "snapshotID": "uuid-49",
+          "snapshotID": "uuid-50",
           "version": "2025-12-16"
         },
         "total": 8541000,
@@ -1137,13 +1267,13 @@
       {
         "capturedAt": "<date>",
         "filledQuantity": 20,
-        "id": "uuid-56",
+        "id": "uuid-57",
         "quantity": 20,
         "scenario": "listedSale",
         "source": {
           "capturedAt": "<date>",
           "provider": "ESI",
-          "snapshotID": "uuid-49",
+          "snapshotID": "uuid-50",
           "version": "2025-12-16"
         },
         "total": 1328600,
@@ -1152,11 +1282,11 @@
         "weightedUnitPrice": 66430
       }
     ],
-    "roi": -0.04334991004892427,
+    "roi": 0.1748357619993573,
     "salesTax": 374400,
     "salesTaxRate": 0.036,
     "scenario": "listedSale",
-    "totalCost": 10316833.818
+    "totalCost": 8400833.818
   },
   "logisticsChargeMode": null,
   "mainContractSale": {
@@ -1171,6 +1301,7 @@
         "chargeMode": null,
         "collateralRate": 0.005,
         "iskPerCubicMeter": 800,
+        "jumpFlights": null,
         "legs": [
           {
             "cargo": [
@@ -1193,19 +1324,31 @@
             "kind": "inboundMaterials",
             "minimumPrice": null,
             "origin": "Jita IV - Moon 4 - Caldari Navy Assembly Plant",
-            "roundedCharge": 1000000,
-            "route": null,
+            "roundedCharge": 4000,
+            "route": {
+              "collateralRate": 0.005,
+              "formula": "higherOfVolumeOrCollateral",
+              "group": "",
+              "iskPerCubicMeter": 800,
+              "maximumCollateral": null,
+              "maximumContractVolumeM3": 350000,
+              "minimumPrice": null,
+              "name": "Jita <-> Amarr",
+              "provider": "Golden courier",
+              "routeID": "uuid-6",
+              "rushFee": null
+            },
             "rushCharge": null,
             "unroundedCharge": 4000,
             "volumeCharge": 4000
           }
         ],
         "maximumContractVolumeM3": 350000,
-        "roundingIncrement": 1000000,
+        "roundingIncrement": 0,
         "ruleVersion": "planner-hub-routes-2026-08-04",
-        "total": 1000000
+        "total": 4000
       },
-      "cost": 1000000,
+      "cost": 4000,
       "destination": "Amarr VIII (Oris) - Emperor Family Academy",
       "jumpFreighter": null,
       "origin": "Jita IV - Moon 4 - Caldari Navy Assembly Plant, Amarr VIII (Oris) - Emperor Family Academy",
@@ -1228,6 +1371,7 @@
       "chargeMode": null,
       "collateralRate": 0.005,
       "iskPerCubicMeter": 800,
+      "jumpFlights": null,
       "legs": [
         {
           "cargo": [
@@ -1253,27 +1397,40 @@
           "contractCount": 1,
           "contractNumber": 1,
           "destination": "Jita IV - Moon 4 - Caldari Navy Assembly Plant",
-          "id": "uuid-47",
+          "id": "uuid-48",
           "kind": "outboundProducts",
           "minimumPrice": null,
           "origin": "Amarr VIII (Oris) - Emperor Family Academy",
-          "roundedCharge": 7000000,
-          "route": null,
+          "roundedCharge": 6080000,
+          "route": {
+            "collateralRate": 0.005,
+            "formula": "higherOfVolumeOrCollateral",
+            "group": "",
+            "iskPerCubicMeter": 800,
+            "maximumCollateral": null,
+            "maximumContractVolumeM3": 350000,
+            "minimumPrice": null,
+            "name": "Jita <-> Amarr",
+            "provider": "Golden courier",
+            "routeID": "uuid-6",
+            "rushFee": null
+          },
           "rushCharge": null,
           "unroundedCharge": 6080000,
           "volumeCharge": 6080000
         }
       ],
       "maximumContractVolumeM3": 350000,
-      "roundingIncrement": 1000000,
+      "roundingIncrement": 0,
       "ruleVersion": "planner-hub-routes-2026-08-04",
-      "total": 7000000
+      "total": 6080000
     },
     "outboundLogisticsAssessment": {
       "breakdown": {
         "chargeMode": null,
         "collateralRate": 0.005,
         "iskPerCubicMeter": 800,
+        "jumpFlights": null,
         "legs": [
           {
             "cargo": [
@@ -1299,23 +1456,35 @@
             "contractCount": 1,
             "contractNumber": 1,
             "destination": "Jita IV - Moon 4 - Caldari Navy Assembly Plant",
-            "id": "uuid-47",
+            "id": "uuid-48",
             "kind": "outboundProducts",
             "minimumPrice": null,
             "origin": "Amarr VIII (Oris) - Emperor Family Academy",
-            "roundedCharge": 7000000,
-            "route": null,
+            "roundedCharge": 6080000,
+            "route": {
+              "collateralRate": 0.005,
+              "formula": "higherOfVolumeOrCollateral",
+              "group": "",
+              "iskPerCubicMeter": 800,
+              "maximumCollateral": null,
+              "maximumContractVolumeM3": 350000,
+              "minimumPrice": null,
+              "name": "Jita <-> Amarr",
+              "provider": "Golden courier",
+              "routeID": "uuid-6",
+              "rushFee": null
+            },
             "rushCharge": null,
             "unroundedCharge": 6080000,
             "volumeCharge": 6080000
           }
         ],
         "maximumContractVolumeM3": 350000,
-        "roundingIncrement": 1000000,
+        "roundingIncrement": 0,
         "ruleVersion": "planner-hub-routes-2026-08-04",
-        "total": 7000000
+        "total": 6080000
       },
-      "cost": 7000000,
+      "cost": 6080000,
       "destination": "Jita IV - Moon 4 - Caldari Navy Assembly Plant",
       "jumpFreighter": null,
       "origin": "Amarr VIII (Oris) - Emperor Family Academy",
@@ -1323,19 +1492,19 @@
       "selfJumpingCapitals": null,
       "status": "calculated"
     },
-    "outboundLogisticsCost": 7000000,
+    "outboundLogisticsCost": 6080000,
     "profit": null,
     "quotes": [
       {
         "capturedAt": "<date>",
         "filledQuantity": 0,
-        "id": "uuid-57",
+        "id": "uuid-58",
         "quantity": 3,
         "scenario": "contractSale",
         "source": {
           "capturedAt": "<date>",
           "provider": "ESI Public Contracts",
-          "snapshotID": "uuid-58",
+          "snapshotID": "uuid-59",
           "version": "public-item-exchange-reference-2026-08-13"
         },
         "total": null,
@@ -1343,7 +1512,7 @@
         "warnings": [
           {
             "code": "contracts.reference-unavailable",
-            "id": "uuid-59",
+            "id": "uuid-60",
             "message": "A complete Public Contracts reference snapshot for the configured comparison regions is unavailable.",
             "severity": "warning",
             "source": null,
@@ -1355,13 +1524,13 @@
       {
         "capturedAt": "<date>",
         "filledQuantity": 0,
-        "id": "uuid-60",
+        "id": "uuid-61",
         "quantity": 20,
         "scenario": "contractSale",
         "source": {
           "capturedAt": "<date>",
           "provider": "ESI Public Contracts",
-          "snapshotID": "uuid-61",
+          "snapshotID": "uuid-62",
           "version": "public-item-exchange-reference-2026-08-13"
         },
         "total": null,
@@ -1369,7 +1538,7 @@
         "warnings": [
           {
             "code": "contracts.reference-unavailable",
-            "id": "uuid-62",
+            "id": "uuid-63",
             "message": "A complete Public Contracts reference snapshot for the configured comparison regions is unavailable.",
             "severity": "warning",
             "source": null,
@@ -1383,7 +1552,7 @@
     "salesTax": null,
     "salesTaxRate": 0,
     "scenario": "contractSale",
-    "totalCost": 10316833.818
+    "totalCost": 8400833.818
   },
   "makespanSeconds": 59520,
   "materialCost": 241868,
@@ -1429,13 +1598,13 @@
       "quote": {
         "capturedAt": "<date>",
         "filledQuantity": 100,
-        "id": "uuid-63",
+        "id": "uuid-64",
         "quantity": 100,
         "scenario": "materialBuy",
         "source": {
           "capturedAt": "<date>",
           "provider": "ESI",
-          "snapshotID": "uuid-49",
+          "snapshotID": "uuid-50",
           "version": "2025-12-16"
         },
         "total": 5000,
@@ -1446,13 +1615,13 @@
       "replacementQuote": {
         "capturedAt": "<date>",
         "filledQuantity": 100,
-        "id": "uuid-64",
+        "id": "uuid-65",
         "quantity": 100,
         "scenario": "materialBuy",
         "source": {
           "capturedAt": "<date>",
           "provider": "ESI",
-          "snapshotID": "uuid-49",
+          "snapshotID": "uuid-50",
           "version": "2025-12-16"
         },
         "total": 5000,
@@ -1510,13 +1679,13 @@
       "quote": {
         "capturedAt": "<date>",
         "filledQuantity": 100,
-        "id": "uuid-65",
+        "id": "uuid-66",
         "quantity": 100,
         "scenario": "materialBuy",
         "source": {
           "capturedAt": "<date>",
           "provider": "ESI",
-          "snapshotID": "uuid-49",
+          "snapshotID": "uuid-50",
           "version": "2025-12-16"
         },
         "total": 39000,
@@ -1527,13 +1696,13 @@
       "replacementQuote": {
         "capturedAt": "<date>",
         "filledQuantity": 100,
-        "id": "uuid-66",
+        "id": "uuid-67",
         "quantity": 100,
         "scenario": "materialBuy",
         "source": {
           "capturedAt": "<date>",
           "provider": "ESI",
-          "snapshotID": "uuid-49",
+          "snapshotID": "uuid-50",
           "version": "2025-12-16"
         },
         "total": 39000,
@@ -1577,17 +1746,17 @@
         },
         "producedQuantity": 64,
         "productionRuns": 64,
-        "purchaseLogisticsCost": 1000000,
+        "purchaseLogisticsCost": 256000,
         "purchaseQuote": {
           "capturedAt": "<date>",
           "filledQuantity": 64,
-          "id": "uuid-67",
+          "id": "uuid-68",
           "quantity": 64,
           "scenario": "materialBuy",
           "source": {
             "capturedAt": "<date>",
             "provider": "ESI",
-            "snapshotID": "uuid-49",
+            "snapshotID": "uuid-50",
             "version": "2025-12-16"
           },
           "total": 576000,
@@ -1595,14 +1764,14 @@
           "warnings": [],
           "weightedUnitPrice": 9000
         },
-        "purchaseTotalCost": 1576000,
+        "purchaseTotalCost": 832000,
         "recommendation": "unavailable",
         "requiredQuantity": 64,
         "savings": null,
         "warnings": [
           {
             "code": "make-or-buy.facility-needs-review",
-            "id": "uuid-68",
+            "id": "uuid-69",
             "message": "The configured manufacturing facility contains unresolved modifiers.",
             "severity": "blocking",
             "source": null,
@@ -1646,9 +1815,9 @@
       "makeOrBuyAnalysis": {
         "buildBlueprintCost": 0,
         "buildInstallationCost": 2605.25,
-        "buildLogisticsCost": 1000000,
+        "buildLogisticsCost": 4000,
         "buildMaterialCost": 44000,
-        "buildTotalCost": 1046605.25,
+        "buildTotalCost": 50605.25,
         "chainBoughtTypeIDs": [
           16634,
           16643
@@ -1666,17 +1835,17 @@
         },
         "producedQuantity": 200,
         "productionRuns": 1,
-        "purchaseLogisticsCost": 1000000,
+        "purchaseLogisticsCost": 108000,
         "purchaseQuote": {
           "capturedAt": "<date>",
           "filledQuantity": 135,
-          "id": "uuid-69",
+          "id": "uuid-70",
           "quantity": 135,
           "scenario": "materialBuy",
           "source": {
             "capturedAt": "<date>",
             "provider": "ESI",
-            "snapshotID": "uuid-49",
+            "snapshotID": "uuid-50",
             "version": "2025-12-16"
           },
           "total": 121500,
@@ -1684,10 +1853,10 @@
           "warnings": [],
           "weightedUnitPrice": 900
         },
-        "purchaseTotalCost": 1121500,
+        "purchaseTotalCost": 229500,
         "recommendation": "produce",
         "requiredQuantity": 135,
-        "savings": 74894.75,
+        "savings": 178894.75,
         "warnings": []
       },
       "name": "Golden Reaction Product",
@@ -1760,13 +1929,13 @@
       "quote": {
         "capturedAt": "<date>",
         "filledQuantity": 1350,
-        "id": "uuid-70",
+        "id": "uuid-71",
         "quantity": 1350,
         "scenario": "materialBuy",
         "source": {
           "capturedAt": "<date>",
           "provider": "ESI",
-          "snapshotID": "uuid-49",
+          "snapshotID": "uuid-50",
           "version": "2025-12-16"
         },
         "total": 78300,
@@ -1777,13 +1946,13 @@
       "replacementQuote": {
         "capturedAt": "<date>",
         "filledQuantity": 1350,
-        "id": "uuid-71",
+        "id": "uuid-72",
         "quantity": 1350,
         "scenario": "materialBuy",
         "source": {
           "capturedAt": "<date>",
           "provider": "ESI",
-          "snapshotID": "uuid-49",
+          "snapshotID": "uuid-50",
           "version": "2025-12-16"
         },
         "total": 78300,
@@ -1841,13 +2010,13 @@
       "quote": {
         "capturedAt": "<date>",
         "filledQuantity": 2304,
-        "id": "uuid-72",
+        "id": "uuid-73",
         "quantity": 2304,
         "scenario": "materialBuy",
         "source": {
           "capturedAt": "<date>",
           "provider": "ESI",
-          "snapshotID": "uuid-49",
+          "snapshotID": "uuid-50",
           "version": "2025-12-16"
         },
         "total": 25344,
@@ -1858,13 +2027,13 @@
       "replacementQuote": {
         "capturedAt": "<date>",
         "filledQuantity": 2304,
-        "id": "uuid-73",
+        "id": "uuid-74",
         "quantity": 2304,
         "scenario": "materialBuy",
         "source": {
           "capturedAt": "<date>",
           "provider": "ESI",
-          "snapshotID": "uuid-49",
+          "snapshotID": "uuid-50",
           "version": "2025-12-16"
         },
         "total": 25344,
@@ -1922,13 +2091,13 @@
       "quote": {
         "capturedAt": "<date>",
         "filledQuantity": 24160,
-        "id": "uuid-74",
+        "id": "uuid-75",
         "quantity": 24160,
         "scenario": "materialBuy",
         "source": {
           "capturedAt": "<date>",
           "provider": "ESI",
-          "snapshotID": "uuid-49",
+          "snapshotID": "uuid-50",
           "version": "2025-12-16"
         },
         "total": 94224,
@@ -1939,13 +2108,13 @@
       "replacementQuote": {
         "capturedAt": "<date>",
         "filledQuantity": 24160,
-        "id": "uuid-75",
+        "id": "uuid-76",
         "quantity": 24160,
         "scenario": "materialBuy",
         "source": {
           "capturedAt": "<date>",
           "provider": "ESI",
-          "snapshotID": "uuid-49",
+          "snapshotID": "uuid-50",
           "version": "2025-12-16"
         },
         "total": 94224,
@@ -1971,7 +2140,7 @@
       "blueprintTypeID": null,
       "children": [],
       "facilityName": null,
-      "id": "uuid-9",
+      "id": "uuid-10",
       "manufacturingCategory": null,
       "materialEfficiency": null,
       "name": "Tritanium",
@@ -1982,7 +2151,7 @@
       "sourceGroup": null,
       "sourceTechLevel": null,
       "timeEfficiency": null,
-      "topLevelRequestID": "uuid-76",
+      "topLevelRequestID": "uuid-77",
       "typeID": 34
     },
     {
@@ -1991,7 +2160,7 @@
       "blueprintTypeID": null,
       "children": [],
       "facilityName": null,
-      "id": "uuid-11",
+      "id": "uuid-12",
       "manufacturingCategory": null,
       "materialEfficiency": null,
       "name": "Pyerite",
@@ -2002,7 +2171,7 @@
       "sourceGroup": null,
       "sourceTechLevel": null,
       "timeEfficiency": null,
-      "topLevelRequestID": "uuid-76",
+      "topLevelRequestID": "uuid-77",
       "typeID": 35
     },
     {
@@ -2010,11 +2179,11 @@
       "activity": "manufacturing",
       "blueprintTypeID": 1102,
       "children": [
-        "uuid-9",
-        "uuid-11"
+        "uuid-10",
+        "uuid-12"
       ],
       "facilityName": "Unnamed structure / station",
-      "id": "uuid-6",
+      "id": "uuid-7",
       "manufacturingCategory": "module",
       "materialEfficiency": 10,
       "name": "Golden Component",
@@ -2025,7 +2194,7 @@
       "sourceGroup": "Fixture Group",
       "sourceTechLevel": null,
       "timeEfficiency": 20,
-      "topLevelRequestID": "uuid-76",
+      "topLevelRequestID": "uuid-77",
       "typeID": 1002
     },
     {
@@ -2034,7 +2203,7 @@
       "blueprintTypeID": null,
       "children": [],
       "facilityName": null,
-      "id": "uuid-15",
+      "id": "uuid-16",
       "manufacturingCategory": null,
       "materialEfficiency": null,
       "name": "Atmospheric Gases",
@@ -2045,7 +2214,7 @@
       "sourceGroup": null,
       "sourceTechLevel": null,
       "timeEfficiency": null,
-      "topLevelRequestID": "uuid-76",
+      "topLevelRequestID": "uuid-77",
       "typeID": 16634
     },
     {
@@ -2054,7 +2223,7 @@
       "blueprintTypeID": null,
       "children": [],
       "facilityName": null,
-      "id": "uuid-17",
+      "id": "uuid-18",
       "manufacturingCategory": null,
       "materialEfficiency": null,
       "name": "Cadmium",
@@ -2065,7 +2234,7 @@
       "sourceGroup": null,
       "sourceTechLevel": null,
       "timeEfficiency": null,
-      "topLevelRequestID": "uuid-76",
+      "topLevelRequestID": "uuid-77",
       "typeID": 16643
     },
     {
@@ -2073,11 +2242,11 @@
       "activity": "reaction",
       "blueprintTypeID": 1101,
       "children": [
-        "uuid-15",
-        "uuid-17"
+        "uuid-16",
+        "uuid-18"
       ],
       "facilityName": "Golden Reactor",
-      "id": "uuid-12",
+      "id": "uuid-13",
       "manufacturingCategory": null,
       "materialEfficiency": null,
       "name": "Golden Reaction Product",
@@ -2088,7 +2257,7 @@
       "sourceGroup": "Fixture Group",
       "sourceTechLevel": null,
       "timeEfficiency": null,
-      "topLevelRequestID": "uuid-76",
+      "topLevelRequestID": "uuid-77",
       "typeID": 1001
     },
     {
@@ -2097,7 +2266,7 @@
       "blueprintTypeID": null,
       "children": [],
       "facilityName": null,
-      "id": "uuid-23",
+      "id": "uuid-24",
       "manufacturingCategory": null,
       "materialEfficiency": null,
       "name": "Mexallon",
@@ -2108,7 +2277,7 @@
       "sourceGroup": null,
       "sourceTechLevel": null,
       "timeEfficiency": null,
-      "topLevelRequestID": "uuid-76",
+      "topLevelRequestID": "uuid-77",
       "typeID": 36
     },
     {
@@ -2116,12 +2285,12 @@
       "activity": "manufacturing",
       "blueprintTypeID": 1103,
       "children": [
-        "uuid-6",
-        "uuid-12",
-        "uuid-23"
+        "uuid-7",
+        "uuid-13",
+        "uuid-24"
       ],
       "facilityName": "Unnamed structure / station",
-      "id": "uuid-18",
+      "id": "uuid-19",
       "manufacturingCategory": "module",
       "materialEfficiency": 10,
       "name": "Golden Ship",
@@ -2132,7 +2301,7 @@
       "sourceGroup": "Fixture Group",
       "sourceTechLevel": null,
       "timeEfficiency": 20,
-      "topLevelRequestID": "uuid-76",
+      "topLevelRequestID": "uuid-77",
       "typeID": 1003
     },
     {
@@ -2141,7 +2310,7 @@
       "blueprintTypeID": null,
       "children": [],
       "facilityName": null,
-      "id": "uuid-26",
+      "id": "uuid-27",
       "manufacturingCategory": null,
       "materialEfficiency": null,
       "name": "Tritanium",
@@ -2152,7 +2321,7 @@
       "sourceGroup": null,
       "sourceTechLevel": null,
       "timeEfficiency": null,
-      "topLevelRequestID": "uuid-77",
+      "topLevelRequestID": "uuid-78",
       "typeID": 34
     },
     {
@@ -2161,7 +2330,7 @@
       "blueprintTypeID": null,
       "children": [],
       "facilityName": null,
-      "id": "uuid-28",
+      "id": "uuid-29",
       "manufacturingCategory": null,
       "materialEfficiency": null,
       "name": "Pyerite",
@@ -2172,7 +2341,7 @@
       "sourceGroup": null,
       "sourceTechLevel": null,
       "timeEfficiency": null,
-      "topLevelRequestID": "uuid-77",
+      "topLevelRequestID": "uuid-78",
       "typeID": 35
     },
     {
@@ -2180,11 +2349,11 @@
       "activity": "manufacturing",
       "blueprintTypeID": 1102,
       "children": [
-        "uuid-26",
-        "uuid-28"
+        "uuid-27",
+        "uuid-29"
       ],
       "facilityName": "Unnamed structure / station",
-      "id": "uuid-24",
+      "id": "uuid-25",
       "manufacturingCategory": "module",
       "materialEfficiency": 10,
       "name": "Golden Component",
@@ -2195,7 +2364,7 @@
       "sourceGroup": "Fixture Group",
       "sourceTechLevel": null,
       "timeEfficiency": 20,
-      "topLevelRequestID": "uuid-77",
+      "topLevelRequestID": "uuid-78",
       "typeID": 1002
     },
     {
@@ -2204,7 +2373,7 @@
       "blueprintTypeID": null,
       "children": [],
       "facilityName": null,
-      "id": "uuid-33",
+      "id": "uuid-34",
       "manufacturingCategory": null,
       "materialEfficiency": null,
       "name": "Tritanium",
@@ -2215,7 +2384,7 @@
       "sourceGroup": null,
       "sourceTechLevel": null,
       "timeEfficiency": null,
-      "topLevelRequestID": "uuid-77",
+      "topLevelRequestID": "uuid-78",
       "typeID": 34
     },
     {
@@ -2223,11 +2392,11 @@
       "activity": "manufacturing",
       "blueprintTypeID": 1104,
       "children": [
-        "uuid-24",
-        "uuid-33"
+        "uuid-25",
+        "uuid-34"
       ],
       "facilityName": "Unnamed structure / station",
-      "id": "uuid-29",
+      "id": "uuid-30",
       "manufacturingCategory": "module",
       "materialEfficiency": 8,
       "name": "Golden Module",
@@ -2238,7 +2407,7 @@
       "sourceGroup": "Fixture Group",
       "sourceTechLevel": null,
       "timeEfficiency": 16,
-      "topLevelRequestID": "uuid-77",
+      "topLevelRequestID": "uuid-78",
       "typeID": 1004
     }
   ],
@@ -2246,12 +2415,12 @@
   "productEconomics": [
     {
       "blueprintCost": 2000000,
-      "inboundLogisticsCost": 1000000,
+      "inboundLogisticsCost": 4000,
       "installationCost": 40202.474,
       "materialCost": 142469,
       "outboundShare": 0.9868421052631579,
       "productName": "Golden Ship",
-      "requestID": "uuid-76",
+      "requestID": "uuid-77",
       "typeID": 1003,
       "units": 3
     },
@@ -2262,7 +2431,7 @@
       "materialCost": 99399,
       "outboundShare": 0.013157894736842105,
       "productName": "Golden Module",
-      "requestID": "uuid-77",
+      "requestID": "uuid-78",
       "typeID": 1004,
       "units": 20
     }
@@ -2273,16 +2442,16 @@
     "ruleVersion": "2026.08-blueprint-supply-v2",
     "sdeBuild": 4242,
     "snapshotIDs": [
-      "uuid-78",
       "uuid-79",
-      "uuid-80"
+      "uuid-80",
+      "uuid-81"
     ]
   },
   "requests": [
     {
       "blueprintCostISK": null,
       "blueprintKind": null,
-      "id": "uuid-76",
+      "id": "uuid-77",
       "lineNumber": 1,
       "materialEfficiency": 10,
       "productName": "Golden Ship",
@@ -2292,7 +2461,7 @@
     {
       "blueprintCostISK": null,
       "blueprintKind": null,
-      "id": "uuid-77",
+      "id": "uuid-78",
       "lineNumber": 2,
       "materialEfficiency": 8,
       "productName": "Golden Module",
@@ -2364,7 +2533,7 @@
   "warnings": [
     {
       "code": "planner.coalition-hub-not-configured",
-      "id": "uuid-81",
+      "id": "uuid-82",
       "message": "No Coalition Hub is configured. Coalition Hub sale strategies remain unavailable.",
       "severity": "warning",
       "source": null,
@@ -2372,24 +2541,11 @@
     },
     {
       "code": "planner.contract-reference-unavailable",
-      "id": "uuid-82",
+      "id": "uuid-83",
       "message": "A complete universe-wide Public Contracts reference could not be loaded. Market sale strategies remain independent.",
       "severity": "warning",
       "source": null,
       "text": null
-    },
-    {
-      "code": "industry.facility-needs-review",
-      "id": "uuid-83",
-      "message": "The selected facility for Modules & Components contains unresolved modifiers.",
-      "severity": "blocking",
-      "source": null,
-      "text": {
-        "arguments": [
-          "Modules & Components"
-        ],
-        "format": "The selected facility for %@ contains unresolved modifiers."
-      }
     },
     {
       "code": "industry.facility-needs-review",
@@ -2431,8 +2587,21 @@
       }
     },
     {
-      "code": "industry.slot-estimated-makespan",
+      "code": "industry.facility-needs-review",
       "id": "uuid-87",
+      "message": "The selected facility for Modules & Components contains unresolved modifiers.",
+      "severity": "blocking",
+      "source": null,
+      "text": {
+        "arguments": [
+          "Modules & Components"
+        ],
+        "format": "The selected facility for %@ contains unresolved modifiers."
+      }
+    },
+    {
+      "code": "industry.slot-estimated-makespan",
+      "id": "uuid-88",
       "message": "Estimated job time places every split job on the available manufacturing, reaction and science slots and starts a job once its share of produced inputs and its blueprint jobs are finished; actual availability can change it.",
       "severity": "information",
       "source": null,
@@ -2440,7 +2609,7 @@
     },
     {
       "code": "planner.home-hub-transport-assumed",
-      "id": "uuid-88",
+      "id": "uuid-89",
       "message": "Materials bought at the Home Hub count without transport, although a facility is elsewhere; no route is configured for it.",
       "severity": "information",
       "source": null,

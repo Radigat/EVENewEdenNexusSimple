@@ -84,9 +84,6 @@ Vorhaben in [ROADMAP.md](ROADMAP.md), „Umgesetzt, Abnahme offen“.
   - Schriftgröße: Fenstertitel, Menüs, Tooltips, Spaltenköpfe nativer
     Tabellen und die Bauplansuche (`ContentUnavailableView.search`) skalieren
     nicht;
-  - Etappenwahl: Selbstspringen zum oder vom Main Hub (Planer, Hub-Chancen,
-    Reaktionen) und selbstspringende Capitals bei Kurier oder JF-Service auf
-    Home → Coalition fehlen;
   - Kachel „Kosten pro Item“: Gebühren für Preisänderungen und
     Weitertransport sind nicht enthalten;
   - Farbschema griff in einer von drei HUD-Aufnahmen beim Start verzögert
@@ -977,3 +974,25 @@ Entscheide: [DECISIONS.md](Documentation/Consolidation/DECISIONS.md).
   laufenden App und echte Hub-Konfigurationen. Offen: Sichtprüfung und Abnahme
   durch den Eigentümer, auch der von Claude festgelegten Punkte; Commit nur auf
   Auftrag.
+
+## Logistik: Services oder selbst springen (29.11.2026)
+
+- **Umfang:** Profil-Kurier und Ersatzwerte entfallen. Jede Strecke (Hub-Etappen
+  und Vergleichsmärkte) folgt einer Regel: Automatik (Service-Route, sonst
+  eigener Jump Freighter), nur Service oder nur selbst springen. Ein eigener
+  Jump Freighter für alle Strecken mit automatischer DOTLAN-Route,
+  Sprungpunkte je Highsec-Markt, Hauptschalter für Transportkosten (Handel
+  immer mit Transport). Neue Seite Logistik: Streckenübersicht mit
+  Beispielfracht, JF-Services, eigene Sprünge. Planer, Hub-Chancen,
+  Reaktionen, Lagerverkauf und Handel rechnen über dieselbe Preisregel;
+  Capitals springen immer auf eigenem Rumpf.
+- **Migration:** Ersatzwerte werden beim Start einmalig zu Service-Routen,
+  Main-seitige Profilendpunkte zu Sprungpunkten. Ohne 1-Mio.-Rundung sinken
+  Transportkosten bewusst (z. B. Golden Master Planer 1.000.000 → 8.000 ISK).
+- **Stand:** implementiert und automatisch geprüft (Nachweise und
+  Rechenprüfung in `dev-diary.md`), Regeln in `PRODUCT.md`,
+  `Documentation/PRODUCTION_BASIS.md` und `DECISIONS.md`. Offscreen-Ansicht der
+  neuen Seite hell und dunkel geprüft. Nicht geprüft: laufende App mit echten
+  Hubs, Charakteren, DOTLAN und gespeicherten Altdaten (Migration). Offen:
+  Abnahme durch den Eigentümer, auch der von Claude festgelegten Punkte;
+  Commit nur auf Auftrag.

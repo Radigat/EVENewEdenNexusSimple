@@ -122,18 +122,11 @@ struct JumpFreighterServiceRouteTests {
     #expect(configuration.contractChargeMode == .singleContract)
     #expect(configuration.resolvedHubSystems == nil)
     #expect(!configuration.transportSetting(for: .mainToHome).rushRequested)
-    // The fallback prices still add volume and collateral without rounding
-    // and without a minimum: 10 m³ × 800 + 1 % of 1,000,000.
-    let result = try #require(
-      Self.price(
-        configuration.legPricing(for: .mainToHome),
-        volume: 10,
-        collateral: 1_000_000
-      )
-    )
-    #expect(result.legs.map(\.roundedCharge) == [18_000])
-    #expect(result.legs.first?.route == nil)
-    #expect(result.legs.first?.minimumPrice == nil)
+    // Since 29.11.2026 the stored fallback prices stay until the one-time
+    // migration turns them into a route (`LogisticsSelfJumpTests`); the leg
+    // keeps the service-only rule of its former Jump Freighter service.
+    #expect(configuration.transportSetting(for: .mainToHome).effectiveMode == .serviceOnly)
+    #expect(configuration.transportSetting(for: .mainToHome).service.isComplete)
     // A setting without rush does not write the new key.
     let encoded = String(
       decoding: try JSONEncoder().encode(
@@ -198,15 +191,16 @@ struct JumpFreighterServiceRouteTests {
     #expect(rush.legs.first?.rushCharge == 200_000_000)
     #expect(rush.legs.first?.minimumPrice == nil)
 
-    // The Profile courier rounds single contracts only.
-    var courier = LogisticsConfiguration(isEnabled: true, iskPerCubicMeter: 800)
-    let single = try #require(
-      Self.price(courier.legPricing(for: .mainToHome), volume: 10, collateral: 1_000)
+    // Frozen Profile courier prices of older scans still round single
+    // contracts only.
+    let courier = LogisticsContractPricing(
+      iskPerCubicMeter: 800,
+      maximumContractVolumeM3: LogisticsConfiguration.defaultMaximumContractVolumeM3
     )
+    let single = try #require(Self.price(.contract(courier), volume: 10, collateral: 1_000))
     #expect(single.legs.map(\.roundedCharge) == [1_000_000])
-    courier.contractChargeMode = .bundledShare
     let share = try #require(
-      Self.price(courier.legPricing(for: .mainToHome), volume: 10, collateral: 1_000)
+      Self.price(.contract(courier.withChargeMode(.bundledShare)), volume: 10, collateral: 1_000)
     )
     #expect(share.legs.map(\.roundedCharge) == [8_000])
     // The per-plan override reaches the pricing through the resolved basis.
@@ -267,25 +261,10 @@ struct JumpFreighterServiceRouteTests {
       Issue.record("An inactive route must not price a leg.")
       return
     }
-    #expect(missing.code == "logistics.jf-service-rate-missing")
+    #expect(missing.code == "logistics.jf-service-route-missing")
 
-    // Rush excludes a route without rush; complete fallback prices apply
-    // without rush and say so.
-    var rushLeg = HubTransportLegSetting(
-      leg: .mainToHome,
-      method: .jumpFreighterService,
-      service: JumpFreighterServiceRate(iskPerCubicMeter: 500, collateralRate: 0.01)
-    )
-    rushLeg.usesRush = true
-    let noRush = Self.basis(routes: [Self.gdsoRoute(rushFee: nil)], mainToHome: rushLeg)
-      .resolvedLogistics()
-    let fallback = try #require(
-      Self.price(noRush.legPricing(for: .mainToHome), volume: 10, collateral: 1_000_000)
-    )
-    #expect(fallback.legs.map(\.roundedCharge) == [15_000])
-    #expect(fallback.legs.first?.route == nil)
-    #expect(fallback.warnings.map(\.code) == ["logistics.jf-service-fallback-without-rush"])
-
+    // Rush excludes a route without rush; since 29.11.2026 there are no
+    // fallback prices any more, so a service-only leg stays unavailable.
     var rushWithoutFallback = HubTransportLegSetting(
       leg: .mainToHome,
       method: .jumpFreighterService

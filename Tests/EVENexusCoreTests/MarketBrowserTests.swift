@@ -5,6 +5,33 @@ import Testing
 
 @Suite("Cross-region market browser")
 struct MarketBrowserTests {
+  /// The former Profile courier as an equivalent service route between
+  /// Jita and the fixture Home Hub (owner decision 29.11.2026), with the
+  /// hub systems a scan freezes.
+  static func courierEquivalent(
+    _ configuration: LogisticsConfiguration,
+    rate: Double?
+  ) -> LogisticsConfiguration {
+    var configuration = configuration
+    let jita = ProcurementLocation.jita.solarSystemID!
+    if let rate {
+      configuration.serviceRoutes = [
+        LogisticsTestSupport.courierRoute(
+          rate: rate,
+          from: jita,
+          "Jita",
+          to: LogisticsTestSupport.homeSystemID,
+          "Home"
+        )
+      ]
+    }
+    configuration.resolvedHubSystems = LogisticsHubSystems(
+      main: jita,
+      home: LogisticsTestSupport.homeSystemID
+    )
+    return configuration
+  }
+
   @Test
   func systemSecurityUsesEVEClientDisplayRounding() {
     #expect(MarketSecurityBand.eveDisplayStatus(1) == 1)
@@ -1098,13 +1125,15 @@ struct MarketBrowserTests {
     let logistics = ManufacturingOpportunityScenarioProjector.logistics(
       for: row,
       procurement: procurement,
-      configuration: LogisticsConfiguration(
-        isEnabled: true,
-        includeInboundMaterials: true,
-        includeOutboundProducts: false,
-        productionLocationName: "Home Factory",
-        homeTradeHub: .legacy(name: "Home Factory"),
-        iskPerCubicMeter: 100
+      configuration: Self.courierEquivalent(
+        LogisticsConfiguration(
+          isEnabled: true,
+          includeInboundMaterials: true,
+          includeOutboundProducts: false,
+          productionLocationName: "Home Factory",
+          homeTradeHub: .legacy(name: "Home Factory")
+        ),
+        rate: 100
       ),
       mainHub: .jita,
       warehouseIsAvailable: true
@@ -1112,7 +1141,9 @@ struct MarketBrowserTests {
 
     #expect(procurement.lines.first?.fromWarehouse == 7)
     #expect(procurement.lines.first?.toBuy == 11)
-    #expect(logistics.cost == 2_000_000)
+    // 55 m³ and 18 m³ × 100 ISK, no longer rounded to 1M per contract
+    // (29.11.2026).
+    #expect(logistics.cost == 7_300)
     #expect(logistics.legs.count == 2)
     #expect(logistics.legs.first?.cargoVolumeM3 == 55)
     #expect(logistics.legs.first?.collateral == 110)
@@ -1123,9 +1154,9 @@ struct MarketBrowserTests {
       sheet: ManufacturingOpportunityCostSheet(),
       logistics: logistics
     )
-    #expect(costs.logisticsCost == 2_000_000)
-    #expect(costs.totalCost == 2_000_180)
-    #expect(costs.profit == -1_999_980)
+    #expect(costs.logisticsCost == 7_300)
+    #expect(costs.totalCost == 7_480)
+    #expect(costs.profit == -7_280)
 
     let fullyStocked = ManufacturingOpportunityScenarioProjector.procurement(
       for: row,
@@ -1136,18 +1167,20 @@ struct MarketBrowserTests {
     let noHaul = ManufacturingOpportunityScenarioProjector.logistics(
       for: row,
       procurement: fullyStocked,
-      configuration: LogisticsConfiguration(
-        isEnabled: true,
-        includeInboundMaterials: true,
-        includeOutboundProducts: false,
-        productionLocationName: "Home Factory",
-        homeTradeHub: .legacy(name: "Home Factory"),
-        iskPerCubicMeter: 100
+      configuration: Self.courierEquivalent(
+        LogisticsConfiguration(
+          isEnabled: true,
+          includeInboundMaterials: true,
+          includeOutboundProducts: false,
+          productionLocationName: "Home Factory",
+          homeTradeHub: .legacy(name: "Home Factory")
+        ),
+        rate: 100
       ),
       mainHub: .jita,
       warehouseIsAvailable: true
     )
-    #expect(noHaul.cost == 1_000_000)
+    #expect(noHaul.cost == 1_800)
     #expect(noHaul.legs.count == 1)
     #expect(noHaul.legs.first?.kind == .outboundProducts)
   }
@@ -1168,35 +1201,44 @@ struct MarketBrowserTests {
       protectedQuantities: [34: 2],
       reservedQuantities: [34: 3]
     )
-    var configuration = LogisticsConfiguration(
-      isEnabled: true,
-      includeInboundMaterials: true,
-      includeOutboundProducts: false,
-      productionLocationName: "Home Factory",
-      homeTradeHub: .legacy(name: "Home Factory")
+    var configuration = Self.courierEquivalent(
+      LogisticsConfiguration(
+        isEnabled: true,
+        includeInboundMaterials: true,
+        includeOutboundProducts: false,
+        productionLocationName: "Home Factory",
+        homeTradeHub: .legacy(name: "Home Factory")
+      ),
+      rate: nil
     )
-    configuration.hubTransport.set(
-      HubTransportLegSetting(
-        leg: .mainToHome,
-        method: .jumpFreighterService,
-        service: JumpFreighterServiceRate(
-          iskPerCubicMeter: 100,
-          collateralRate: 0.01
-        )
-      )
+    let jita = JumpFreighterServiceRouteSystem(
+      solarSystemID: ProcurementLocation.jita.solarSystemID!,
+      solarSystemName: "Jita"
     )
-    configuration.hubTransport.set(
-      HubTransportLegSetting(
-        leg: .homeToMain,
-        method: .jumpFreighterService,
-        service: JumpFreighterServiceRate(
-          iskPerCubicMeter: 200,
-          collateralRate: 0
-        )
-      )
+    let home = JumpFreighterServiceRouteSystem(
+      solarSystemID: LogisticsTestSupport.homeSystemID,
+      solarSystemName: "Home"
     )
-    // Inbound 55 m³ × 100 + 1 % of 110; outbound 18 m³ × 200. No Profile
-    // courier rate is needed.
+    configuration.serviceRoutes = [
+      JumpFreighterServiceRoute(
+        name: "Out",
+        pickupSystems: [jita],
+        deliverySystems: [home],
+        iskPerCubicMeter: 100,
+        collateralRate: 0.01,
+        formula: .sumOfVolumeAndCollateral
+      ),
+      JumpFreighterServiceRoute(
+        name: "Back",
+        pickupSystems: [home],
+        deliverySystems: [jita],
+        iskPerCubicMeter: 200,
+        collateralRate: 0,
+        formula: .sumOfVolumeAndCollateral
+      ),
+    ]
+    // Inbound 55 m³ × 100 + 1 % of 110; outbound 18 m³ × 200, each by its
+    // own one-way service route.
     let logistics = ManufacturingOpportunityScenarioProjector.logistics(
       for: row,
       procurement: procurement,
@@ -1207,9 +1249,24 @@ struct MarketBrowserTests {
     #expect(logistics.legs.count == 2)
     #expect(abs((logistics.cost ?? -1) - 9_101.1) < 1e-9)
 
-    configuration.hubTransport.set(
-      HubTransportLegSetting(leg: .homeToMain, method: .selfJump)
+    // Own jump only on Home → Main (owner decision 29.11.2026): without a
+    // resolved route it stays unavailable, with one it pays its flight.
+    configuration.hubTransport.set(HubTransportLegSetting(leg: .homeToMain, mode: .selfJumpOnly))
+    let unresolved = ManufacturingOpportunityScenarioProjector.logistics(
+      for: row,
+      procurement: procurement,
+      configuration: configuration,
+      mainHub: .jita,
+      warehouseIsAvailable: true
     )
+    #expect(unresolved.cost == nil)
+    #expect(unresolved.warnings.map(\.code) == ["logistics.self-jump-unresolved"])
+    configuration.resolvedSelfJumps = [
+      LogisticsSelfJumpEntry(
+        key: .hub(.homeToMain),
+        resolution: .tariff(LogisticsSelfJumpTests.tariff())
+      )
+    ]
     let selfJump = ManufacturingOpportunityScenarioProjector.logistics(
       for: row,
       procurement: procurement,
@@ -1217,8 +1274,9 @@ struct MarketBrowserTests {
       mainHub: .jita,
       warehouseIsAvailable: true
     )
-    #expect(selfJump.cost == nil)
-    #expect(selfJump.warnings.map(\.code) == ["logistics.main-self-jump-unsupported"])
+    // Inbound 5,501.1 plus one 5M flight.
+    #expect(abs((selfJump.cost ?? -1) - 5_005_501.1) < 1e-6)
+    #expect(selfJump.jumpFlights.count == 1)
   }
 
   @Test
@@ -1240,12 +1298,14 @@ struct MarketBrowserTests {
     let logistics = ManufacturingOpportunityScenarioProjector.logistics(
       for: row,
       procurement: procurement,
-      configuration: LogisticsConfiguration(
-        isEnabled: true,
-        includeInboundMaterials: true,
-        productionLocationName: "Home Factory",
-        homeTradeHub: .legacy(name: "Home Factory"),
-        iskPerCubicMeter: 100
+      configuration: Self.courierEquivalent(
+        LogisticsConfiguration(
+          isEnabled: true,
+          includeInboundMaterials: true,
+          productionLocationName: "Home Factory",
+          homeTradeHub: .legacy(name: "Home Factory")
+        ),
+        rate: 100
       ),
       mainHub: .jita,
       warehouseIsAvailable: false
@@ -1338,17 +1398,19 @@ struct MarketBrowserTests {
         protectedQuantities: [:],
         reservedQuantities: [:]
       ),
-      configuration: LogisticsConfiguration(
-        isEnabled: true,
-        productionLocationName: "UALX-3 - Production",
-        homeTradeHub: .jita,
-        iskPerCubicMeter: 100
+      configuration: Self.courierEquivalent(
+        LogisticsConfiguration(
+          isEnabled: true,
+          productionLocationName: "UALX-3 - Production",
+          homeTradeHub: .jita
+        ),
+        rate: 100
       ),
       mainHub: .jita,
       warehouseIsAvailable: true
     )
 
-    #expect(logistics.cost == 1_000_000)
+    #expect(logistics.cost == 100)
     #expect(logistics.legs.count == 1)
     #expect(logistics.legs.first?.origin == "UALX-3 - Production")
     #expect(logistics.legs.first?.destination == ProcurementLocation.jita.name)
@@ -1378,16 +1440,15 @@ struct MarketBrowserTests {
         protectedQuantities: [:],
         reservedQuantities: [:]
       ),
-      configuration: LogisticsConfiguration(
-        isEnabled: true,
-        homeTradeHub: homeHub,
-        iskPerCubicMeter: 100
+      configuration: Self.courierEquivalent(
+        LogisticsConfiguration(isEnabled: true, homeTradeHub: homeHub),
+        rate: 100
       ),
       mainHub: mainHub,
       warehouseIsAvailable: true
     )
 
-    #expect(logistics.cost == 2_000_000)
+    #expect(logistics.cost == 200)
     #expect(logistics.legs.count == 2)
   }
 
@@ -2267,13 +2328,15 @@ struct MarketBrowserTests {
       protectedQuantities: [:],
       reservedQuantities: [:]
     )
-    let configuration = LogisticsConfiguration(
-      isEnabled: true,
-      includeInboundMaterials: true,
-      includeOutboundProducts: false,
-      productionLocationName: "Home Factory",
-      homeTradeHub: .legacy(name: "Home Factory"),
-      iskPerCubicMeter: 100
+    let configuration = Self.courierEquivalent(
+      LogisticsConfiguration(
+        isEnabled: true,
+        includeInboundMaterials: true,
+        includeOutboundProducts: false,
+        productionLocationName: "Home Factory",
+        homeTradeHub: .legacy(name: "Home Factory")
+      ),
+      rate: 100
     )
     func logistics(
       _ route: ManufacturingOpportunitySaleRoute?
@@ -2298,19 +2361,20 @@ struct MarketBrowserTests {
     }
     let defaultRoute = logistics(nil)
     let mainRoute = logistics(.mainHubRoundTrip)
-    #expect(defaultRoute.cost == 2_000_000)
+    // 90 m³ in and 18 m³ out × 100 ISK, no longer rounded (29.11.2026).
+    #expect(defaultRoute.cost == 10_800)
     #expect(mainRoute.cost == defaultRoute.cost)
     #expect(mainRoute.legs.map(\.kind) == defaultRoute.legs.map(\.kind))
 
     let homeFactory = ProcurementLocation.legacy(name: "Home Factory")
     let home = logistics(.homeHub(homeFactory))
-    #expect(home.cost == 1_000_000)
+    #expect(home.cost == 9_000)
     #expect(home.legs.map(\.kind) == [.inboundMaterials])
 
     let coalition = logistics(
       .coalitionHub(homeHub: homeFactory, onwardTransportCost: 5_000_000)
     )
-    #expect(coalition.cost == 6_000_000)
+    #expect(coalition.cost == 5_009_000)
     #expect(coalition.legs.map(\.kind) == [.inboundMaterials])
 
     let unknownOnward = logistics(
@@ -2322,10 +2386,16 @@ struct MarketBrowserTests {
         == ["manufacturing-opportunity.coalition-transport-unavailable"]
     )
 
-    // A production site away from the Home Hub adds the hop to the Home Hub.
+    // A production site away from the Home Hub costs no extra transport and
+    // is named in a hint, like in the Planner (owner decision 29.11.2026).
     let remoteHome = logistics(.homeHub(.legacy(name: "Remote Home Hub")))
-    #expect(remoteHome.legs.map(\.kind) == [.inboundMaterials, .outboundProducts])
-    #expect(remoteHome.cost == 2_000_000)
+    #expect(remoteHome.legs.map(\.kind) == [.inboundMaterials])
+    #expect(remoteHome.cost == 9_000)
+    #expect(
+      remoteHome.warnings.contains {
+        $0.code == "manufacturing-opportunity.production-away-from-home-hub"
+      }
+    )
   }
 
   @Test
@@ -2519,19 +2589,22 @@ struct MarketBrowserTests {
     let logistics = ManufacturingOpportunityScenarioProjector.logistics(
       for: row,
       procurement: procurement,
-      configuration: LogisticsConfiguration(
-        isEnabled: true,
-        includeInboundMaterials: true,
-        includeOutboundProducts: false,
-        productionLocationName: "Home Factory",
-        homeTradeHub: .legacy(name: "Home Factory"),
-        iskPerCubicMeter: 100
+      configuration: Self.courierEquivalent(
+        LogisticsConfiguration(
+          isEnabled: true,
+          includeInboundMaterials: true,
+          includeOutboundProducts: false,
+          productionLocationName: "Home Factory",
+          homeTradeHub: .legacy(name: "Home Factory")
+        ),
+        rate: 100
       ),
       mainHub: .jita,
       warehouseIsAvailable: true,
       route: coalition.saleRoute(for: row)
     )
-    #expect(logistics.cost == 2_000_000)
+    // 90 m³ × 100 ISK inbound plus the frozen courier onward cost of 1M.
+    #expect(logistics.cost == 1_009_000)
 
     // The basis survives the saved file; Main and Home scans never store one.
     let decoded = try JSONDecoder().decode(
@@ -2549,13 +2622,15 @@ struct MarketBrowserTests {
     throws
   {
     let home = ProcurementLocation.legacy(name: "Home Factory")
-    let configuration = LogisticsConfiguration(
-      isEnabled: true,
-      includeInboundMaterials: true,
-      includeOutboundProducts: false,
-      productionLocationName: "Home Factory",
-      homeTradeHub: .legacy(name: "Home Factory"),
-      iskPerCubicMeter: 100
+    let configuration = Self.courierEquivalent(
+      LogisticsConfiguration(
+        isEnabled: true,
+        includeInboundMaterials: true,
+        includeOutboundProducts: false,
+        productionLocationName: "Home Factory",
+        homeTradeHub: .legacy(name: "Home Factory")
+      ),
+      rate: 100
     )
     func costs(
       _ row: ManufacturingOpportunityRow,
@@ -4064,13 +4139,15 @@ struct MarketBrowserTests {
       copy.materials = [material]
       return copy
     }
-    let configuration = LogisticsConfiguration(
-      isEnabled: true,
-      includeInboundMaterials: true,
-      includeOutboundProducts: false,
-      productionLocationName: "Home Factory",
-      homeTradeHub: .legacy(name: "Home Factory"),
-      iskPerCubicMeter: 100
+    let configuration = Self.courierEquivalent(
+      LogisticsConfiguration(
+        isEnabled: true,
+        includeInboundMaterials: true,
+        includeOutboundProducts: false,
+        productionLocationName: "Home Factory",
+        homeTradeHub: .legacy(name: "Home Factory")
+      ),
+      rate: 100
     )
     let sources = [
       ManufacturingOpportunityPurchaseSource(location: .jita, route: .hub(.mainToHome)),
@@ -4097,7 +4174,7 @@ struct MarketBrowserTests {
     ])
     let homeOnly = logistics(row)
     #expect(homeOnly.legs.map(\.kind) == [.outboundProducts])
-    #expect(homeOnly.cost == 1_000_000)
+    #expect(homeOnly.cost == 1_800)
     // A split purchase hauls only the Jita share from the Main Hub.
     row = withAllocations([
       PurchaseLocationAllocation(location: .jita, quantity: 6, total: 60),

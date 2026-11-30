@@ -737,6 +737,25 @@ struct ContentView: View {
     try? modelContext.save()
   }
 
+  /// Stores the one-time logistics layout migration (owner decision
+  /// 29.11.2026) with the names used at startup; nothing else changes.
+  private static func storeLogisticsLayout(
+    systemNames: [Int64: String],
+    in stored: StoredProductionBasis?,
+    modelContext: ModelContext
+  ) {
+    guard let stored,
+      var basis = try? JSONDecoder().decode(
+        ProductionBasis.self,
+        from: stored.encodedBasis
+      ),
+      basis.migrateLogisticsLayout(systemNames: systemNames),
+      let data = try? JSONEncoder().encode(basis)
+    else { return }
+    stored.encodedBasis = data
+    try? modelContext.save()
+  }
+
   /// Startup order (owner decision 2026-10-20): characters and planner
   /// configuration, then market analyses and the automatic background scans.
   private func startupDataLoadSteps() -> StartupDataLoad.Steps {
@@ -771,6 +790,12 @@ struct ContentView: View {
           in: storedBasis,
           modelContext: modelContext
         )
+        Self.storeLogisticsLayout(
+          systemNames: runtime.logisticsMigrationSystemNames,
+          in: storedBasis,
+          modelContext: modelContext
+        )
+        await runtime.refreshLogisticsSelfJumps()
       },
       synchronizeCharacters: {
         await CharacterBatchSynchronizer.synchronize(

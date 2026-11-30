@@ -641,7 +641,7 @@ public enum ReactionProfitabilityAnalyzer {
         DomainWarning(
           code: "reaction.logistics-disabled",
           message:
-            "Logistics is disabled in Profile, so both make and direct-purchase logistics use 0 ISK.",
+            "Transport costs are switched off in the logistics settings, so both make and direct-purchase logistics use 0 ISK.",
           severity: .information,
           source: sdeSource
         )
@@ -860,7 +860,9 @@ public enum ReactionProfitabilityAnalyzer {
     )
   }
 
-  private static func logisticsCost(
+  /// Internal so the logistics consistency tests compare it with the
+  /// other areas.
+  static func logisticsCost(
     cargo: [ReactionMaterialValuation],
     context: ReactionLogisticsCostContext,
     source: SourceIdentity
@@ -872,25 +874,24 @@ public enum ReactionProfitabilityAnalyzer {
     }
     let configuration = context.configuration
     guard configuration.isEnabled else { return (0, []) }
-    // Main → Home follows the leg choice of the logistics settings (owner
-    // request 27.10.2026).
-    guard configuration.includeInboundMaterials,
-      case .contract(let pricing) = configuration.legPricing(for: .mainToHome)
-    else {
+    // Main → Home uses a service route or the own Jump Freighter (owner
+    // decision 29.11.2026).
+    guard configuration.includeInboundMaterials else {
       return (
         nil,
         [
           DomainWarning(
             code: "reaction.logistics-unavailable",
             message:
-              "Enable complete Main Hub logistics in Profile to compare reaction and direct-purchase costs.",
+              "Enable purchases to the Home Hub in the logistics settings to compare reaction and direct-purchase costs.",
             severity: .blocking,
             source: source
           )
         ]
       )
     }
-    let result = LogisticsCostCalculator.calculateLegs(
+    let result = ManufacturingOpportunityScenarioProjector.price(
+      configuration.legPricing(for: .mainToHome),
       kind: .inboundMaterials,
       origin: context.origin.name,
       destination: context.destinationName,
@@ -901,13 +902,12 @@ public enum ReactionProfitabilityAnalyzer {
           collateral: $0.quote.total,
           packagedVolumePerUnit: context.packagedVolumes[$0.typeID]
         )
-      },
-      pricing: pricing
+      }
     )
     guard !result.warnings.contains(where: { $0.severity == .blocking }) else {
       return (nil, result.warnings)
     }
-    let total = result.legs.reduce(0) { $0 + $1.roundedCharge }
+    let total = result.total
     guard total.isFinite, total >= 0 else {
       return (
         nil,
@@ -1167,24 +1167,33 @@ public enum ReactionProfitabilityAnalyzer {
       return 0
     }
     let configuration = context.configuration
-    guard configuration.isEnabled, configuration.includeInboundMaterials,
-      case .contract(let pricing) = configuration.legPricing(for: .mainToHome)
-    else { return 0 }
-    let charge = LogisticsCostCalculator.calculateLegs(
-      kind: .inboundMaterials,
-      origin: context.origin.name,
-      destination: context.destinationName,
-      cargo: [
-        LogisticsCargoItem(
-          typeID: typeID,
-          quantity: quantity,
-          collateral: collateral,
-          packagedVolumePerUnit: context.packagedVolumes[typeID]
-        )
-      ],
-      // Proportional share: no minimum price, rounding or rush per node.
-      pricing: pricing.unitEstimate
-    ).legs.reduce(0) { $0 + $1.unroundedCharge }
+    guard configuration.isEnabled, configuration.includeInboundMaterials else { return 0 }
+    let charge: Double
+    switch configuration.legPricing(for: .mainToHome) {
+    case .contract(let pricing):
+      charge = LogisticsCostCalculator.calculateLegs(
+        kind: .inboundMaterials,
+        origin: context.origin.name,
+        destination: context.destinationName,
+        cargo: [
+          LogisticsCargoItem(
+            typeID: typeID,
+            quantity: quantity,
+            collateral: collateral,
+            packagedVolumePerUnit: context.packagedVolumes[typeID]
+          )
+        ],
+        // Proportional share: no minimum price, rounding or rush per node.
+        pricing: pricing.unitEstimate
+      ).legs.reduce(0) { $0 + $1.unroundedCharge }
+    case .selfJump(let tariff):
+      // Full-load share of the own flights (owner decision 29.11.2026).
+      charge =
+        context.packagedVolumes[typeID].flatMap { tariff.unitCharge(volume: $0) }
+        .map { $0 * Double(quantity) } ?? 0
+    case .unavailable:
+      charge = 0
+    }
     return charge.isFinite && charge >= 0 ? charge : 0
   }
 

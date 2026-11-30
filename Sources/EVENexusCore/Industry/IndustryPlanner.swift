@@ -2493,19 +2493,25 @@ public struct IndustryPlanner: Sendable {
       requests: requests,
       nodes: state.nodes
     )
-    // Home → Coalition follows the leg choice of the logistics settings
-    // (owner request 27.10.2026). Without a stored choice it is the own Jump
-    // Freighter when jump logistics is enabled, otherwise the Profile courier.
-    let coalitionLegUsesOwnJumpFreighter =
-      context.productionBasis?.logistics.legPricing(for: .homeToCoalition)
-      == .selfJump
+    // Home → Coalition follows the rule of the logistics settings (owner
+    // decision 29.11.2026): a service route, otherwise the own Jump
+    // Freighter along its resolved route.
+    var coalitionJumpTariff: LogisticsSelfJumpTariff?
+    if case .selfJump(let tariff) = context.productionBasis?.logistics.legPricing(
+      for: .homeToCoalition
+    ) {
+      coalitionJumpTariff = tariff
+    }
+    // Produced capitals always jump on their own hull with the own pilot;
+    // the remaining cargo follows the route rule (service or own flights).
+    let capitalsSelfJump =
+      !selfJumpingCapitals.isEmpty && jumpFreighterConfiguration?.isEnabled == true
     let coalitionUsesJumpLogistics =
-      coalitionLegUsesOwnJumpFreighter
-      && jumpFreighterConfiguration?.isEnabled == true
+      (coalitionJumpTariff != nil && jumpFreighterConfiguration?.isEnabled == true)
+      || capitalsSelfJump
     if let configuredCoalitionHub,
       coalitionUsesJumpLogistics,
-      !configuredHomeHub.representsSameLocation(as: configuredCoalitionHub),
-      let jumpFreighterConfiguration
+      !configuredHomeHub.representsSameLocation(as: configuredCoalitionHub)
     {
       let cargo = try await outboundJumpFreighterCargo(
         requests: requests,
@@ -2520,30 +2526,52 @@ public struct IndustryPlanner: Sendable {
         )
       if cargo.isEmpty {
         cargoResult = (nil, .notRequired, [])
-      } else if context.jumpFreighterRoute?.state == .fresh,
-        let route = context.jumpFreighterRoute?.value
-      {
-        let result = JumpFreighterLogisticsCalculator.calculate(
-          configuration: jumpFreighterConfiguration,
-          route: route,
-          cargo: cargo,
-          mainHubMarket: mainMarketBook
+      } else if let coalitionJumpTariff {
+        cargoResult = JumpFreighterLogisticsCalculator.calculate(
+          tariff: coalitionJumpTariff,
+          cargo: cargo
         )
-        cargoResult = result
+      } else if let coalitionMarketBook {
+        coalitionOutboundLogistics = try await logisticsBreakdown(
+          configuration: context.productionBasis?.logistics,
+          materials: materials,
+          requests: requests,
+          nodes: state.nodes,
+          mainHub: configuredCoalitionHub,
+          homeHub: configuredHomeHub,
+          marketBook: coalitionMarketBook,
+          includeInboundMaterials: false,
+          includeOutboundProducts: true,
+          leg: .homeToCoalition,
+          catalog: context.catalog,
+          excludingSelfJumpingCapitals: true
+        )
+        let contractWarnings = coalitionOutboundLogistics.warnings.filter {
+          $0.code != "logistics.contracts-split"
+        }
+        let requiresManualTransfer = contractWarnings.contains {
+          LogisticsCostCalculator.manualTransferWarningCodes.contains($0.code)
+        }
+        cargoResult = (
+          nil,
+          coalitionOutboundLogistics.cost == nil
+            ? .unavailable
+            : (requiresManualTransfer ? .manualTransferRequired : .calculated),
+          contractWarnings
+        )
       } else {
-        var routeWarnings = context.jumpFreighterRouteWarnings
-        if routeWarnings.isEmpty {
-          routeWarnings = [
+        cargoResult = (
+          nil,
+          .unavailable,
+          [
             DomainWarning(
-              code: "jump-freighter.route-unavailable",
+              code: "logistics.coalition-market-unavailable",
               message:
-                "The current DOTLAN Jump Freighter route is unavailable. Coalition Hub transport is not treated as free.",
-              severity: .blocking,
-              source: context.jumpFreighterRoute?.source
+                "The Coalition Hub market is unavailable, so the collateral of the cargo to the Coalition Hub cannot be valued.",
+              severity: .warning
             )
           ]
-        }
-        cargoResult = (nil, .unavailable, routeWarnings)
+        )
       }
       let capitalResult = CapitalSelfJumpCalculator.calculate(
         products: selfJumpingCapitals,
@@ -2571,22 +2599,6 @@ public struct IndustryPlanner: Sendable {
       }) {
         warnings.append(warning)
       }
-    } else if let configuredCoalitionHub, coalitionLegUsesOwnJumpFreighter,
-      !configuredHomeHub.representsSameLocation(as: configuredCoalitionHub)
-    {
-      coalitionOutboundLogistics = (
-        nil,
-        nil,
-        [
-          DomainWarning(
-            code: "jump-freighter.leg-disabled",
-            message:
-              "Home Hub → Coalition Hub is set to an own Jump Freighter, but jump logistics is switched off. Enable it or choose another transport for this leg.",
-            severity: .blocking
-          )
-        ]
-      )
-      warnings.append(contentsOf: coalitionOutboundLogistics.warnings)
     } else if let configuredCoalitionHub, let coalitionMarketBook,
       selfJumpingCapitals.isEmpty
     {
@@ -2619,7 +2631,7 @@ public struct IndustryPlanner: Sendable {
           DomainWarning(
             code: "capital-self-jump.disabled",
             message:
-              "At least one produced capital must self-jump from the Home Hub to the Coalition Hub. Enable jump logistics to calculate its DOTLAN route and fuel; the hull is not treated as courier cargo.",
+              "At least one produced capital must self-jump from the Home Hub to the Coalition Hub. Configure the own Jump Freighter in the logistics settings so its DOTLAN route and fuel can be calculated; the hull is not treated as cargo.",
             severity: .blocking
           )
         ]
@@ -2685,12 +2697,14 @@ public struct IndustryPlanner: Sendable {
           status: status,
           origin: configuredHomeHub.name,
           destination: hub.name,
+          breakdown: coalitionOutboundLogistics.breakdown,
           jumpFreighter: coalitionJumpFreighterBreakdown,
           selfJumpingCapitals: coalitionCapitalSelfJumpBreakdown,
           cost:
             status == .unavailable
             ? nil
             : (coalitionJumpFreighterBreakdown?.totalCost ?? 0)
+              + (coalitionOutboundLogistics.cost ?? 0)
               + (coalitionCapitalSelfJumpBreakdown?.totalCost ?? 0),
           reason:
             reason.isEmpty
@@ -3054,7 +3068,8 @@ public struct IndustryPlanner: Sendable {
     snapshot.jobSplitting = context.jobSplitting
     let appliedChargeMode = context.productionBasis?.logistics.contractChargeMode
     snapshot.logisticsChargeMode =
-      appliedChargeMode == .bundledShare ? .bundledShare : nil
+      appliedChargeMode == LogisticsContractChargeMode.bundledShare
+      ? LogisticsContractChargeMode.bundledShare : nil
     snapshot.formulaShipments = formulaShipments.isEmpty ? nil : formulaShipments
     snapshot.materialValuationSources =
       replacementValuationSources.isEmpty ? nil : replacementValuationSources
@@ -3720,7 +3735,8 @@ public struct IndustryPlanner: Sendable {
     leg: HubTransportLeg,
     catalog: any IndustryCatalogQuerying,
     refiningOptimization: OreRefiningOptimizationResult? = nil,
-    formulaCargo: [PlannerFormulaShipment] = []
+    formulaCargo: [PlannerFormulaShipment] = [],
+    excludingSelfJumpingCapitals: Bool = false
   ) async throws -> (
     breakdown: LogisticsCostBreakdown?,
     cost: Double?,
@@ -3750,29 +3766,13 @@ public struct IndustryPlanner: Sendable {
     guard !mainHub.representsSameLocation(as: homeHub) else {
       return (nil, 0, [])
     }
-    // Each call covers one direction; its leg chooses Profile courier or a
-    // Jump Freighter service (owner request 27.10.2026).
-    let pricing: LogisticsContractPricing
-    switch configuration.legPricing(for: leg) {
-    case .contract(let legPricing):
-      pricing = legPricing
-    case .unavailable(let warning):
+    // Each call covers one direction; its leg uses a service route or the
+    // own Jump Freighter (owner decision 29.11.2026).
+    let pricing = configuration.legPricing(for: leg)
+    if case .unavailable(let warning) = pricing {
       return (nil, nil, [warning])
-    case .selfJump:
-      return (
-        nil,
-        nil,
-        [
-          DomainWarning(
-            code: "logistics.self-jump-not-contract",
-            message:
-              "This leg is carried by an own Jump Freighter and has no courier contracts.",
-            severity: .blocking
-          )
-        ]
-      )
     }
-    var legs: [LogisticsCostLeg] = []
+    var shipment = PricedShipment()
     var warnings: [DomainWarning] = []
 
     if includeInboundMaterials {
@@ -3829,18 +3829,18 @@ public struct IndustryPlanner: Sendable {
         )
       }
       if !inboundCargo.isEmpty {
-        let result = try await logisticsLegs(
-          kind: .inboundMaterials,
-          origin: mainHub.name,
-          destination: homeHub.name,
-          cargo: inboundCargo.map {
-            ($0.typeID, $0.quantity, $0.collateral)
-          },
-          pricing: pricing,
-          catalog: catalog
+        shipment.append(
+          try await pricedShipment(
+            kind: .inboundMaterials,
+            origin: mainHub.name,
+            destination: homeHub.name,
+            cargo: inboundCargo.map {
+              ($0.typeID, $0.quantity, $0.collateral)
+            },
+            pricing: pricing,
+            catalog: catalog
+          )
         )
-        legs.append(contentsOf: result.legs)
-        warnings.append(contentsOf: result.warnings)
       }
     }
 
@@ -3852,6 +3852,8 @@ public struct IndustryPlanner: Sendable {
             && node.action == .produce
             && !referencedChildren.contains(node.id)
         }
+      }.filter {
+        !excludingSelfJumpingCapitals || CapitalSelfJumpPolicy.product(for: $0) == nil
       }
       let grouped = Dictionary(grouping: roots) {
         acceptedLogisticsFacilityName(
@@ -3873,28 +3875,87 @@ public struct IndustryPlanner: Sendable {
             (product.typeID, product.requiredQuantity, quote.total)
           )
         }
-        let result = try await logisticsLegs(
-          kind: .outboundProducts,
-          origin: origin,
-          destination: mainHub.name,
-          cargo: cargo,
-          pricing: pricing,
-          catalog: catalog
+        shipment.append(
+          try await pricedShipment(
+            kind: .outboundProducts,
+            origin: origin,
+            destination: mainHub.name,
+            cargo: cargo,
+            pricing: pricing,
+            catalog: catalog
+          )
         )
-        legs.append(contentsOf: result.legs)
-        warnings.append(contentsOf: result.warnings)
       }
     }
+    shipment.warnings.insert(contentsOf: warnings, at: 0)
+    return logisticsBreakdown(of: shipment, configuration: configuration, display: pricing)
+  }
 
-    guard !warnings.contains(where: { $0.severity == .blocking }) else {
-      return (nil, nil, warnings)
+  /// One shipment priced with service contracts or own Jump Freighter
+  /// flights (owner decision 29.11.2026).
+  private struct PricedShipment {
+    var legs: [LogisticsCostLeg] = []
+    var jumps: [JumpFreighterCostBreakdown] = []
+    var warnings: [DomainWarning] = []
+
+    var total: Double {
+      legs.reduce(0) { $0 + $1.roundedCharge } + jumps.reduce(0) { $0 + $1.totalCost }
     }
-    let total = legs.reduce(0) { $0 + $1.roundedCharge }
+
+    mutating func append(_ other: PricedShipment) {
+      legs.append(contentsOf: other.legs)
+      jumps.append(contentsOf: other.jumps)
+      warnings.append(contentsOf: other.warnings)
+    }
+  }
+
+  private func pricedShipment(
+    kind: LogisticsLegKind,
+    origin: String,
+    destination: String,
+    cargo: [(typeID: Int64, quantity: Int64, collateral: Double?)],
+    pricing: LogisticsLegPricing,
+    catalog: any IndustryCatalogQuerying
+  ) async throws -> PricedShipment {
+    switch pricing {
+    case .contract(let contract):
+      let result = try await logisticsLegs(
+        kind: kind,
+        origin: origin,
+        destination: destination,
+        cargo: cargo,
+        pricing: contract,
+        catalog: catalog
+      )
+      return PricedShipment(legs: result.legs, warnings: result.warnings)
+    case .selfJump(let tariff):
+      let items = try await logisticsCargoItems(cargo: cargo, catalog: catalog)
+      let result = JumpFreighterLogisticsCalculator.calculate(tariff: tariff, cargo: items)
+      return PricedShipment(
+        jumps: result.breakdown.map { [$0] } ?? [],
+        warnings: result.warnings
+      )
+    case .unavailable(let warning):
+      return PricedShipment(warnings: [warning])
+    }
+  }
+
+  /// The route breakdown of a priced shipment; header values come from the
+  /// first contract pricing, otherwise from the own flights.
+  private func logisticsBreakdown(
+    of shipment: PricedShipment,
+    configuration: LogisticsConfiguration,
+    display: LogisticsLegPricing?
+  ) -> (breakdown: LogisticsCostBreakdown?, cost: Double?, warnings: [DomainWarning]) {
+    guard !shipment.warnings.contains(where: { $0.severity == .blocking }) else {
+      return (nil, nil, shipment.warnings)
+    }
+    let total = shipment.total
     guard total.isFinite, total >= 0 else {
       return (
         nil,
         nil,
-        warnings + [
+        shipment.warnings + [
           DomainWarning(
             code: "logistics.invalid-total",
             message: "The logistics total exceeded safe numeric limits.",
@@ -3903,19 +3964,25 @@ public struct IndustryPlanner: Sendable {
         ]
       )
     }
+    var contract: LogisticsContractPricing?
+    if case .contract(let pricing) = display { contract = pricing }
+    let chargeMode = contract?.chargeMode ?? configuration.contractChargeMode
     return (
       LogisticsCostBreakdown(
         ruleVersion: configuration.effectiveRuleVersion,
-        iskPerCubicMeter: pricing.iskPerCubicMeter,
-        collateralRate: pricing.collateralRate,
-        maximumContractVolumeM3: pricing.maximumContractVolumeM3,
-        roundingIncrement: pricing.breakdownRoundingIncrement,
-        legs: legs,
+        iskPerCubicMeter: contract?.iskPerCubicMeter ?? 0,
+        collateralRate: contract?.collateralRate ?? 0,
+        maximumContractVolumeM3: contract?.maximumContractVolumeM3
+          ?? shipment.jumps.first?.usableCargoCapacityM3
+          ?? LogisticsConfiguration.defaultMaximumContractVolumeM3,
+        roundingIncrement: contract?.breakdownRoundingIncrement ?? 0,
+        legs: shipment.legs,
         total: total,
-        chargeMode: pricing.chargeMode == .bundledShare ? .bundledShare : nil
+        chargeMode: chargeMode == .bundledShare ? .bundledShare : nil,
+        jumpFlights: shipment.jumps.isEmpty ? nil : shipment.jumps
       ),
       total,
-      warnings
+      shipment.warnings
     )
   }
 
@@ -3978,17 +4045,25 @@ public struct IndustryPlanner: Sendable {
     if !formulaCargo.isEmpty, !routes.contains(where: { $0.location.id == mainHub.id }) {
       routes.append((mainHub, .hub(.mainToHome)))
     }
-    var legs: [LogisticsCostLeg] = []
-    var displayPricing: LogisticsContractPricing?
+    var shipment = PricedShipment(warnings: warnings)
+    var displayPricing: LogisticsLegPricing?
     for source in routes {
       guard let cargo = cargoByOrigin[source.location.id], !cargo.isEmpty,
         let route = source.route,
         !source.location.representsSameLocation(as: homeHub)
       else { continue }
-      switch configuration.pricing(for: route) {
-      case .contract(let pricing):
-        displayPricing = displayPricing ?? pricing
-        let result = try await logisticsLegs(
+      let pricing = configuration.pricing(for: route)
+      if case .unavailable(let warning) = pricing {
+        return (nil, nil, shipment.warnings + [warning])
+      }
+      // The header shows contract values when any origin uses a contract.
+      if displayPricing == nil {
+        displayPricing = pricing
+      } else if case .contract = pricing, case .selfJump? = displayPricing {
+        displayPricing = pricing
+      }
+      shipment.append(
+        try await pricedShipment(
           kind: .inboundMaterials,
           origin: source.location.name,
           destination: homeHub.name,
@@ -3996,57 +4071,15 @@ public struct IndustryPlanner: Sendable {
           pricing: pricing,
           catalog: catalog
         )
-        legs.append(contentsOf: result.legs)
-        warnings.append(contentsOf: result.warnings)
-      case .unavailable(let warning):
-        return (nil, nil, warnings + [warning])
-      case .selfJump:
-        return (
-          nil,
-          nil,
-          warnings + [
-            DomainWarning(
-              code: "logistics.self-jump-not-contract",
-              message:
-                "This leg is carried by an own Jump Freighter and has no courier contracts.",
-              severity: .blocking
-            )
-          ]
-        )
-      }
-    }
-    guard !warnings.contains(where: { $0.severity == .blocking }) else {
-      return (nil, nil, warnings)
-    }
-    guard let displayPricing else { return (nil, 0, warnings) }
-    let total = legs.reduce(0) { $0 + $1.roundedCharge }
-    guard total.isFinite, total >= 0 else {
-      return (
-        nil,
-        nil,
-        warnings + [
-          DomainWarning(
-            code: "logistics.invalid-total",
-            message: "The logistics total exceeded safe numeric limits.",
-            severity: .blocking
-          )
-        ]
       )
     }
-    return (
-      LogisticsCostBreakdown(
-        ruleVersion: configuration.effectiveRuleVersion,
-        iskPerCubicMeter: displayPricing.iskPerCubicMeter,
-        collateralRate: displayPricing.collateralRate,
-        maximumContractVolumeM3: displayPricing.maximumContractVolumeM3,
-        roundingIncrement: displayPricing.breakdownRoundingIncrement,
-        legs: legs,
-        total: total,
-        chargeMode: displayPricing.chargeMode == .bundledShare ? .bundledShare : nil
-      ),
-      total,
-      warnings
-    )
+    guard displayPricing != nil else {
+      guard !shipment.warnings.contains(where: { $0.severity == .blocking }) else {
+        return (nil, nil, shipment.warnings)
+      }
+      return (nil, 0, shipment.warnings)
+    }
+    return logisticsBreakdown(of: shipment, configuration: configuration, display: displayPricing)
   }
 
   private func acceptedLogisticsFacilityName(
@@ -4677,18 +4710,28 @@ public struct IndustryPlanner: Sendable {
       {
         continue
       }
-      guard let route = share.source.route,
-        case .contract(let pricing) = configuration.pricing(for: route)
-      else { continue }
-      charge += try await logisticsLegs(
-        kind: .inboundMaterials,
-        origin: share.source.location.name,
-        destination: facilityName,
-        cargo: [(typeID, share.quantity, share.collateral)],
-        // Proportional share: no minimum price, rounding or rush per node.
-        pricing: pricing.unitEstimate,
-        catalog: context.catalog
-      ).legs.reduce(0) { $0 + $1.unroundedCharge }
+      guard let route = share.source.route else { continue }
+      switch configuration.pricing(for: route) {
+      case .contract(let pricing):
+        charge += try await logisticsLegs(
+          kind: .inboundMaterials,
+          origin: share.source.location.name,
+          destination: facilityName,
+          cargo: [(typeID, share.quantity, share.collateral)],
+          // Proportional share: no minimum price, rounding or rush per node.
+          pricing: pricing.unitEstimate,
+          catalog: context.catalog
+        ).legs.reduce(0) { $0 + $1.unroundedCharge }
+      case .selfJump(let tariff):
+        // Full-load share of the own flights (owner decision 29.11.2026).
+        if let volume = try await context.catalog.packagedVolumes(typeIDs: [typeID])[typeID],
+          let unit = tariff.unitCharge(volume: volume)
+        {
+          charge += unit * Double(share.quantity)
+        }
+      case .unavailable:
+        continue
+      }
     }
     return charge.isFinite && charge >= 0 ? charge : 0
   }
@@ -4972,8 +5015,7 @@ public struct IndustryPlanner: Sendable {
     }
     guard let configuration,
       configuration.isEnabled,
-      configuration.includeInboundMaterials,
-      case .contract(let pricing) = configuration.pricing(for: route)
+      configuration.includeInboundMaterials
     else {
       return (
         nil,
@@ -4981,13 +5023,18 @@ public struct IndustryPlanner: Sendable {
           DomainWarning(
             code: "make-or-buy.logistics-unavailable",
             message:
-              "Enable complete Main Hub logistics in Profile to compare build and purchase costs.",
+              "Enable transport costs and purchases to the Home Hub in the logistics settings to compare build and purchase costs.",
             severity: .blocking
           )
         ]
       )
     }
-    let result = try await logisticsLegs(
+    // A service route or the own Jump Freighter (owner decision 29.11.2026).
+    let pricing = configuration.pricing(for: route)
+    if case .unavailable(let warning) = pricing {
+      return (nil, [warning])
+    }
+    let result = try await pricedShipment(
       kind: .inboundMaterials,
       origin: origin.name,
       destination: destinationName,
@@ -4998,7 +5045,7 @@ public struct IndustryPlanner: Sendable {
     guard !result.warnings.contains(where: { $0.severity == .blocking }) else {
       return (nil, result.warnings)
     }
-    let total = result.legs.reduce(0) { $0 + $1.roundedCharge }
+    let total = result.total
     return total.isFinite && total >= 0
       ? (total, result.warnings)
       : (
@@ -5039,30 +5086,33 @@ public struct IndustryPlanner: Sendable {
     legs: [LogisticsCostLeg],
     warnings: [DomainWarning]
   ) {
-    let typeIDs = Set(cargo.map(\.typeID))
-    async let packagedVolumes = catalog.packagedVolumes(typeIDs: typeIDs)
-    async let typeNames = catalog.typeNames(ids: typeIDs)
-    let metadata = try await (packagedVolumes, typeNames)
-    var acceptedCargo: [LogisticsCargoItem] = []
-    acceptedCargo.reserveCapacity(cargo.count)
-    for item in cargo {
-      acceptedCargo.append(
-        LogisticsCargoItem(
-          typeID: item.typeID,
-          quantity: item.quantity,
-          collateral: item.collateral,
-          packagedVolumePerUnit: metadata.0[item.typeID],
-          name: metadata.1[item.typeID]
-        )
-      )
-    }
     return LogisticsCostCalculator.calculateLegs(
       kind: kind,
       origin: origin,
       destination: destination,
-      cargo: acceptedCargo,
+      cargo: try await logisticsCargoItems(cargo: cargo, catalog: catalog),
       pricing: pricing
     )
+  }
+
+  /// Cargo lines with their packaged SDE volume and resolved name.
+  private func logisticsCargoItems(
+    cargo: [(typeID: Int64, quantity: Int64, collateral: Double?)],
+    catalog: any IndustryCatalogQuerying
+  ) async throws -> [LogisticsCargoItem] {
+    let typeIDs = Set(cargo.map(\.typeID))
+    async let packagedVolumes = catalog.packagedVolumes(typeIDs: typeIDs)
+    async let typeNames = catalog.typeNames(ids: typeIDs)
+    let metadata = try await (packagedVolumes, typeNames)
+    return cargo.map { item in
+      LogisticsCargoItem(
+        typeID: item.typeID,
+        quantity: item.quantity,
+        collateral: item.collateral,
+        packagedVolumePerUnit: metadata.0[item.typeID],
+        name: metadata.1[item.typeID]
+      )
+    }
   }
 
   private func optimizeCompressedOreRefining(
@@ -5175,9 +5225,13 @@ public struct IndustryPlanner: Sendable {
     }
     let logistics = basis.logistics
     if !context.defaultPurchaseLocation.representsSameLocation(as: homeHub) {
-      guard logistics.isEnabled,
-        case .contract = logistics.legPricing(for: .mainToHome)
-      else {
+      let mainToHomeIsPriced: Bool = {
+        switch logistics.legPricing(for: .mainToHome) {
+        case .contract, .selfJump: return true
+        case .unavailable: return false
+        }
+      }()
+      guard logistics.isEnabled, mainToHomeIsPriced else {
         return OreRefiningOptimizationResult(
           purchases: [],
           coveredMinerals: [:],
@@ -5186,7 +5240,7 @@ public struct IndustryPlanner: Sendable {
             DomainWarning(
               code: "refining.logistics-unavailable",
               message:
-                "Compressed ore cannot be compared without the complete Main Hub logistics rate and contract-volume limit. The direct mineral route was preserved.",
+                "Compressed ore cannot be compared without a priced Main Hub → Home Hub transport in the logistics settings. The direct mineral route was preserved.",
               severity: .warning
             )
           ]
@@ -5575,18 +5629,29 @@ public struct IndustryPlanner: Sendable {
     configuration: LogisticsConfiguration
   ) -> Double? {
     if origin.representsSameLocation(as: homeHub) { return 0 }
-    guard case .contract(let pricing) = configuration.legPricing(for: .mainToHome)
-    else { return nil }
-    let result = LogisticsCostCalculator.calculateLegs(
-      kind: .inboundMaterials,
-      origin: origin.name,
-      destination: homeHub.name,
-      cargo: cargo,
-      pricing: pricing
-    )
-    guard !result.warnings.contains(where: { $0.severity == .blocking })
-    else { return nil }
-    return result.legs.reduce(0) { $0 + $1.roundedCharge }
+    switch configuration.legPricing(for: .mainToHome) {
+    case .contract(let pricing):
+      let result = LogisticsCostCalculator.calculateLegs(
+        kind: .inboundMaterials,
+        origin: origin.name,
+        destination: homeHub.name,
+        cargo: cargo,
+        pricing: pricing
+      )
+      guard !result.warnings.contains(where: { $0.severity == .blocking })
+      else { return nil }
+      return result.legs.reduce(0) { $0 + $1.roundedCharge }
+    case .selfJump(let tariff):
+      // Own flights for the combined cargo (owner decision 29.11.2026).
+      let result = JumpFreighterLogisticsCalculator.calculate(tariff: tariff, cargo: cargo)
+      switch result.status {
+      case .notRequired: return 0
+      case .calculated: return result.breakdown?.totalCost
+      default: return nil
+      }
+    case .unavailable:
+      return nil
+    }
   }
 
   private func isBetterRefiningProposal(

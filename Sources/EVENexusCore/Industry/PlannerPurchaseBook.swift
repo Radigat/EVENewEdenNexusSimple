@@ -62,6 +62,8 @@ struct PlannerPurchaseBook: Sendable {
   enum Transport: Sendable {
     case free
     case contract(LogisticsContractPricing)
+    /// Own Jump Freighter along the resolved route (owner decision 29.11.2026).
+    case selfJump(LogisticsSelfJumpTariff)
     case unavailable(DomainWarning)
   }
 
@@ -133,15 +135,8 @@ struct PlannerPurchaseBook: Sendable {
           transport = .contract(pricing)
         case .unavailable(let warning):
           transport = .unavailable(warning)
-        case .selfJump:
-          transport = .unavailable(
-            DomainWarning(
-              code: "logistics.self-jump-not-contract",
-              message:
-                "This leg is carried by an own Jump Freighter and has no courier contracts.",
-              severity: .warning
-            )
-          )
+        case .selfJump(let tariff):
+          transport = .selfJump(tariff)
         }
       } else {
         transport = .free
@@ -220,6 +215,12 @@ struct PlannerPurchaseBook: Sendable {
         return "The packaged volume is unknown."
       }
       return volume > pricing.largestMaximumContractVolumeM3
+        ? "The packaged item exceeds the transport limit." : nil
+    case .selfJump(let tariff):
+      guard let volume = packagedVolumes[typeID], volume >= 0 else {
+        return "The packaged volume is unknown."
+      }
+      return volume > tariff.usableCargoCapacityM3
         ? "The packaged item exceeds the transport limit." : nil
     }
   }
@@ -311,6 +312,10 @@ struct PlannerPurchaseBook: Sendable {
     where exclusionReason(source: source, typeID: typeID) == nil {
       for order in source.book.sellOrders(typeID: typeID) {
         var surcharge = 0.0
+        if case .selfJump(let tariff) = source.transport {
+          // Full-load share of the own flights (owner decision 29.11.2026).
+          surcharge = tariff.unitCharge(volume: packagedVolumes[typeID] ?? 0) ?? 0
+        }
         if case .contract(let pricing) = source.transport {
           let volume = packagedVolumes[typeID] ?? 0
           if pricing.route != nil {

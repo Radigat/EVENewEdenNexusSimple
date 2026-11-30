@@ -2518,6 +2518,13 @@ public struct LogisticsConfiguration: Codable, Equatable, Sendable {
   /// opportunity scans. Never edited and never stored in the Production
   /// Basis itself; `nil` matches no service route.
   public var resolvedHubSystems: LogisticsHubSystems? = nil
+  /// Lowsec jump points of high-security markets for the own Jump Freighter
+  /// (owner decision 29.11.2026).
+  public var jumpPoints: [LogisticsJumpPoint] = []
+  /// Own Jump Freighter routes resolved with DOTLAN before a calculation and
+  /// frozen with opportunity scans. Never edited and never stored in the
+  /// Production Basis itself; `nil` means not resolved.
+  public var resolvedSelfJumps: [LogisticsSelfJumpEntry]? = nil
   public var ruleVersion: String
 
   public init(
@@ -2571,6 +2578,7 @@ public struct LogisticsConfiguration: Codable, Equatable, Sendable {
     case productionLocationName, marketLocationName, homeTradeHub
     case iskPerCubicMeter, maximumContractVolumeM3, jumpFreighter, hubTransport
     case marketRoutes, serviceRoutes, contractChargeMode, resolvedHubSystems
+    case jumpPoints, resolvedSelfJumps
     case ruleVersion
   }
 
@@ -2620,6 +2628,12 @@ public struct LogisticsConfiguration: Codable, Equatable, Sendable {
     resolvedHubSystems = try container.decodeIfPresent(
       LogisticsHubSystems.self,
       forKey: .resolvedHubSystems
+    )
+    jumpPoints =
+      try container.decodeIfPresent([LogisticsJumpPoint].self, forKey: .jumpPoints) ?? []
+    resolvedSelfJumps = try container.decodeIfPresent(
+      [LogisticsSelfJumpEntry].self,
+      forKey: .resolvedSelfJumps
     )
     ruleVersion =
       try container.decodeIfPresent(String.self, forKey: .ruleVersion) ?? Self.ruleVersion
@@ -3366,12 +3380,192 @@ public struct ProductionBasis: Identifiable, Codable, Equatable, Sendable {
   /// for the Planner, the per-plan charge mode applied. Never store this
   /// value back into the Production Basis.
   public func resolvedLogistics(
-    chargeMode: LogisticsContractChargeMode? = nil
+    chargeMode: LogisticsContractChargeMode? = nil,
+    selfJumps: [LogisticsSelfJumpEntry]? = nil
   ) -> LogisticsConfiguration {
     var configuration = logistics
     configuration.resolvedHubSystems = logisticsHubSystems
     if let chargeMode { configuration.contractChargeMode = chargeMode }
+    if let selfJumps { configuration.resolvedSelfJumps = selfJumps }
     return configuration
+  }
+
+  /// The trading locations at both ends of `key`; `nil` when a hub is not
+  /// configured or both ends are the same place (no transport).
+  public func logisticsEndpoints(
+    for key: LogisticsLegKey
+  ) -> (origin: TradingLocationConfiguration, destination: TradingLocationConfiguration)? {
+    func hub(_ role: OpportunityHubRole) -> TradingLocationConfiguration? {
+      switch role {
+      case .main: mainTradingLocation
+      case .home: homeTradingLocation
+      case .coalition: coalitionTradingLocation
+      }
+    }
+    let origin: TradingLocationConfiguration?
+    let destination: TradingLocationConfiguration?
+    switch key {
+    case .hub(let leg):
+      origin = hub(leg.origin)
+      destination = hub(leg.destination)
+    case .market(let id):
+      origin = comparisonPurchaseLocations.first { $0.id == id }
+      destination = homeTradingLocation
+    }
+    guard let origin, let destination,
+      !origin.location.representsSameLocation(as: destination.location)
+    else { return nil }
+    return (origin, destination)
+  }
+
+  /// Every route the logistics settings price: the hub legs the routing uses
+  /// and every comparison market to the Home Hub (owner decision 29.11.2026).
+  public var logisticsLegKeys: [LogisticsLegKey] {
+    var legs: [HubTransportLeg] = [.mainToHome, .homeToMain, .homeToCoalition, .coalitionToHome]
+    if logistics.hubTransport.mainToCoalitionRouting == .direct { legs.append(.mainToCoalition) }
+    if logistics.hubTransport.coalitionToMainRouting == .direct { legs.append(.coalitionToMain) }
+    return legs.map(LogisticsLegKey.hub) + comparisonPurchaseLocations.map { .market($0.id) }
+  }
+
+  /// Routes whose pricing needs the own Jump Freighter: "self jump only", or
+  /// "automatic" without a matching service route.
+  public func selfJumpRequirements() -> [LogisticsLegKey] {
+    let resolved = resolvedLogistics()
+    return logisticsLegKeys.filter { key in
+      guard logisticsEndpoints(for: key) != nil else { return false }
+      let mode: HubTransportMode
+      let usesRush: Bool
+      let originSystemID: Int64?
+      let destinationSystemID: Int64?
+      switch key {
+      case .hub(let leg):
+        let setting = resolved.transportSetting(for: leg)
+        mode = setting.effectiveMode
+        usesRush = setting.rushRequested
+        originSystemID = resolved.resolvedHubSystems?.system(for: leg.origin)
+        destinationSystemID = resolved.resolvedHubSystems?.system(for: leg.destination)
+      case .market(let id):
+        let setting = resolved.marketRoute(for: id)
+        mode = setting.effectiveMode
+        usesRush = setting.rushRequested
+        originSystemID = resolved.resolvedHubSystems?.markets[id]
+        destinationSystemID = resolved.resolvedHubSystems?.home
+      }
+      switch mode {
+      case .serviceOnly: return false
+      case .selfJumpOnly: return true
+      case .automatic:
+        return resolved.servicePricing(
+          usesRush: usesRush,
+          originSystemID: originSystemID,
+          destinationSystemID: destinationSystemID
+        ) == nil
+      }
+    }
+  }
+
+  /// One-time move to the layout of 29.11.2026 (idempotent): complete
+  /// per-route fallback prices become service routes, and a fixed jump
+  /// profile on a Main leg becomes the Main Hub's jump point. `systemNames`
+  /// resolves solar-system names; a fallback whose systems cannot be named
+  /// stays untouched. Returns whether anything changed.
+  @discardableResult
+  public mutating func migrateLogisticsLayout(systemNames: [Int64: String]) -> Bool {
+    var changed = false
+    func route(
+      name: String,
+      origin: TradingLocationConfiguration?,
+      destination: TradingLocationConfiguration?,
+      rate: JumpFreighterServiceRate
+    ) -> JumpFreighterServiceRoute? {
+      guard rate.isComplete,
+        let originID = origin?.location.solarSystemID,
+        let destinationID = destination?.location.solarSystemID,
+        let originName = systemNames[originID],
+        let destinationName = systemNames[destinationID]
+      else { return nil }
+      return JumpFreighterServiceRoute(
+        provider: "Ersatzwert",
+        name: name,
+        pickupSystems: [
+          JumpFreighterServiceRouteSystem(solarSystemID: originID, solarSystemName: originName)
+        ],
+        deliverySystems: [
+          JumpFreighterServiceRouteSystem(
+            solarSystemID: destinationID,
+            solarSystemName: destinationName
+          )
+        ],
+        iskPerCubicMeter: rate.effectiveISKPerCubicMeter,
+        collateralRate: rate.effectiveCollateralRate,
+        formula: .sumOfVolumeAndCollateral,
+        maximumContractVolumeM3: rate.effectiveMaximumContractVolumeM3
+          ?? LogisticsConfiguration.defaultMaximumContractVolumeM3
+      )
+    }
+    for var setting in logistics.hubTransport.legSettings {
+      let endpoints = logisticsEndpoints(for: .hub(setting.leg))
+      if setting.service.isComplete,
+        let converted = route(
+          name: "\(setting.leg.migrationName) (übernommen)",
+          origin: endpoints?.origin,
+          destination: endpoints?.destination,
+          rate: setting.service
+        )
+      {
+        logistics.serviceRoutes.append(converted)
+        setting.service = JumpFreighterServiceRate()
+        changed = true
+      }
+      if setting.leg.touchesMain, let profileID = setting.jumpRouteProfileID,
+        let main = mainTradingLocation, logistics.jumpPoint(for: main.id) == nil,
+        let profile = logistics.jumpFreighter.routeProfiles.first(where: { $0.id == profileID }),
+        let waypoint = setting.leg.origin == .main
+          ? profile.waypoints.first : profile.waypoints.last,
+        waypoint.solarSystemID > 0
+      {
+        logistics.setJumpPoint(
+          LogisticsJumpPoint(
+            tradingLocationID: main.id,
+            solarSystemID: waypoint.solarSystemID,
+            solarSystemName: waypoint.solarSystemName
+          ),
+          for: main.id
+        )
+        changed = true
+      }
+      if setting.mode == nil {
+        setting.setMode(setting.effectiveMode)
+        changed = true
+      }
+      logistics.hubTransport.set(setting)
+    }
+    for var market in logistics.marketRoutes ?? [] {
+      let endpoints = logisticsEndpoints(for: .market(market.marketID))
+      if market.service.isComplete,
+        let converted = route(
+          name: "\(endpoints?.origin.location.name ?? "Market") → Home (übernommen)",
+          origin: endpoints?.origin,
+          destination: endpoints?.destination,
+          rate: market.service
+        )
+      {
+        logistics.serviceRoutes.append(converted)
+        market.service = JumpFreighterServiceRate()
+        changed = true
+      }
+      if market.mode == nil {
+        market.setMode(market.effectiveMode)
+        changed = true
+      }
+      logistics.setMarketRoute(market)
+    }
+    return changed
+  }
+
+  /// Solar systems a layout migration needs names for.
+  public var logisticsMigrationSystemIDs: Set<Int64> {
+    Set(tradingLocations.compactMap(\.location.solarSystemID))
   }
 
   public var marketHubSnapshots: [MarketHubConfigurationSnapshot] {

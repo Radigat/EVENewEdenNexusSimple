@@ -266,17 +266,40 @@ struct GoldenPlannerFixture {
       location: .amarr,
       marketTaxes: MarketTaxConfiguration(salesTaxRate: 0.045, brokerFeeRate: 0.02)
     )
+    var logistics = LogisticsConfiguration(
+      isEnabled: true,
+      productionLocationName: ProcurementLocation.amarr.name,
+      marketLocationName: ProcurementLocation.jita.name,
+      homeTradeHub: .amarr
+    )
+    // The former Profile courier (800 ISK/m³, 0.5 %) as a service route,
+    // without its 1M rounding (owner decision 29.11.2026).
+    let hubSystems = [
+      JumpFreighterServiceRouteSystem(
+        solarSystemID: try #require(ProcurementLocation.jita.solarSystemID),
+        solarSystemName: "Jita"
+      ),
+      JumpFreighterServiceRouteSystem(
+        solarSystemID: try #require(ProcurementLocation.amarr.solarSystemID),
+        solarSystemName: "Amarr"
+      ),
+    ]
+    logistics.serviceRoutes = [
+      JumpFreighterServiceRoute(
+        provider: "Golden courier",
+        name: "Jita <-> Amarr",
+        pickupSystems: hubSystems,
+        deliverySystems: hubSystems,
+        iskPerCubicMeter: 800,
+        collateralRate: 0.005,
+        formula: .higherOfVolumeOrCollateral
+      )
+    ]
     runtime.productionBasis = ProductionBasis(
       tradingLocations: [main, home],
       mainTradingLocationID: main.id,
       homeTradingLocationID: home.id,
-      logistics: LogisticsConfiguration(
-        isEnabled: true,
-        productionLocationName: ProcurementLocation.amarr.name,
-        marketLocationName: ProcurementLocation.jita.name,
-        homeTradeHub: .amarr,
-        iskPerCubicMeter: 800
-      )
+      logistics: logistics
     )
     runtime.reactionProfile = ReactionProfile(
       structureName: "Golden Reactor",

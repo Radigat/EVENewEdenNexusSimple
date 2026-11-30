@@ -1296,8 +1296,10 @@ public enum CapitalSelfJumpPolicy {
   }
 }
 
-private enum JumpFuelPriceBasis {
-  static func quote(
+/// Arithmetic mean of the four current Main Hub racial-isotope sell prices;
+/// shared by every own-jump calculation.
+public enum JumpFuelPriceBasis {
+  public static func quote(
     mainHubMarket: PreparedMarketOrderBook,
     warningCode: String
   ) -> (
@@ -1698,5 +1700,101 @@ public enum CapitalSelfJumpCalculator {
       )
     )
     return (nil, .unavailable, warnings)
+  }
+}
+
+extension JumpFreighterLogisticsCalculator {
+  /// Flights for `cargo` along a resolved route tariff (owner decision
+  /// 29.11.2026): the same allocation as the Home → Coalition flights, fuel
+  /// valued with the tariff's frozen isotope prices.
+  public static func calculate(
+    tariff: LogisticsSelfJumpTariff,
+    cargo: [LogisticsCargoItem]
+  ) -> (
+    breakdown: JumpFreighterCostBreakdown?,
+    status: LogisticsRouteStatus,
+    warnings: [DomainWarning]
+  ) {
+    let capacity = tariff.usableCargoCapacityM3
+    guard capacity.isFinite, capacity > 0 else {
+      return unavailable("The usable Jump Freighter cargo capacity is missing or invalid.")
+    }
+    let allocation = allocate(cargo: cargo, capacity: capacity)
+    guard !allocation.warnings.contains(where: { $0.severity == .blocking }) else {
+      return (nil, .unavailable, allocation.warnings)
+    }
+    if allocation.warnings.contains(where: {
+      $0.code == "jump-freighter.single-item-volume-exceeded"
+    }) {
+      return (nil, .manualTransferRequired, allocation.warnings)
+    }
+    guard !allocation.flights.isEmpty else {
+      return (nil, .notRequired, allocation.warnings)
+    }
+    let (totalFuel, overflow) = tariff.route.isotopeQuantityPerFlight
+      .multipliedReportingOverflow(by: Int64(allocation.flights.count))
+    guard !overflow, totalFuel >= 0 else {
+      return unavailable("The Jump Freighter fuel quantity exceeded safe numeric limits.")
+    }
+    let totalCost = Double(totalFuel) * tariff.averageIsotopeUnitPrice
+    guard totalCost.isFinite, totalCost >= 0 else {
+      return unavailable("The Jump Freighter fuel cost exceeded safe numeric limits.")
+    }
+    return (
+      JumpFreighterCostBreakdown(
+        ruleVersion: JumpFreighterLogisticsConfiguration.ruleVersion,
+        pricePolicy: JumpFreighterLogisticsConfiguration.pricePolicy,
+        hull: tariff.hull,
+        pilot: tariff.pilot,
+        route: tariff.route,
+        isotopePrices: tariff.isotopePrices,
+        averageIsotopeUnitPrice: tariff.averageIsotopeUnitPrice,
+        usableCargoCapacityM3: capacity,
+        flights: allocation.flights,
+        isotopeQuantityPerFlight: tariff.route.isotopeQuantityPerFlight,
+        totalIsotopeQuantity: totalFuel,
+        totalCost: totalCost
+      ),
+      .calculated,
+      allocation.warnings
+    )
+  }
+}
+
+extension JumpFuelPriceBasis {
+  /// The four lowest Main Hub isotope sell prices of a market summary and
+  /// their average; `nil` while one price is missing.
+  public static func prices(
+    summary: MarketOrderSummarySnapshot
+  ) -> (prices: [JumpFuelPriceEntry], average: Double)? {
+    var prices: [JumpFuelPriceEntry] = []
+    for isotope in JumpFuelIsotope.allCases {
+      guard let price = summary.pricesByType[isotope.typeID]?.bestSellPrice,
+        price.isFinite, price > 0
+      else { return nil }
+      prices.append(
+        JumpFuelPriceEntry(
+          isotope: isotope,
+          unitPrice: price,
+          capturedAt: summary.capturedAt,
+          source: summary.source
+        )
+      )
+    }
+    return (prices, prices.reduce(0) { $0 + $1.unitPrice } / Double(prices.count))
+  }
+
+  /// The same from a full order book.
+  public static func prices(
+    market: MarketOrderSnapshot
+  ) -> (prices: [JumpFuelPriceEntry], average: Double)? {
+    let quote = quote(
+      mainHubMarket: PreparedMarketOrderBook(
+        snapshot: market.restricted(to: JumpFuelIsotope.marketTypeIDs)
+      ),
+      warningCode: "logistics.self-jump-isotope-price-unavailable"
+    )
+    guard let prices = quote.prices, let average = quote.average else { return nil }
+    return (prices, average)
   }
 }

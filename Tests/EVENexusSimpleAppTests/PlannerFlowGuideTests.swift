@@ -52,6 +52,7 @@ struct PlannerFlowGuideTests {
       "Sources/EVENexusCore/Industry/ProductionTree.swift",
       "Sources/EVENexusCore/Industry/LogisticsCostCalculator.swift",
       "Sources/EVENexusCore/Trade/TradeModels.swift",
+      "Sources/EVENexusCore/Trade/LogisticsSelfJump.swift",
       "Sources/EVENexusCore/Industry/JumpFreighterLogistics.swift",
       "Sources/EVENexusCore/Industry/ProductionBasis.swift",
       "Sources/EVENexusSimpleApp/RuntimeState.swift",

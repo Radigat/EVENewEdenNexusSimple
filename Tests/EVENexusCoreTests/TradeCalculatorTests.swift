@@ -424,18 +424,10 @@ struct TradeCalculatorTests {
       .coalitionToHome, .homeToMain,
     ])
     #expect(transport.legs(for: TradeRoute(source: .home, target: .home)).isEmpty)
-    #expect(
-      transport.setting(for: .homeToCoalition, jumpFreighterEnabled: true)
-        .method == .selfJump
-    )
-    #expect(
-      transport.setting(for: .homeToCoalition, jumpFreighterEnabled: false)
-        .method == .profileCourier
-    )
-    #expect(
-      transport.setting(for: .homeToMain, jumpFreighterEnabled: true)
-        .method == .profileCourier
-    )
+    // Since 29.11.2026 every leg without a stored choice is automatic.
+    for leg in HubTransportLeg.allCases {
+      #expect(transport.setting(for: leg).effectiveMode == .automatic)
+    }
 
     transport.coalitionToMainRouting = .direct
     transport.set(
@@ -452,8 +444,8 @@ struct TradeCalculatorTests {
     #expect(transport.legs(for: TradeMode.mainToCoalition.route) == [
       .mainToHome, .homeToCoalition,
     ])
-    let chosen = transport.setting(for: .coalitionToMain, jumpFreighterEnabled: false)
-    #expect(chosen.method == .jumpFreighterService)
+    let chosen = transport.setting(for: .coalitionToMain)
+    #expect(chosen.effectiveMode == .serviceOnly)
     #expect(chosen.service.isComplete)
     #expect(!JumpFreighterServiceRate(iskPerCubicMeter: 800).isComplete)
     #expect(HubTransportLeg.homeToMain.touchesMain)
@@ -473,39 +465,25 @@ struct TradeCalculatorTests {
     #expect(decoded.hubTransport == HubTransportConfiguration())
   }
 
+  /// Since 29.11.2026 a leg has no Profile courier: automatic, service only
+  /// or own jump only; the detailed rules live in `LogisticsSelfJumpTests`.
   @Test
   func legPricingResolvesEveryMethod() {
     var logistics = LogisticsConfiguration(isEnabled: true, iskPerCubicMeter: 900)
-    #expect(
-      logistics.legPricing(for: .mainToHome)
-        == .contract(
-          LogisticsContractPricing(
-            iskPerCubicMeter: 900,
-            maximumContractVolumeM3: LogisticsConfiguration
-              .defaultMaximumContractVolumeM3
-          )
-        )
-    )
-    logistics.jumpFreighter.isEnabled = true
-    #expect(logistics.legPricing(for: .homeToCoalition) == .selfJump)
-    logistics.hubTransport.set(
-      HubTransportLegSetting(leg: .homeToMain, method: .selfJump)
-    )
-    guard case .unavailable(let warning) = logistics.legPricing(for: .homeToMain)
-    else {
-      Issue.record("A Main self-jump must stay unavailable outside Trade.")
+    // The former courier rate is ignored; without routes and own jumps the
+    // leg stays unavailable.
+    guard case .unavailable(let unresolved) = logistics.legPricing(for: .mainToHome) else {
+      Issue.record("Without a service route or an own jump the leg is unavailable.")
       return
     }
-    #expect(warning.code == "logistics.main-self-jump-unsupported")
-    logistics.hubTransport.set(
-      HubTransportLegSetting(leg: .homeToMain, method: .jumpFreighterService)
-    )
+    #expect(unresolved.code == "logistics.self-jump-unresolved")
+    logistics.hubTransport.set(HubTransportLegSetting(leg: .homeToMain, mode: .serviceOnly))
     guard case .unavailable(let missing) = logistics.legPricing(for: .homeToMain)
     else {
-      Issue.record("Incomplete service prices must stay unavailable.")
+      Issue.record("Service only without a route must stay unavailable.")
       return
     }
-    #expect(missing.code == "logistics.jf-service-rate-missing")
+    #expect(missing.code == "logistics.jf-service-hub-system-unknown")
   }
 
   @Test

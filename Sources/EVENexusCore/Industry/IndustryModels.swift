@@ -1044,6 +1044,10 @@ public struct LogisticsCostBreakdown: Codable, Equatable, Sendable {
   /// minimum price, no courier rounding); `nil` means single contracts and
   /// covers every older snapshot.
   public var chargeMode: LogisticsContractChargeMode? = nil
+  /// Own Jump Freighter flights of this route, one entry per origin (owner
+  /// decision 29.11.2026); `nil` without own flights and in older snapshots.
+  /// Their cost is part of `total`.
+  public var jumpFlights: [JumpFreighterCostBreakdown]? = nil
 }
 
 public enum LogisticsRouteStatus: String, Codable, Equatable, Sendable {

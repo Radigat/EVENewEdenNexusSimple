@@ -381,6 +381,11 @@ final class RuntimeState {
     didSet {
       encodedProductionBasisIdentity = nil
       plannerFeatureState.invalidate()
+      if oldValue.logistics != productionBasis.logistics
+        || oldValue.tradingLocations != productionBasis.tradingLocations
+      {
+        scheduleLogisticsSelfJumpRefresh()
+      }
     }
   }
   /// Sorted-key JSON of `productionBasis`, encoded once per basis change
@@ -430,7 +435,13 @@ final class RuntimeState {
   }
   private(set) var isRefreshingMineralPurchaseAnalysis = false
   private(set) var mineralPurchaseAnalysisError: String?
-  private(set) var mainHubMarketState: Sourced<MarketOrderSummarySnapshot>?
+  private(set) var mainHubMarketState: Sourced<MarketOrderSummarySnapshot>? {
+    didSet {
+      if oldValue?.value?.capturedAt != mainHubMarketState?.value?.capturedAt {
+        scheduleLogisticsSelfJumpRefresh()
+      }
+    }
+  }
   private(set) var mainHubMarketAutomaticUpdatesEnabled = true
   private(set) var mainHubMarketNextAutomaticRunAt: Date?
   private(set) var isAutomaticallyRefreshingMainHubMarket = false
@@ -475,7 +486,20 @@ final class RuntimeState {
     [OpportunityHubRole: SecondaryHubOpportunityState] = [:]
   private var secondaryHubProgressThrottles:
     [OpportunityHubRole: ProgressPublicationThrottle] = [:]
-  private var rememberedCapabilities: [CharacterCapabilitySnapshot] = []
+  private var rememberedCapabilities: [CharacterCapabilitySnapshot] = [] {
+    didSet { scheduleLogisticsSelfJumpRefresh() }
+  }
+  @ObservationIgnored private var logisticsSelfJumpRefreshTask: Task<Void, Never>?
+
+  /// Coalesces refreshes of the cached own Jump Freighter routes.
+  private func scheduleLogisticsSelfJumpRefresh() {
+    logisticsSelfJumpRefreshTask?.cancel()
+    logisticsSelfJumpRefreshTask = Task { [weak self] in
+      try? await Task.sleep(for: .milliseconds(300))
+      guard !Task.isCancelled else { return }
+      await self?.refreshLogisticsSelfJumps()
+    }
+  }
   /// Local public-contract references for the opportunity lists (P8).
   private(set) var opportunityContractReferences: PublicContractReferenceSnapshot?
   private(set) var opportunityContractReferenceError: String?
@@ -1625,6 +1649,7 @@ final class RuntimeState {
       }
     }
     await resolveMissingLocationRegions()
+    await migrateLogisticsLayout()
     let referenceStopwatch = PerformanceStopwatch("planner.reference-data")
     await refreshProfileReferenceData()
     referenceStopwatch.finish()
@@ -1687,9 +1712,9 @@ final class RuntimeState {
           sdeContentSHA256: active.contentSHA256,
           includeCompressedOreOptions:
             productionBasis.compressedOreRefining.isEnabled,
+          // Own jumps can serve every route since 29.11.2026.
           includeJumpFuelIsotopes:
-            productionBasis.logistics.jumpFreighter.isEnabled
-            && productionBasis.coalitionTradingLocation != nil,
+            productionBasis.logistics.jumpFreighter.isEnabled,
           calculationGeneration: calculationGeneration
         )
         let planningCatalog = preparedInput.catalog
@@ -2060,10 +2085,18 @@ final class RuntimeState {
             productCharacterIDs[typeID] = characterID
           }
         }
+        // Own Jump Freighter routes for every route without a service
+        // (owner decision 29.11.2026), fuel from this plan's Main Hub book.
+        var plannerBasis = productionBasis
+        plannerBasis.logistics.resolvedSelfJumps = await resolveLogisticsSelfJumps(
+          basis: productionBasis,
+          capabilities: capabilities,
+          isotopePrices: JumpFuelPriceBasis.prices(market: values.0)
+        )
         let context = IndustryPlanningContext(
           manufacturingProfile: manufacturingProfile,
           reactionProfile: configuredReaction,
-          productionBasis: productionBasis,
+          productionBasis: plannerBasis,
           catalog: calculationCatalog,
           market: values.0,
           homeMarket: homeMarket,
@@ -2178,9 +2211,9 @@ final class RuntimeState {
         sdeContentSHA256: active.contentSHA256,
         includeCompressedOreOptions:
           productionBasis.compressedOreRefining.isEnabled,
+        // Own jumps can serve every route since 29.11.2026.
         includeJumpFuelIsotopes:
-          productionBasis.logistics.jumpFreighter.isEnabled
-          && productionBasis.coalitionTradingLocation != nil,
+          productionBasis.logistics.jumpFreighter.isEnabled,
         calculationGeneration: plannerCalculationGeneration
       ),
       let loads = try? await plannerClickLoads(
@@ -2496,6 +2529,180 @@ final class RuntimeState {
     return entry
   }
 
+  // MARK: Logistics: service or own jump (owner decision 29.11.2026)
+
+  /// Own Jump Freighter routes for every route that needs one: automatic
+  /// DOTLAN routes between the market systems, from or to the jump point of
+  /// a high-security market; fuel from the given isotope prices.
+  func resolveLogisticsSelfJumps(
+    basis: ProductionBasis,
+    capabilities: [CharacterCapabilitySnapshot],
+    isotopePrices: (prices: [JumpFuelPriceEntry], average: Double)?
+  ) async -> [LogisticsSelfJumpEntry] {
+    let keys = basis.selfJumpRequirements()
+    guard !keys.isEmpty else { return [] }
+    func all(_ warning: DomainWarning) -> [LogisticsSelfJumpEntry] {
+      keys.map { LogisticsSelfJumpEntry(key: $0, resolution: .unavailable(warning)) }
+    }
+    let configuration = basis.logistics.jumpFreighter
+    guard configuration.isEnabled,
+      let capacity = configuration.effectiveUsableCargoCapacityM3
+    else { return all(LogisticsSelfJumpWarning.disabled()) }
+    guard
+      let pilot = JumpFreighterPilotSelector.select(
+        configuration: configuration,
+        capabilities: capabilities
+      )
+    else { return all(LogisticsSelfJumpWarning.pilotUnavailable()) }
+    guard let isotopePrices else {
+      return all(LogisticsSelfJumpWarning.isotopePriceUnavailable())
+    }
+    let routes = keys.compactMap { key in
+      basis.logisticsEndpoints(for: key).map { (key, $0.origin, $0.destination) }
+    }
+    let systemIDs = Set(
+      routes.flatMap { [$0.1.location.solarSystemID, $0.2.location.solarSystemID] }
+        .compactMap { $0 }
+    )
+    let securities = await solarSystemSearch.securityStatuses(for: systemIDs).value ?? [:]
+    var entries: [LogisticsSelfJumpEntry] = []
+    for (key, origin, destination) in routes {
+      let resolution: LogisticsSelfJumpResolution
+      switch (
+        await selfJumpEndpoint(origin, basis: basis, securities: securities),
+        await selfJumpEndpoint(destination, basis: basis, securities: securities)
+      ) {
+      case (.failure(let failure), _), (_, .failure(let failure)):
+        resolution = .unavailable(failure.warning)
+      case (.success(let start), .success(let end)):
+        let request = JumpRouteRequest(
+          originSystemName: start.name,
+          destinationSystemName: end.name,
+          hull: configuration.hull,
+          pilot: pilot
+        )
+        do {
+          let route = try await dotlanJumpRouteService.route(for: request)
+          resolution = .tariff(
+            LogisticsSelfJumpTariff(
+              route: route,
+              usableCargoCapacityM3: capacity,
+              isotopePrices: isotopePrices.prices,
+              averageIsotopeUnitPrice: isotopePrices.average,
+              originJumpPoint: start.jumpPoint,
+              destinationJumpPoint: end.jumpPoint
+            )
+          )
+        } catch {
+          resolution = .unavailable(LogisticsSelfJumpWarning.routeUnavailable())
+        }
+      }
+      entries.append(LogisticsSelfJumpEntry(key: key, resolution: resolution))
+    }
+    return entries
+  }
+
+  private struct SelfJumpEndpointFailure: Error {
+    let warning: DomainWarning
+  }
+
+  /// Where the own Jump Freighter starts or ends at `market`: its configured
+  /// jump point, otherwise the market's own system unless it is in high
+  /// security.
+  private func selfJumpEndpoint(
+    _ market: TradingLocationConfiguration,
+    basis: ProductionBasis,
+    securities: [Int64: Double]
+  ) async -> Result<(name: String, jumpPoint: String?), SelfJumpEndpointFailure> {
+    let systemID: Int64
+    switch LogisticsSelfJumpEndpoint.decide(
+      market: market,
+      jumpPoint: basis.logistics.jumpPoint(for: market.id),
+      securityStatus: market.location.solarSystemID.flatMap { securities[$0] }
+    ) {
+    case .jumpPoint(let name):
+      return .success((name, name))
+    case .unavailable(let warning):
+      return .failure(SelfJumpEndpointFailure(warning: warning))
+    case .ownSystem(let id):
+      systemID = id
+    }
+    guard let details = try? await solarSystemSearch.details(systemID: systemID) else {
+      return .failure(SelfJumpEndpointFailure(warning: LogisticsSelfJumpWarning.systemUnresolved()))
+    }
+    return .success((details.name, nil))
+  }
+
+  /// Own Jump Freighter routes of the saved settings for views that price
+  /// synchronously (Reactions, Trade, scans); refreshed when the logistics
+  /// settings, characters or the Main Hub market change.
+  private(set) var logisticsSelfJumps: [LogisticsSelfJumpEntry] = []
+
+  func refreshLogisticsSelfJumps() async {
+    let prices = mainHubMarketState?.value.flatMap {
+      JumpFuelPriceBasis.prices(summary: $0)
+    }
+    logisticsSelfJumps = await resolveLogisticsSelfJumps(
+      basis: productionBasis,
+      capabilities: rememberedCapabilities,
+      isotopePrices: prices
+    )
+  }
+
+  /// The saved logistics settings ready for pricing with the cached own
+  /// Jump Freighter routes.
+  func pricingLogistics(
+    chargeMode: LogisticsContractChargeMode? = nil
+  ) -> LogisticsConfiguration {
+    productionBasis.resolvedLogistics(chargeMode: chargeMode, selfJumps: logisticsSelfJumps)
+  }
+
+  /// Own Jump Freighter routes of an unsaved logistics draft for the route
+  /// overview of the settings.
+  func logisticsSelfJumps(
+    forDraft draft: LogisticsConfiguration
+  ) async -> (basis: ProductionBasis, selfJumps: [LogisticsSelfJumpEntry]) {
+    var basis = productionBasis
+    basis.logistics = draft
+    let prices = mainHubMarketState?.value.flatMap {
+      JumpFuelPriceBasis.prices(summary: $0)
+    }
+    let entries = await resolveLogisticsSelfJumps(
+      basis: basis,
+      capabilities: rememberedCapabilities,
+      isotopePrices: prices
+    )
+    return (basis, entries)
+  }
+
+  /// Security status of the given solar systems; unknown ones are missing.
+  func logisticsSecurityStatuses(for systemIDs: Set<Int64>) async -> [Int64: Double] {
+    await solarSystemSearch.securityStatuses(for: systemIDs).value ?? [:]
+  }
+
+  /// Solar-system names the one-time logistics layout migration used; the
+  /// startup step stores the migrated settings with the same names.
+  private(set) var logisticsMigrationSystemNames: [Int64: String] = [:]
+
+  /// Moves complete per-route fallback prices into service routes and a
+  /// Main-leg jump profile into the Main Hub's jump point (owner decision
+  /// 29.11.2026). Names come from ESI; unnamed systems stay unmigrated.
+  func migrateLogisticsLayout() async {
+    let needsNames =
+      productionBasis.logistics.hubTransport.legSettings.contains { $0.service.isComplete }
+      || (productionBasis.logistics.marketRoutes ?? []).contains { $0.service.isComplete }
+    var names: [Int64: String] = [:]
+    if needsNames {
+      for systemID in productionBasis.logisticsMigrationSystemIDs {
+        if let details = try? await solarSystemSearch.details(systemID: systemID) {
+          names[systemID] = details.name
+        }
+      }
+    }
+    logisticsMigrationSystemNames = names
+    productionBasis.migrateLogisticsLayout(systemNames: names)
+  }
+
   private func plannerJumpFreighterRouteLoad(
     configuration: JumpFreighterLogisticsConfiguration,
     homeHub: ProcurementLocation?,
@@ -2542,22 +2749,9 @@ final class RuntimeState {
             hull: configuration.hull,
             pilot: pilot
           )
-          let route: JumpRouteSnapshot
-          if let profileID = configuration.assignedProfileID(
-            for: .jumpFreighter
-          ) {
-            guard
-              let profile = configuration.routeProfiles.first(where: {
-                $0.id == profileID
-              })
-            else { throw DOTLANJumpRouteError.invalidFixedRoute }
-            route = try await dotlanJumpRouteService.route(
-              for: request,
-              via: profile
-            )
-          } else {
-            route = try await dotlanJumpRouteService.route(for: request)
-          }
+          // Automatic DOTLAN route; fixed profiles are no longer used
+          // (owner decision 29.11.2026).
+          let route = try await dotlanJumpRouteService.route(for: request)
           jumpFreighterRoute = Sourced(
             state: .fresh,
             value: route,
@@ -2568,9 +2762,7 @@ final class RuntimeState {
           let unavailable = jumpFreighterRouteUnavailable(
             code: "jump-freighter.dotlan-unavailable",
             message:
-              configuration.assignedProfileID(for: .jumpFreighter) == nil
-              ? "DOTLAN did not return a verifiable Jump Freighter route. Coalition Hub transport remains unavailable rather than being treated as 0 ISK."
-              : "The selected fixed Jump Freighter route could not be verified as direct consecutive jumps for this hull and pilot. It remains unavailable and does not fall back to an automatic route."
+              "DOTLAN did not return a verifiable Jump Freighter route. Coalition Hub transport remains unavailable rather than being treated as 0 ISK."
           )
           jumpFreighterRoute = unavailable.route
           jumpFreighterWarnings = unavailable.warnings
@@ -2596,7 +2788,7 @@ final class RuntimeState {
         ) {
           for product in capitalProducts {
             do {
-              guard let routeClass = product.routeClass else {
+              guard product.routeClass != nil else {
                 throw DOTLANJumpRouteError.invalidFixedRoute
               }
               let request = CapitalJumpRouteRequest(
@@ -2606,22 +2798,7 @@ final class RuntimeState {
                 capitalName: product.name,
                 pilot: capitalPilot
               )
-              let route: CapitalJumpRouteSnapshot
-              if let profileID = configuration.assignedProfileID(
-                for: routeClass
-              ) {
-                guard
-                  let profile = configuration.routeProfiles.first(where: {
-                    $0.id == profileID
-                  })
-                else { throw DOTLANJumpRouteError.invalidFixedRoute }
-                route = try await dotlanJumpRouteService.route(
-                  for: request,
-                  via: profile
-                )
-              } else {
-                route = try await dotlanJumpRouteService.route(for: request)
-              }
+              let route = try await dotlanJumpRouteService.route(for: request)
               capitalRoutes[product.typeID] = Sourced(
                 state: .fresh,
                 value: route,
@@ -2644,11 +2821,7 @@ final class RuntimeState {
                   code:
                     "capital-self-jump.dotlan-unavailable.\(product.typeID)",
                   message:
-                    product.routeClass.flatMap {
-                      configuration.assignedProfileID(for: $0)
-                    } == nil
-                    ? "DOTLAN did not return a verifiable self-jump route for one produced capital. The hull remains excluded from Jump Freighter cargo and its Coalition Hub transport cost remains unavailable."
-                    : "The selected fixed route for one produced capital could not be verified as direct consecutive jumps for this hull and pilot. The hull remains excluded from cargo, the cost remains unavailable and no automatic route is substituted.",
+                    "DOTLAN did not return a verifiable self-jump route for one produced capital. The hull remains excluded from Jump Freighter cargo and its Coalition Hub transport cost remains unavailable.",
                   severity: .blocking,
                   source: source
                 )
@@ -2970,9 +3143,9 @@ final class RuntimeState {
       sdeContentSHA256: active.contentSHA256,
       includeCompressedOreOptions:
         productionBasis.compressedOreRefining.isEnabled,
+      // Own jumps can serve every route since 29.11.2026.
       includeJumpFuelIsotopes:
-        productionBasis.logistics.jumpFreighter.isEnabled
-        && productionBasis.coalitionTradingLocation != nil,
+        productionBasis.logistics.jumpFreighter.isEnabled,
       calculationGeneration: plannerCalculationGeneration
     )
     let planningCatalog = preparedInput.catalog
@@ -3059,6 +3232,11 @@ final class RuntimeState {
       configuredMainHub.location.name
     calculatorBasis.logistics.includeInboundMaterials = true
     calculatorBasis.logistics.includeOutboundProducts = true
+    calculatorBasis.logistics.resolvedSelfJumps = await resolveLogisticsSelfJumps(
+      basis: productionBasis,
+      capabilities: rememberedCapabilities,
+      isotopePrices: JumpFuelPriceBasis.prices(market: market)
+    )
     let configuredReaction =
       calculatorBasis.configuredReactionProfile ?? reactionProfile
     let calculationCatalog = MemoizedIndustryCatalog(
@@ -3876,9 +4054,15 @@ final class RuntimeState {
       )
       let reactionFacility = reactionFacilityCostContext(systemIndices: systems)
       let productionWarehouseScope = productionBasis.productionWarehouseScope
-      // Resolved hub systems are frozen with the scan so Jump Freighter
-      // service routes keep matching when the scan is reopened.
-      let logisticsConfiguration = productionBasis.resolvedLogistics()
+      // Resolved hub systems and own Jump Freighter routes are frozen with
+      // the scan so its logistics keep their basis when it is reopened.
+      let logisticsConfiguration = productionBasis.resolvedLogistics(
+        selfJumps: await resolveLogisticsSelfJumps(
+          basis: productionBasis,
+          capabilities: rememberedCapabilities,
+          isotopePrices: JumpFuelPriceBasis.prices(market: market)
+        )
+      )
       let mainHub = configuredMainHub.location
       let salesTaxRate = configuredMainHub.marketTaxes.effectiveSalesTaxRate
       let brokerFeeRate = configuredMainHub.marketTaxes.effectiveBrokerFeeRate
@@ -4463,7 +4647,7 @@ final class RuntimeState {
       id: productionBasis.reactionStructureID
     )
     return ReactionLogisticsCostContext(
-      configuration: productionBasis.resolvedLogistics(),
+      configuration: pricingLogistics(),
       origin: origin,
       destinationName:
         selectedStructure?.name
@@ -6591,10 +6775,10 @@ final class RuntimeState {
     }
   }
 
-  /// Home → Coalition transport basis, following the leg choice of the
-  /// logistics settings like the Planner (owner request 27.10.2026): own
-  /// Jump Freighter cargo, Profile courier or Jump Freighter service.
-  /// Missing hubs, route, pilot or tariff keep the transport unavailable.
+  /// Home → Coalition transport basis with the rule of the logistics
+  /// settings (owner decision 29.11.2026): the cheapest matching service
+  /// route or the own Jump Freighter along its resolved DOTLAN route.
+  /// Missing hubs, routes, pilot or prices keep the transport unavailable.
   private func coalitionTransportBasis(
     mainMarket: MarketOrderSnapshot
   ) async -> OpportunityCoalitionTransportBasis {
@@ -6608,91 +6792,34 @@ final class RuntimeState {
           "A Coalition Hub scan needs a configured Home Hub as the starting point of the onward transport. Coalition Hub profit remains unavailable."
       )
     }
-    let logistics = productionBasis.logistics
-    let setting = logistics.transportSetting(for: .homeToCoalition)
-    if setting.method == .selfJump, !logistics.jumpFreighter.isEnabled {
-      return .unavailable(
-        homeHub: home,
-        code: "jump-freighter.leg-disabled",
-        message:
-          "Home Hub → Coalition Hub is set to an own Jump Freighter, but jump logistics is switched off. Enable it or choose another transport for this leg."
-      )
-    }
-    if setting.method == .selfJump {
-      let load = await plannerJumpFreighterRouteLoad(
-        configuration: logistics.jumpFreighter,
-        homeHub: home,
-        coalitionHub: coalition,
-        capabilities: rememberedCapabilities,
-        capitalProducts: []
-      )
-      guard let routeState = load.route, routeState.state == .fresh,
-        let route = routeState.value
-      else {
-        let warning = load.warnings.first
-        return .unavailable(
-          homeHub: home,
-          code: warning?.code ?? "jump-freighter.route-unavailable",
-          message: warning?.message
-            ?? "The current DOTLAN Jump Freighter route is unavailable. Coalition Hub transport is not treated as free."
-        )
-      }
-      let isotopeMarket = mainMarket.restricted(
-        to: JumpFuelIsotope.marketTypeIDs
-      )
-      return .jumpFreighter(
-        homeHub: home,
-        configuration: logistics.jumpFreighter,
-        route: route,
-        isotopeMarket: isotopeMarket
-      )
-    }
-    guard logistics.isEnabled else {
+    guard productionBasis.logistics.isEnabled else {
       return .unavailable(
         homeHub: home,
         code: "coalition-transport.logistics-disabled",
         message:
-          "Profile logistics is disabled, so the Home Hub to Coalition Hub courier transport and Coalition Hub profit remain unavailable."
+          "Transport costs are switched off in the logistics settings, so the Home Hub to Coalition Hub transport and Coalition Hub profit remain unavailable."
       )
     }
-    // Matching Jump Freighter service routes, a fallback with a notice and
-    // the bundled charge mode travel as resolved contract prices (owner
-    // decisions 28.11.2026); the earlier cases stay for unchanged settings.
-    let resolved = productionBasis.resolvedLogistics()
-    if case .contract(let pricing) = resolved.legPricing(for: .homeToCoalition),
-      pricing.route != nil || pricing.notice != nil
-        || pricing.chargeMode == .bundledShare
-    {
-      return .contract(homeHub: home, coalitionHub: coalition, pricing: pricing)
-    }
-    if setting.method == .jumpFreighterService {
-      if case .unavailable(let warning) = resolved.legPricing(for: .homeToCoalition),
-        warning.code != "logistics.jf-service-rate-missing"
-      {
-        return .unavailable(homeHub: home, code: warning.code, message: warning.message)
-      }
-      return .jumpFreighterService(
-        homeHub: home,
-        coalitionHub: coalition,
-        rate: setting.service
+    let resolved = productionBasis.resolvedLogistics(
+      selfJumps: await resolveLogisticsSelfJumps(
+        basis: productionBasis,
+        capabilities: rememberedCapabilities,
+        isotopePrices: JumpFuelPriceBasis.prices(market: mainMarket)
       )
-    }
-    guard let rate = logistics.effectiveISKPerCubicMeter,
-      let maximumVolume = logistics.effectiveMaximumContractVolumeM3
-    else {
-      return .unavailable(
-        homeHub: home,
-        code: "logistics.missing-volume-rate",
-        message:
-          "Logistics is enabled in Profile, but the ISK per m³ rate is missing or invalid."
-      )
-    }
-    return .courier(
-      homeHub: home,
-      coalitionHub: coalition,
-      iskPerCubicMeter: rate,
-      maximumContractVolumeM3: maximumVolume
     )
+    switch resolved.legPricing(for: .homeToCoalition) {
+    case .contract(let pricing):
+      return .contract(homeHub: home, coalitionHub: coalition, pricing: pricing)
+    case .selfJump(let tariff):
+      return .jumpFreighter(
+        homeHub: home,
+        configuration: productionBasis.logistics.jumpFreighter,
+        route: tariff.route,
+        isotopeMarket: mainMarket.restricted(to: JumpFuelIsotope.marketTypeIDs)
+      )
+    case .unavailable(let warning):
+      return .unavailable(homeHub: home, code: warning.code, message: warning.message)
+    }
   }
 
   /// A player-structure book is loaded completely so the shared demand
@@ -7353,16 +7480,18 @@ extension RuntimeState {
   }
 
   /// Transport legs per route: the route's directed hub legs
-  /// (`HubTransportConfiguration.legs(for:)`), each carried by the method
-  /// chosen in the logistics settings (owner request 27.10.2026). Legs
-  /// between identical places are skipped.
+  /// (`HubTransportConfiguration.legs(for:)`), each priced with the rule of
+  /// the logistics settings (owner decision 29.11.2026): a service route or
+  /// the own Jump Freighter. Legs between identical places are skipped.
+  /// Trade always counts transport, regardless of the master switch.
   private func tradeTransportBasis(
     for route: TradeRoute
   ) async -> TradeTransportBasis {
     guard route.requiresTransport else { return .none }
-    // Resolved hub systems for Jump Freighter service routes (owner
-    // decision 28.11.2026).
-    let logistics = productionBasis.resolvedLogistics()
+    if logisticsSelfJumps.isEmpty, !productionBasis.selfJumpRequirements().isEmpty {
+      await refreshLogisticsSelfJumps()
+    }
+    let logistics = pricingLogistics()
     var legs: [TradeTransportLeg] = []
     for leg in logistics.hubTransport.legs(for: route) {
       guard let origin = tradeLocation(for: leg.origin),
@@ -7372,48 +7501,13 @@ extension RuntimeState {
         continue
       }
       guard !origin.representsSameLocation(as: destination) else { continue }
-      let setting = logistics.hubTransport.setting(
-        for: leg,
-        jumpFreighterEnabled: logistics.jumpFreighter.isEnabled
+      legs.append(
+        TradeTransportLeg(
+          pricing: logistics.legPricing(for: leg),
+          origin: origin.name,
+          destination: destination.name
+        )
       )
-      switch setting.method {
-      case .profileCourier:
-        legs.append(
-          tradeCourierLeg(from: origin, to: destination, logistics: logistics)
-        )
-      case .jumpFreighterService:
-        switch logistics.legPricing(for: leg) {
-        case .contract(let pricing):
-          legs.append(
-            .courier(
-              TradeCourierLeg(
-                origin: origin.name,
-                destination: destination.name,
-                pricing: pricing
-              )
-            )
-          )
-        case .unavailable(let warning):
-          legs.append(
-            .unavailable(
-              code: warning.code == "logistics.jf-service-rate-missing"
-                ? "trade.jf-service-rate-missing" : warning.code
-            )
-          )
-        case .selfJump:
-          legs.append(.unavailable(code: "trade.jf-service-rate-missing"))
-        }
-      case .selfJump:
-        legs.append(
-          await tradeSelfJumpLeg(
-            leg,
-            origin: origin,
-            destination: destination,
-            profileID: setting.jumpRouteProfileID,
-            configuration: logistics.jumpFreighter
-          )
-        )
-      }
     }
     return TradeTransportBasis(legs: legs)
   }
@@ -7426,106 +7520,6 @@ extension RuntimeState {
     }
     return leg.origin == .main || leg.destination == .main
       ? "trade.home-hub-missing" : "trade.route-hub-missing"
-  }
-
-  /// Own Jump Freighter on one leg. Without a leg profile, Home ↔ Coalition
-  /// uses the Jump Freighter class profile or automatic DOTLAN routing, like
-  /// the Hub opportunities. A leg touching the high-security Main Hub needs
-  /// a leg profile; its Main-side end (first waypoint from Main, last
-  /// waypoint towards Main) is the jump endpoint, the rest is travelled by
-  /// gate at no fuel cost. Jump fuel uses the Hub-opportunity basis: the
-  /// average lowest Main-Hub sell price of the four racial isotopes.
-  private func tradeSelfJumpLeg(
-    _ leg: HubTransportLeg,
-    origin: ProcurementLocation,
-    destination: ProcurementLocation,
-    profileID: UUID?,
-    configuration: JumpFreighterLogisticsConfiguration
-  ) async -> TradeTransportLeg {
-    guard let capacity = configuration.effectiveUsableCargoCapacityM3 else {
-      return .unavailable(code: "jump-freighter.route-unavailable")
-    }
-    let effectiveProfileID =
-      profileID
-      ?? (leg.touchesMain
-        ? nil : configuration.assignedProfileID(for: .jumpFreighter))
-    var profile: JumpRouteProfile?
-    if let effectiveProfileID {
-      guard
-        let found = configuration.routeProfiles.first(where: {
-          $0.id == effectiveProfileID
-        }), found.isResolved
-      else { return .unavailable(code: "trade.jump-profile-unavailable") }
-      profile = found
-    }
-    if leg.touchesMain, profile?.waypoints.isEmpty ?? true {
-      return .unavailable(code: "trade.main-jump-profile-missing")
-    }
-    guard
-      let pilot = JumpFreighterPilotSelector.select(
-        configuration: configuration,
-        capabilities: rememberedCapabilities
-      )
-    else { return .unavailable(code: "jump-freighter.pilot-unavailable") }
-    let originName: String
-    let destinationName: String
-    do {
-      if leg.origin == .main, let first = profile?.waypoints.first {
-        originName = first.solarSystemName
-      } else {
-        guard let systemID = origin.solarSystemID else {
-          return .unavailable(code: "jump-freighter.system-unresolved")
-        }
-        originName = try await solarSystemSearch.details(systemID: systemID).name
-      }
-      if leg.destination == .main, let last = profile?.waypoints.last {
-        destinationName = last.solarSystemName
-      } else {
-        guard let systemID = destination.solarSystemID else {
-          return .unavailable(code: "jump-freighter.system-unresolved")
-        }
-        destinationName = try await solarSystemSearch.details(systemID: systemID)
-          .name
-      }
-    } catch {
-      return .unavailable(code: "jump-freighter.system-unresolved")
-    }
-    let request = JumpRouteRequest(
-      originSystemName: originName,
-      destinationSystemName: destinationName,
-      hull: configuration.hull,
-      pilot: pilot
-    )
-    let route: JumpRouteSnapshot
-    do {
-      if let profile {
-        route = try await dotlanJumpRouteService.route(for: request, via: profile)
-      } else {
-        route = try await dotlanJumpRouteService.route(for: request)
-      }
-    } catch {
-      return .unavailable(code: "jump-freighter.dotlan-unavailable")
-    }
-    let prices = JumpFuelIsotope.allCases.compactMap { isotope -> Double? in
-      guard
-        let price = mainHubMarketState?.value?.pricesByType[isotope.typeID]?
-          .bestSellPrice,
-        price.isFinite, price > 0
-      else { return nil }
-      return price
-    }
-    guard prices.count == JumpFuelIsotope.allCases.count else {
-      return .unavailable(code: "jump-freighter.isotope-price-unavailable")
-    }
-    let average = prices.reduce(0, +) / Double(prices.count)
-    return .jumpFreighter(
-      TradeJumpFreighterLeg(
-        origin: origin.name,
-        destination: destination.name,
-        costPerFlight: Double(route.isotopeQuantityPerFlight) * average,
-        usableCargoCapacityM3: capacity
-      )
-    )
   }
 
   var tradeLogbookURL: URL {
@@ -8398,32 +8392,6 @@ extension RuntimeState {
   /// Item search for manual logbook entries.
   func tradeSearchItemTypes(matching query: String) async -> [ItemTypeSearchResult] {
     (try? await catalog.searchItemTypes(matching: query)) ?? []
-  }
-
-  private func tradeCourierLeg(
-    from origin: ProcurementLocation,
-    to destination: ProcurementLocation,
-    logistics: LogisticsConfiguration
-  ) -> TradeTransportLeg {
-    guard logistics.isEnabled else {
-      return .unavailable(code: "trade.logistics-disabled")
-    }
-    guard let rate = logistics.effectiveISKPerCubicMeter,
-      let maximumVolume = logistics.effectiveMaximumContractVolumeM3
-    else {
-      return .unavailable(code: "logistics.missing-volume-rate")
-    }
-    return .courier(
-      TradeCourierLeg(
-        origin: origin.name,
-        destination: destination.name,
-        pricing: LogisticsContractPricing(
-          iskPerCubicMeter: rate,
-          maximumContractVolumeM3: maximumVolume,
-          chargeMode: logistics.contractChargeMode
-        )
-      )
-    )
   }
 }
 

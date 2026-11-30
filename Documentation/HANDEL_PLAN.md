@@ -75,6 +75,13 @@ verkaufe. Dazu kommen:
 
 ## C. Fachformeln (Standardwerte)
 
+> **Stand 29.11.2026:** Die Transportregeln dieses Abschnitts (Profil-Kurier,
+> Kurier-Max-Regel, Kurier-Vertragslimit) sind überholt. Jede Etappe folgt
+> ihrer Regel in der Streckenübersicht: JF-Service-Route oder eigener Jump
+> Freighter, ohne 1-Mio.-Rundung. Maßgeblich sind
+> [PRODUCT.md](../PRODUCT.md#logistik-strecken-services-und-eigene-sprünge)
+> und [PRODUCTION_BASIS.md](PRODUCTION_BASIS.md#logistics-routes-service-or-own-jump).
+
 Fehlende Werte ergeben `nil` und werden als „—“ angezeigt, nie als 0. Beim
 Sortieren stehen sie deterministisch hinter (aufsteigend) bzw. vor
 (absteigend) den bekannten Werten.

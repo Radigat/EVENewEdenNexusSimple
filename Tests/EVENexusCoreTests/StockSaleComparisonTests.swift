@@ -316,8 +316,9 @@ struct StockSaleComparisonTests {
     let total = try #require(cost.costPerUnit)
     #expect(abs(material - 10) < 1e-9)
     #expect(abs(installation - 0.5) < 1e-9)
-    // Inbound material and outbound product legs, each rounded to 1 M ISK.
-    #expect(abs(logistics - 2_000_000.0 / 30) < 1e-6)
+    // Inbound material and outbound product legs: 30 m³ × 100 ISK each,
+    // without the former 1M rounding (29.11.2026).
+    #expect(abs(logistics - 6_000.0 / 30) < 1e-6)
     #expect(
       abs(total - (material + installation + (cost.blueprintCostPerUnit ?? 0) + logistics)) < 1e-6)
 
@@ -402,6 +403,34 @@ struct StockSaleComparisonTests {
     )
   }
 
+  /// The former Profile courier (100 ISK per m³) as an equivalent service
+  /// route between Jita and the home factory, frozen with the scan
+  /// (29.11.2026).
+  private func courierEquivalentLogistics() -> LogisticsConfiguration {
+    var logistics = LogisticsConfiguration(
+      isEnabled: true,
+      includeInboundMaterials: true,
+      includeOutboundProducts: false,
+      productionLocationName: "Home Factory",
+      homeTradeHub: .legacy(name: "Home Factory")
+    )
+    let jita = ProcurementLocation.jita.solarSystemID!
+    logistics.serviceRoutes = [
+      LogisticsTestSupport.courierRoute(
+        rate: 100,
+        from: jita,
+        "Jita",
+        to: LogisticsTestSupport.homeSystemID,
+        "Home"
+      )
+    ]
+    logistics.resolvedHubSystems = LogisticsHubSystems(
+      main: jita,
+      home: LogisticsTestSupport.homeSystemID
+    )
+    return logistics
+  }
+
   private func opportunitySnapshot(
     rows: [ManufacturingOpportunityRow]
   ) -> ManufacturingOpportunitySnapshot {
@@ -410,14 +439,7 @@ struct StockSaleComparisonTests {
       settings: ManufacturingOpportunitySettings(),
       mainHub: .jita,
       productionWarehouseScope: ProductionWarehouseScope(locations: []),
-      logisticsConfiguration: LogisticsConfiguration(
-        isEnabled: true,
-        includeInboundMaterials: true,
-        includeOutboundProducts: false,
-        productionLocationName: "Home Factory",
-        homeTradeHub: .legacy(name: "Home Factory"),
-        iskPerCubicMeter: 100
-      ),
+      logisticsConfiguration: courierEquivalentLogistics(),
       rows: rows,
       coverage: ManufacturingOpportunityCoverage(
         completeManufacturingDefinitionCount: rows.count,

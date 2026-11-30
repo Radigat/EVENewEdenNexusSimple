@@ -85,12 +85,12 @@ enum OpportunityFilterGuide {
     id: "costs",
     title: "Costs and budget",
     summary:
-      "Market material replacement value, installation, Profile logistics, sales tax and broker fee are applied automatically from the saved scan and Profile. The Blueprint cost is automatic: an own BPO or reaction formula at the production location costs nothing, own BPC runs count at their replacement value and the remaining runs at the cheapest acquisition. The cost cell marks the source green, yellow or red. Maximum material purchases limits only new wallet cash for material shortfalls; Warehouse stock keeps its replacement value but does not consume this limit. Missing market, Warehouse, volume, fee or logistics data remains unavailable and is never replaced by zero.",
+      "Market material replacement value, installation, transport, sales tax and broker fee are applied automatically from the saved scan and Profile. The Blueprint cost is automatic: an own BPO or reaction formula at the production location costs nothing, own BPC runs count at their replacement value and the remaining runs at the cheapest acquisition. The cost cell marks the source green, yellow or red. Maximum material purchases limits only new wallet cash for material shortfalls; Warehouse stock keeps its replacement value but does not consume this limit. Missing market, Warehouse, volume, fee or logistics data remains unavailable and is never replaced by zero.",
     details: [
       Entry(
         label: "Automatic calculation",
         text:
-          "Material replacement value, installation, sales tax, broker fee and Profile logistics are applied automatically."
+          "Material replacement value, installation, sales tax, broker fee and transport are applied automatically."
       ),
       Entry(
         label: "Blueprint cost automatic",
@@ -99,7 +99,7 @@ enum OpportunityFilterGuide {
       Entry(
         label: "Purchase locations",
         text:
-          "Materials and bought intermediates are priced at the Planner's purchase locations, cheapest order first including its transport share, as in the Planner. Goods from the Home Hub need no transport; the Main Hub, the Coalition Hub and comparison markets use their Profile logistics route. A changed selection applies from the next scan."
+          "Materials and bought intermediates are priced at the Planner's purchase locations, cheapest order first including its transport share, as in the Planner. Goods from the Home Hub need no transport; the Main Hub, the Coalition Hub and comparison markets use their route from the logistics settings. A changed selection applies from the next scan."
       ),
       Entry(
         label: "ME/TE",

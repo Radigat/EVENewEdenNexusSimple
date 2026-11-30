@@ -1465,3 +1465,54 @@ Von Claude festgelegt: Der Abschnitt steht direkt unter der Kostenzeile,
 vor der Materialliste. Der Hinweis nennt den gezeigten Hub (Main, Home oder
 Coalition) über dieselbe Hub-Anpassung wie die Spaltenhilfen. Fehlende Werte
 bleiben „—“. Rechenregeln sind unverändert.
+
+### Ergänzung 29.11.2026: Logistik – Services oder selbst springen
+
+Anlass: Drei Screenshots der Logistikseite. Der Eigentümer fand die
+Einstellungen widersprüchlich: neben den JF-Service-Routen gab es den
+Profil-Kurier, die eingetragene Route „Ualx-Jita“ griff nicht, weil die
+Etappen noch auf „Profil-Kurier“ standen; eigene Sprünge rechnete die App nur
+Home → Coalition; feste Sprungroutenprofile mussten von Hand gepflegt werden.
+Gewünscht: erst die Services, dann die eigenen Sprünge, Profile automatisch
+per DOTLAN, sofern kein Service angegeben ist.
+
+Eigentümerentscheide per Rückfrage:
+
+- Der Profil-Kurier entfällt ganz (Tarif, 0,5 %, 1-Mio.-Rundung, Panel).
+- Regel je Strecke: Automatik = günstigste passende aktive Service-Route,
+  sonst eigener Jump Freighter per automatischer DOTLAN-Route; je Strecke auf
+  „nur Service“ oder „nur selbst springen“ umstellbar.
+- Highsec-Märkte bekommen statt fester Profile ein Feld „Sprungpunkt“
+  (Lowsec-System) je Markt (Main Hub und Vergleichsmärkte).
+- Ein eigener Jump Freighter (Rumpf, Pilot, Ladung) gilt für alle Strecken,
+  auf denen gesprungen wird.
+- Vollständige Ersatzwerte werden einmalig in Service-Routen umgewandelt
+  (Formel „Summe“, kein Mindestpreis); die Felder entfallen.
+- Ein Hauptschalter „Transportkosten in Berechnungen einbeziehen“; der Handel
+  rechnet immer mit Transport.
+- Streckenübersicht mit einstellbarer Beispielfracht.
+- Hub-Chancen: Anlage nicht am Home Hub → kein Transport, sondern Hinweis.
+
+Von Claude festgelegt (in der Planfreigabe genannt):
+
+- Stückschätzung eines eigenen Sprungs = Kosten je Flug ÷ nutzbare Ladung ×
+  Stückvolumen (volle Ladung); Mengen zahlen jeden angefangenen Flug.
+- Automatik nimmt den Service auch dann, wenn ein Sprung billiger wäre.
+- Ist der Sicherheitsstatus eines Markts nicht abrufbar, versucht die App die
+  direkte Route; scheitert DOTLAN, steht „nicht verfügbar“ mit Grund.
+- „Einkäufe zum Home Hub“ (`includeInboundMaterials`) bleibt Unterschalter.
+- Alte Felder (Kurier, Profile, `method`) bleiben dekodierbar; alte Pläne und
+  Scans zeigen ihre eingefrorenen Werte.
+
+Bei der Umsetzung zusätzlich von Claude festgelegt:
+
+- Produzierte selbstspringende Capitals springen immer auf eigenem Rumpf,
+  sobald ein eigener Jump Freighter (Pilot) eingerichtet ist, auch wenn die
+  übrige Fracht Home → Coalition per Service-Route fährt. Vorher blockierte
+  ein Capital, sobald die Etappe nicht auf „selbst springen“ stand.
+- Bei „Automatik“ mit Rush, aber ohne Route mit Rush, springt der eigene Jump
+  Freighter; bei „nur Service“ bleibt die Strecke unverfügbar.
+- Gespeicherte Strecken auf „Profil-Kurier“ folgen der Automatik.
+
+Herkunft: ersetzt die Etappenwahl vom 27.10.2026 (Profil-Kurier, selbst
+springen, JF-Service) und die Ersatzwerte vom 28.11.2026.

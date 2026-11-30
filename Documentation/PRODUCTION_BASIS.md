@@ -253,7 +253,7 @@ The comparison consumes complete Main-Hub sell-order depth for compressed ore,
 adds the configured fee against adjusted mineral output value, transports the
 ore to the selected Refining structure, and compares that landed result with
 the displaced direct mineral purchase and transport. It then recomputes both
-complete inbound routes using actual courier splitting and rounding. A
+complete inbound routes using the actual contract splitting or flight count. A
 compressed-ore substitution survives only when the selected complete landed
 cost is lower. Otherwise the original mineral quantities, prices, cargo and
 Multibuy lines remain unchanged. Selected ore, remaining minerals, facility,
@@ -293,19 +293,18 @@ purchased quantity at the full-requirement replacement unit value. A missing
 volume, incomplete replacement depth or invalid rate blocks logistics and
 therefore all-cost profit; none becomes 0 ISK.
 
-```text
-volumeCharge = cargoVolumeM3 × configuredISKPerM3
-collateralCharge = accurateCollateral × 0.5%
-unroundedCharge = max(volumeCharge, collateralCharge)
-roundedCharge = ceil(unroundedCharge / 1,000,000) × 1,000,000
-```
+Since 29.11.2026 every contract leg is priced by a
+[Jump Freighter service route](#jump-freighter-service-routes) and every own
+flight by the [own Jump Freighter](#logistics-routes-service-or-own-jump).
+The former Profile courier (configured ISK/m³, 0.5 % collateral, rounding up
+to 1,000,000 ISK) no longer prices anything; its fields only stay decodable.
 
-The 350,000 m³ reference limit is the Profile default and is checked per
+The 350,000 m³ reference limit is the default route maximum and is checked per
 generated contract. Cargo above the limit is sorted deterministically by
 packaged unit volume and allocated in whole item quantities using
 first-fit-decreasing. This creates the smallest practical set of contracts
 without dividing an item. Each contract receives the proportional collateral
-of its allocated quantities and is charged and rounded independently. Every
+of its allocated quantities and is charged independently. Every
 new logistics leg persists its exact allocated item type, resolved name when
 available, quantity, volume and collateral. The Planner exposes these lines in
 the expanded contract card, so direct minerals, selected compressed ore and
@@ -327,8 +326,8 @@ Owner decisions of 28.11.2026. `LogisticsConfiguration.serviceRoutes` holds
 published hauling routes (provider, group, name, active flag, pickup and
 delivery solar systems, ISK/m³ rate, collateral tax, formula, maximum
 contract volume, optional maximum collateral, optional minimum price and
-optional rush fee). A leg or comparison market whose method is
-`jumpFreighterService` uses every active, complete route whose pickup
+optional rush fee). A leg or comparison market whose mode is `automatic` or
+`serviceOnly` uses every active, complete route whose pickup
 systems contain the origin hub's solar system and whose delivery systems
 contain the destination hub's solar system. Hub systems are resolved from the
 Production Basis (`ProductionBasis.resolvedLogistics()`), frozen with
@@ -336,8 +335,8 @@ opportunity scans and matched by leg roles, not by the production facility.
 An unknown system matches no route. Several matches are all priced for the
 actual cargo; the cheapest complete candidate wins, a candidate that has to
 leave an item behind ranks after every candidate that carries everything,
-and ties keep the order group, name, provider, ID. Without a match the leg's
-own fallback prices apply with the earlier rule; without both the leg is
+and ties keep the order group, name, provider, ID. Without a match an
+`automatic` route uses the own Jump Freighter; a `serviceOnly` route stays
 unavailable (`logistics.jf-service-route-missing`,
 `logistics.jf-service-hub-system-unknown`,
 `logistics.jf-service-rush-route-missing`).
@@ -349,9 +348,7 @@ base             = formula == higherOfVolumeOrCollateral
                    ? max(volumeCharge, collateralCharge)
                    : volumeCharge + collateralCharge
 afterMinimum     = singleContract ? max(base, minimumPrice ?? 0) : base
-rounded          = Profile courier and singleContract
-                   ? ceil(afterMinimum / 1,000,000) × 1,000,000 : afterMinimum
-contractPrice    = rounded + (rush ? rushFee : 0)
+contractPrice    = afterMinimum + (rush ? rushFee : 0)
 ```
 
 `contractChargeMode` in the logistics settings is the default for Trade,
@@ -359,23 +356,82 @@ Hub opportunities, stock sale comparison and Reactions. The Planner may
 override it per plan (`IndustryPlanningContext.logisticsChargeMode`,
 recorded as `IndustryPlanSnapshot.logisticsChargeMode` and
 `LogisticsCostBreakdown.chargeMode`, both `nil` for single contracts and
-older snapshots). `bundledShare` drops the route minimum and the Profile
-courier rounding; a rush fee always counts in full. With a collateral limit
+older snapshots). `bundledShare` drops the route minimum; a rush fee always
+counts in full. With a collateral limit
 the cargo is packed first-fit-decreasing in whole units under both limits; a
 single unit above the collateral limit raises
 `logistics.single-item-collateral-exceeded` and becomes a manual transfer like
 an oversized unit. Without a collateral limit packing is unchanged. Per-unit
 estimates (Trade tiles, purchase-location ranking, build-or-buy and reaction
 node shares) use the proportional formula charge of the cheapest candidate
-without minimum, rounding or rush; the Profile courier and the fallback prices
-keep their earlier per-unit rules. Each contract leg records the applied
+without minimum or rush. Each contract leg records the applied
 route, minimum price and rush (`LogisticsCostLeg.route`, `.minimumPrice`,
 `.rushCharge`; `chargedBy == .minimumPrice` when the minimum set the charge).
 
+### Logistics routes: service or own jump
+
+Owner decisions of 29.11.2026. Every directed route is a `LogisticsLegKey`:
+`.hub(HubTransportLeg)` for Main → Home, Home → Main, Home → Coalition,
+Coalition → Home and the direct Main ↔ Coalition legs, or `.market(UUID)` for
+a comparison market → Home Hub. Its rule is `HubTransportMode`, stored as the
+optional `mode` of `HubTransportLegSetting` / `MarketTransportSetting`:
+
+- `automatic` (default): the cheapest matching active service route, otherwise
+  the own Jump Freighter. A service wins even when a jump would be cheaper.
+- `serviceOnly`: only a matching service route.
+- `selfJumpOnly`: only the own Jump Freighter.
+
+Settings stored before 29.11.2026 without `mode` map their `method`:
+`profileCourier` or none → `automatic`, `jumpFreighterService` →
+`serviceOnly`, `selfJump` → `selfJumpOnly`. `LogisticsConfiguration.legPricing`
+and `.marketRoutePricing` return `LogisticsLegPricing`: `.contract` (service
+candidates), `.selfJump(LogisticsSelfJumpTariff)` or `.unavailable(warning)`.
+Planner, Hub opportunities, Reactions, stock sale comparison and Trade
+(`TradeTransportLeg(pricing:origin:destination:)`) price through this one
+function. The master switch `isEnabled` turns transport off everywhere except
+Trade; `includeInboundMaterials` stays the sub-switch for purchases to the
+Home Hub.
+
+The runtime resolves the own Jump Freighter before a calculation
+(`RuntimeState.resolveLogisticsSelfJumps`) for every key that
+`ProductionBasis.selfJumpRequirements()` names and stores the result as
+`LogisticsConfiguration.resolvedSelfJumps` (like `resolvedHubSystems`, frozen
+with scans). One hull, pilot and usable cargo apply to every route. The
+endpoint rule is `LogisticsSelfJumpEndpoint.decide`: a configured
+`LogisticsJumpPoint` of the market wins; a high-security market without one is
+unavailable (`logistics.jump-point-missing`); low security or an unknown
+security status uses the market's own system; a market without a solar system
+is unavailable (`logistics.self-jump-system-unresolved`). DOTLAN supplies the
+automatic route; fuel uses the arithmetic mean of the four Main Hub isotope
+sell prices.
+
+```text
+costPerFlight = isotopeQuantityPerFlight × averageIsotopeUnitPrice
+unitCharge    = costPerFlight ÷ usableCargoCapacityM3 × unitVolume   (full load)
+charge        = ceil(quantity ÷ floor(capacity ÷ unitVolume)) × costPerFlight
+```
+
+Missing Jump Freighter settings, pilot, isotope price or DOTLAN route raise
+`logistics.self-jump-disabled`, `logistics.self-jump-pilot-unavailable`,
+`logistics.self-jump-isotope-price-unavailable` or
+`logistics.self-jump-route-unavailable`; a key not yet resolved raises
+`logistics.self-jump-unresolved`. None of them becomes 0 ISK.
+
+`ProductionBasis.migrateLogisticsLayout(systemNames:)` runs once at start and
+is idempotent: a complete fallback price of a leg or comparison market
+becomes a service route between the involved hub systems (name
+`<route> (übernommen)`, provider `Ersatzwert`, formula sum, no minimum) and
+is cleared; the Main-side endpoint of a fixed route profile on a Main leg
+becomes the Main Hub jump point when none is set. Fallback prices without a
+resolvable hub system stay stored. The Profile courier fields, fixed route
+profiles and `method` stay decodable and are no longer read for pricing.
+Produced self-jumping capitals always jump on their own hull along the
+automatic DOTLAN route, also when the remaining cargo uses a service route.
+
 ### Jump logistics to the Coalition Hub
 
-The optional Coalition route uses a separate Jump Freighter fuel contract
-instead of the courier ISK-per-m³ tariff. The Profile selects a hull and either
+The own Jump Freighter prices fuel instead of a contract on every route whose
+rule uses it. The Profile selects a hull and either
 a fixed connected pilot or automatic selection. Automatic selection accepts
 only fresh skill snapshots, prefers the highest Jump Drive Calibration level,
 then the lowest combined fuel multiplier from Jump Fuel Conservation and Jump
@@ -389,31 +445,13 @@ accepted only when its ordered systems, individual legs, total lightyears,
 isotope type, total isotope amount and volume can all be parsed. DOTLAN is an
 external planning source rather than CCP ESI; an unavailable response or an
 unrecognized schema leaves the Coalition route unavailable instead of falling
-back to 0 ISK or to an unrelated courier tariff.
+back to 0 ISK or to an unrelated service price.
 
-Route selection is persisted independently for Jump Freighter, Carrier,
-Dreadnought, Force Auxiliary, Supercarrier, Titan and Capital Industrial.
-Each class either uses automatic DOTLAN routing or references one versioned
-fixed-route profile. A profile is an ordered list of ESI-resolved intermediate
-solar systems or a complete list that also contains the configured Home and
-Coalition endpoints. Matching saved endpoints are normalized before the leg
-pairs are created, so a complete route cannot create artificial endpoint
-self-legs. Every waypoint may also retain an optional owner-entered cyno
-structure or operational-location label. Several classes may deliberately
-reference the same profile, while the assignment remains individually
-changeable. The label is operational evidence only and never changes distance
-or fuel.
-
-For a fixed profile Runtime requests every consecutive pair from Home Hub via
-the profile systems to Coalition Hub separately. Each response must contain
-exactly one direct leg whose endpoints equal the requested pair. Validation and
-fuel use the actual hull and selected pilot for that calculation, so a shared
-profile may succeed for one class and remain unavailable for another. A
-missing/deleted/incomplete profile, non-direct segment, range failure or parser
-failure is blocking and cannot silently use automatic DOTLAN, cargo, courier
-cost or 0 ISK. Automatic path choice occurs only for a class explicitly set to
-automatic. The immutable assessment retains the profile identity, ordered
-waypoints and every segment source URL.
+Since 29.11.2026 cargo flights and self-jumping capitals (Jump Freighter,
+Carrier, Dreadnought, Force Auxiliary, Supercarrier, Titan, Capital
+Industrial) always use the automatic DOTLAN route for the actual hull and the
+selected pilot. Fixed route profiles and their class assignments stay
+decodable but are neither edited nor used.
 
 The owner-configured usable cargo capacity defaults to an explicit planning
 assumption of 350,000 m³. Outgoing products are allocated in whole quantities
@@ -504,8 +542,8 @@ Every sale card exposes Route 1 from Main to production and Route 2 from product
 selected sale location. Main sale scenarios require the return route, Home
 normally short-circuits Route 2 when production and sale locations are
 identical, and Coalition scenarios use the distinct production-to-Coalition
-route. Exact identical locations cost 0 ISK. One item larger than the courier
-limit becomes `manualTransferRequired`. The planner still sums production and
+route. Exact identical locations cost 0 ISK. One item larger than the contract
+limit or the usable Jump Freighter cargo becomes `manualTransferRequired`. The planner still sums production and
 every calculated route as known scenario cost, then exposes profit, margin and
 ROI as provisional upper bounds before the additional manual transport. The
 manual route is never recorded as 0 ISK. Prohibited or otherwise unavailable

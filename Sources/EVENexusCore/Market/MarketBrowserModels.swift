@@ -1648,17 +1648,22 @@ public struct ManufacturingOpportunityLogisticsProjection: Equatable, Sendable {
   public let warnings: [DomainWarning]
   /// Home → Coalition amount contained in `cost` (Coalition route only).
   public let onwardTransportCost: Double?
+  /// Own Jump Freighter flights contained in `cost` (owner decision
+  /// 29.11.2026).
+  public let jumpFlights: [JumpFreighterCostBreakdown]
 
   public init(
     cost: Double?,
     legs: [LogisticsCostLeg],
     warnings: [DomainWarning],
-    onwardTransportCost: Double? = nil
+    onwardTransportCost: Double? = nil,
+    jumpFlights: [JumpFreighterCostBreakdown] = []
   ) {
     self.cost = cost
     self.legs = legs
     self.warnings = warnings
     self.onwardTransportCost = onwardTransportCost
+    self.jumpFlights = jumpFlights
   }
 }
 
@@ -5454,24 +5459,23 @@ public enum ManufacturingOpportunityScenarioProjector {
       return unavailableLogistics(
         code: "manufacturing-opportunity.round-trip-logistics-disabled",
         message:
-          "The Main Hub and Home Hub differ, but Profile logistics is disabled. Round-trip logistics and profit remain unavailable instead of being treated as zero."
+          "The Main Hub and Home Hub differ, but transport costs are switched off in the logistics settings. Round-trip logistics and profit remain unavailable instead of being treated as zero."
       )
     }
-    // Main → Home and Home → Main follow the leg choice of the logistics
-    // settings (owner request 27.10.2026).
-    let inboundPricing: LogisticsContractPricing
-    switch contractPricing(configuration, leg: .mainToHome) {
+    // Main → Home and Home → Main use a service route or the own Jump
+    // Freighter (owner decision 29.11.2026).
+    let inboundPricing: LogisticsLegPricing
+    switch routePricing(configuration, leg: .mainToHome) {
     case .success(let pricing): inboundPricing = pricing
     case .failure(let failure): return failure.projection
     }
-    let outboundPricing: LogisticsContractPricing
-    switch contractPricing(configuration, leg: .homeToMain) {
+    let outboundPricing: LogisticsLegPricing
+    switch routePricing(configuration, leg: .homeToMain) {
     case .success(let pricing): outboundPricing = pricing
     case .failure(let failure): return failure.projection
     }
 
-    var legs: [LogisticsCostLeg] = []
-    var warnings: [DomainWarning] = []
+    var priced = PricedRoute()
     guard warehouseIsAvailable else {
       return unavailableLogistics(
         code: "manufacturing-opportunity.production-warehouse-unavailable",
@@ -5489,35 +5493,85 @@ public enum ManufacturingOpportunityScenarioProjector {
       purchaseSources: purchaseSources
     ) {
     case .success(let inbound):
-      legs.append(contentsOf: inbound.legs)
-      warnings.append(contentsOf: inbound.warnings)
+      priced.append(inbound)
     case .failure(let failure):
       return failure.projection
     }
-    let outbound = LogisticsCostCalculator.calculateLegs(
-      kind: .outboundProducts,
-      origin: productionLocation,
-      destination: mainHub.name,
-      cargo: [
-        LogisticsCargoItem(
-          typeID: row.productTypeID,
-          quantity: row.producedQuantity,
-          collateral: row.grossRevenue,
-          packagedVolumePerUnit: row.packagedVolumePerUnit
-        )
-      ],
-      pricing: outboundPricing
+    priced.append(
+      price(
+        outboundPricing,
+        kind: .outboundProducts,
+        origin: productionLocation,
+        destination: mainHub.name,
+        cargo: [
+          LogisticsCargoItem(
+            typeID: row.productTypeID,
+            quantity: row.producedQuantity,
+            collateral: row.grossRevenue,
+            packagedVolumePerUnit: row.packagedVolumePerUnit
+          )
+        ]
+      )
     )
-    legs.append(contentsOf: outbound.legs)
-    warnings.append(contentsOf: outbound.warnings)
-    guard !warnings.contains(where: { $0.severity == .blocking }) else {
+    return projection(of: priced, onwardTransportCost: 0, recordedOnwardCost: nil)
+  }
+
+  /// Contracts and own flights of one opportunity row (owner decision
+  /// 29.11.2026).
+  struct PricedRoute {
+    var legs: [LogisticsCostLeg] = []
+    var jumps: [JumpFreighterCostBreakdown] = []
+    var warnings: [DomainWarning] = []
+
+    mutating func append(_ other: PricedRoute) {
+      legs.append(contentsOf: other.legs)
+      jumps.append(contentsOf: other.jumps)
+      warnings.append(contentsOf: other.warnings)
+    }
+
+    var total: Double {
+      legs.reduce(0) { $0 + $1.roundedCharge } + jumps.reduce(0) { $0 + $1.totalCost }
+    }
+  }
+
+  static func price(
+    _ pricing: LogisticsLegPricing,
+    kind: LogisticsLegKind,
+    origin: String,
+    destination: String,
+    cargo: [LogisticsCargoItem]
+  ) -> PricedRoute {
+    switch pricing {
+    case .contract(let contract):
+      let result = LogisticsCostCalculator.calculateLegs(
+        kind: kind,
+        origin: origin,
+        destination: destination,
+        cargo: cargo,
+        pricing: contract
+      )
+      return PricedRoute(legs: result.legs, warnings: result.warnings)
+    case .selfJump(let tariff):
+      let result = JumpFreighterLogisticsCalculator.calculate(tariff: tariff, cargo: cargo)
+      return PricedRoute(jumps: result.breakdown.map { [$0] } ?? [], warnings: result.warnings)
+    case .unavailable(let warning):
+      return PricedRoute(warnings: [warning])
+    }
+  }
+
+  private static func projection(
+    of priced: PricedRoute,
+    onwardTransportCost: Double,
+    recordedOnwardCost: Double?
+  ) -> ManufacturingOpportunityLogisticsProjection {
+    guard !priced.warnings.contains(where: { $0.severity == .blocking }) else {
       return ManufacturingOpportunityLogisticsProjection(
         cost: nil,
         legs: [],
-        warnings: warnings
+        warnings: priced.warnings
       )
     }
-    let total = legs.reduce(0) { $0 + $1.roundedCharge }
+    let total = priced.total + onwardTransportCost
     guard total.isFinite, total >= 0 else {
       return unavailableLogistics(
         code: "logistics.invalid-total",
@@ -5526,8 +5580,10 @@ public enum ManufacturingOpportunityScenarioProjector {
     }
     return ManufacturingOpportunityLogisticsProjection(
       cost: total,
-      legs: legs,
-      warnings: warnings
+      legs: priced.legs,
+      warnings: priced.warnings,
+      onwardTransportCost: recordedOnwardCost,
+      jumpFlights: priced.jumps
     )
   }
 
@@ -5588,41 +5644,18 @@ public enum ManufacturingOpportunityScenarioProjector {
       return unavailableLogistics(
         code: "manufacturing-opportunity.sale-hub-logistics-disabled",
         message:
-          "The Main Hub, production location and sale hub differ, but Profile logistics is disabled. Logistics and profit remain unavailable instead of being treated as zero."
+          "The Main Hub, production location and sale hub differ, but transport costs are switched off in the logistics settings. Logistics and profit remain unavailable instead of being treated as zero."
       )
     }
-    // Main → Home follows the leg choice (owner request 27.10.2026); a hop
-    // from a differing production location to the Home Hub stays with the
-    // Profile courier.
-    var inboundPricing: LogisticsContractPricing?
+    // Main → Home uses a service route or the own Jump Freighter; a
+    // production location away from the Home Hub costs no transport and is
+    // named in a hint, like in the Planner (owner decision 29.11.2026).
+    var inboundPricing: LogisticsLegPricing?
     if !productionIsMainHub {
-      switch contractPricing(configuration, leg: .mainToHome) {
+      switch routePricing(configuration, leg: .mainToHome) {
       case .success(let pricing): inboundPricing = pricing
       case .failure(let failure): return failure.projection
       }
-    }
-    var homeHopPricing: LogisticsContractPricing?
-    if !productionIsHomeHub {
-      guard let rate = configuration.effectiveISKPerCubicMeter else {
-        return unavailableLogistics(
-          code: "logistics.missing-volume-rate",
-          message:
-            "Logistics is enabled in Profile, but the ISK per m³ rate is missing or invalid."
-        )
-      }
-      guard let maximumVolume = configuration.effectiveMaximumContractVolumeM3
-      else {
-        return unavailableLogistics(
-          code: "logistics.invalid-volume-limit",
-          message:
-            "Logistics is enabled in Profile, but the contract volume limit is invalid."
-        )
-      }
-      homeHopPricing = LogisticsContractPricing(
-        iskPerCubicMeter: rate,
-        maximumContractVolumeM3: maximumVolume,
-        chargeMode: configuration.contractChargeMode
-      )
     }
     guard warehouseIsAvailable else {
       return unavailableLogistics(
@@ -5631,8 +5664,7 @@ public enum ManufacturingOpportunityScenarioProjector {
           "The production warehouse snapshot is unavailable, so the quantity that must be hauled from the Main Hub cannot be determined."
       )
     }
-    var legs: [LogisticsCostLeg] = []
-    var warnings: [DomainWarning] = []
+    var priced = PricedRoute()
     if let inboundPricing {
       switch inboundLegs(
         for: row,
@@ -5644,49 +5676,25 @@ public enum ManufacturingOpportunityScenarioProjector {
         purchaseSources: purchaseSources
       ) {
       case .success(let inbound):
-        legs.append(contentsOf: inbound.legs)
-        warnings.append(contentsOf: inbound.warnings)
+        priced.append(inbound)
       case .failure(let failure):
         return failure.projection
       }
     }
-    if let homeHopPricing {
-      let toHomeHub = LogisticsCostCalculator.calculateLegs(
-        kind: .outboundProducts,
-        origin: productionLocation,
-        destination: homeHub.name,
-        cargo: [
-          LogisticsCargoItem(
-            typeID: row.productTypeID,
-            quantity: row.producedQuantity,
-            collateral: row.grossRevenue,
-            packagedVolumePerUnit: row.packagedVolumePerUnit
-          )
-        ],
-        pricing: homeHopPricing
-      )
-      legs.append(contentsOf: toHomeHub.legs)
-      warnings.append(contentsOf: toHomeHub.warnings)
-    }
-    guard !warnings.contains(where: { $0.severity == .blocking }) else {
-      return ManufacturingOpportunityLogisticsProjection(
-        cost: nil,
-        legs: [],
-        warnings: warnings
+    if !productionIsHomeHub {
+      priced.warnings.append(
+        DomainWarning(
+          code: "manufacturing-opportunity.production-away-from-home-hub",
+          message:
+            "The production location differs from the Home Hub; the transport between them is not calculated.",
+          severity: .information
+        )
       )
     }
-    let total = legs.reduce(onwardTransportCost) { $0 + $1.roundedCharge }
-    guard total.isFinite, total >= 0 else {
-      return unavailableLogistics(
-        code: "logistics.invalid-total",
-        message: "The logistics total exceeded safe numeric limits."
-      )
-    }
-    return ManufacturingOpportunityLogisticsProjection(
-      cost: total,
-      legs: legs,
-      warnings: warnings,
-      onwardTransportCost: recordedOnwardCost
+    return projection(
+      of: priced,
+      onwardTransportCost: onwardTransportCost,
+      recordedOnwardCost: recordedOnwardCost
     )
   }
 
@@ -5694,33 +5702,19 @@ public enum ManufacturingOpportunityScenarioProjector {
     let projection: ManufacturingOpportunityLogisticsProjection
   }
 
-  private static func contractPricing(
+  private static func routePricing(
     _ configuration: LogisticsConfiguration,
     leg: HubTransportLeg
-  ) -> Result<LogisticsContractPricing, LegPricingFailure> {
-    switch configuration.legPricing(for: leg) {
-    case .contract(let pricing):
-      return .success(pricing)
-    case .unavailable(let warning):
+  ) -> Result<LogisticsLegPricing, LegPricingFailure> {
+    let pricing = configuration.legPricing(for: leg)
+    if case .unavailable(let warning) = pricing {
       return .failure(
         LegPricingFailure(
-          projection: unavailableLogistics(
-            code: warning.code,
-            message: warning.message
-          )
-        )
-      )
-    case .selfJump:
-      return .failure(
-        LegPricingFailure(
-          projection: unavailableLogistics(
-            code: "logistics.main-self-jump-unsupported",
-            message:
-              "A self-jump to or from the Main Hub is calculated only in Trade."
-          )
+          projection: unavailableLogistics(code: warning.code, message: warning.message)
         )
       )
     }
+    return .success(pricing)
   }
 
   private static func sameLocationName(_ lhs: String, _ rhs: String) -> Bool {
@@ -5791,58 +5785,45 @@ public enum ManufacturingOpportunityScenarioProjector {
     procurement: ManufacturingOpportunityProcurementProjection,
     configuration: LogisticsConfiguration,
     mainHub: ProcurementLocation,
-    mainHubPricing: LogisticsContractPricing,
+    mainHubPricing: LogisticsLegPricing,
     productionLocation: String,
     purchaseSources: [ManufacturingOpportunityPurchaseSource]?
-  ) -> Result<(legs: [LogisticsCostLeg], warnings: [DomainWarning]), LegPricingFailure> {
-    var legs: [LogisticsCostLeg] = []
-    var warnings: [DomainWarning] = []
+  ) -> Result<PricedRoute, LegPricingFailure> {
+    var priced = PricedRoute()
     for (location, cargo) in inboundCargoByLocation(
       for: row,
       procurement: procurement,
       mainHub: mainHub
     ) where !cargo.isEmpty {
-      let pricing: LogisticsContractPricing
+      let pricing: LogisticsLegPricing
       if location.representsSameLocation(as: mainHub) {
         pricing = mainHubPricing
       } else if let source = purchaseSources?.first(where: {
         $0.location.representsSameLocation(as: location)
       }) {
         guard let route = source.route else { continue }
-        switch configuration.pricing(for: route) {
-        case .contract(let routePricing):
-          pricing = routePricing
-        case .unavailable(let warning):
+        pricing = configuration.pricing(for: route)
+        if case .unavailable(let warning) = pricing {
           return .failure(
             LegPricingFailure(
               projection: unavailableLogistics(code: warning.code, message: warning.message)
-            )
-          )
-        case .selfJump:
-          return .failure(
-            LegPricingFailure(
-              projection: unavailableLogistics(
-                code: "logistics.self-jump-not-contract",
-                message:
-                  "This leg is carried by an own Jump Freighter and has no courier contracts."
-              )
             )
           )
         }
       } else {
         pricing = mainHubPricing
       }
-      let inbound = LogisticsCostCalculator.calculateLegs(
-        kind: .inboundMaterials,
-        origin: location.name,
-        destination: productionLocation,
-        cargo: cargo,
-        pricing: pricing
+      priced.append(
+        price(
+          pricing,
+          kind: .inboundMaterials,
+          origin: location.name,
+          destination: productionLocation,
+          cargo: cargo
+        )
       )
-      legs.append(contentsOf: inbound.legs)
-      warnings.append(contentsOf: inbound.warnings)
     }
-    return .success((legs, warnings))
+    return .success(priced)
   }
 
   private static func costs(

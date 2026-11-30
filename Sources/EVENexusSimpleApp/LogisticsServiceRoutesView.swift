@@ -15,7 +15,7 @@ struct JumpFreighterServiceRoutesPanel: View {
   var body: some View {
     Panel(title: "Jump Freighter service routes") {
       Text(
-        "Enter the routes of your hauling providers. A leg or comparison market set to Jump Freighter service uses the cheapest matching active route for its cargo: the start hub's solar system must be a pickup system and the destination hub's solar system a delivery system. Without a matching route the leg's own prices apply as a fallback."
+        "Enter the routes of your hauling providers. A route of the overview uses the cheapest matching active service route for its cargo: the start market's solar system must be a pickup system and the destination market's solar system a delivery system."
       )
       .appFont(.caption)
       .foregroundStyle(DesignTokens.textSecondary)
@@ -24,8 +24,8 @@ struct JumpFreighterServiceRoutesPanel: View {
         .accessibilityIdentifier("settings.logistics.charge-minimum")
       Text(
         logistics.contractChargeMode == .singleContract
-          ? "Every shipment pays at least the route's minimum price per contract, and the Profile courier rounds each contract up to 1,000,000 ISK. Trade, Hub opportunities, stock sale comparison and Reactions use this default; the Planner can change it per plan in step 1."
-          : "Bundled freight: shipments pay only their proportional share, without minimum price and without the courier's 1,000,000 ISK rounding. A rush fee still counts in full per contract. The Planner can change it per plan in step 1."
+          ? "Every shipment pays at least the route's minimum price per contract. Trade, Hub opportunities, stock sale comparison and Reactions use this default; the Planner can change it per plan in step 1."
+          : "Bundled freight: shipments pay only their proportional share, without the minimum price. A rush fee still counts in full per contract. The Planner can change it per plan in step 1."
       )
       .appFont(.caption)
       .foregroundStyle(DesignTokens.textSecondary)
@@ -653,54 +653,5 @@ struct JumpFreighterServiceCalculatorPanel: View {
         "\(contracts)"
       )
     }
-  }
-}
-
-/// Which service routes currently match a leg or comparison market.
-struct JumpFreighterServiceMatchSummary: View {
-  let logistics: LogisticsConfiguration
-  let originSystemID: Int64?
-  let destinationSystemID: Int64?
-  let usesRush: Bool
-
-  var body: some View {
-    let matching = logistics.matchingServiceRoutes(
-      originSystemID: originSystemID,
-      destinationSystemID: destinationSystemID
-    )
-    let usable = matching.filter { !usesRush || $0.offersRush }
-    VStack(alignment: .leading, spacing: DesignTokens.spacingXS) {
-      if originSystemID == nil || destinationSystemID == nil {
-        Label(
-          "The solar system of a hub on this leg is unknown; no route can match.",
-          systemImage: "exclamationmark.triangle.fill"
-        )
-        .foregroundStyle(DesignTokens.caution)
-      } else if !usable.isEmpty {
-        Label(
-          AppLocalization.format(
-            "Matching routes: %@",
-            usable.map(JumpFreighterServiceRouteLine.displayName).joined(separator: ", ")
-          ),
-          systemImage: "checkmark.circle.fill"
-        )
-        .foregroundStyle(DesignTokens.positive)
-        Text("The cheapest route for the actual cargo is used.")
-          .foregroundStyle(DesignTokens.textSecondary)
-      } else if usesRush, !matching.isEmpty {
-        Label(
-          "No matching route offers rush; the fallback prices apply without rush.",
-          systemImage: "exclamationmark.triangle.fill"
-        )
-        .foregroundStyle(DesignTokens.caution)
-      } else {
-        Label(
-          "No matching active route; the fallback prices below apply.",
-          systemImage: "info.circle"
-        )
-        .foregroundStyle(DesignTokens.textSecondary)
-      }
-    }
-    .appFont(.caption)
   }
 }

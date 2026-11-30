@@ -195,9 +195,9 @@ struct IndustryPlannerTests {
         input: "Ship 1 0 0",
         context: IndustryPlanningContext(
           manufacturingProfile: ManufacturingProfile(),
-          productionBasis: ProductionBasis(
+          productionBasis: LogisticsTestSupport.withCourierEquivalent(ProductionBasis(
             scheduling: .withManufacturingSlots(slots)
-          ),
+          )),
           catalog: catalog,
           market: market,
           adjustedPrices: [:],
@@ -269,7 +269,7 @@ struct IndustryPlannerTests {
       input: "Module 1 0 0",
       context: IndustryPlanningContext(
         manufacturingProfile: ManufacturingProfile(),
-        productionBasis: basis,
+        productionBasis: LogisticsTestSupport.withCourierEquivalent(basis),
         catalog: FixtureCatalog(
           names: [1: "Module", 2: "Part", 3: "Mineral"],
           definitions: [1: module, 2: part]
@@ -311,7 +311,7 @@ struct IndustryPlannerTests {
       input: "Module 1 0 0",
       context: IndustryPlanningContext(
         manufacturingProfile: ManufacturingProfile(),
-        productionBasis: basis,
+        productionBasis: LogisticsTestSupport.withCourierEquivalent(basis),
         catalog: FixtureCatalog(
           names: [1: "Module", 2: "Part", 3: "Mineral"],
           definitions: [1: module, 2: part]
@@ -356,7 +356,7 @@ struct IndustryPlannerTests {
       input: "Ship 12 0 0\nShip 6 0 0\nShip 6 0 0",
       context: IndustryPlanningContext(
         manufacturingProfile: ManufacturingProfile(),
-        productionBasis: ProductionBasis(scheduling: scheduling),
+        productionBasis: LogisticsTestSupport.withCourierEquivalent(ProductionBasis(scheduling: scheduling)),
         catalog: FixtureCatalog(
           names: [1: "Ship", 3: "Mineral"],
           definitions: [1: ship]
@@ -406,7 +406,7 @@ struct IndustryPlannerTests {
       input: "Ship 12 0 0\nShip 6 0 0\nShip 6 0 0",
       context: IndustryPlanningContext(
         manufacturingProfile: ManufacturingProfile(),
-        productionBasis: ProductionBasis(scheduling: scheduling),
+        productionBasis: LogisticsTestSupport.withCourierEquivalent(ProductionBasis(scheduling: scheduling)),
         catalog: FixtureCatalog(
           names: [1: "Ship", 3: "Mineral"],
           definitions: [1: ship]
@@ -728,7 +728,7 @@ struct IndustryPlannerTests {
       input: input,
       context: IndustryPlanningContext(
         manufacturingProfile: ManufacturingProfile(),
-        productionBasis: productionBasis,
+        productionBasis: LogisticsTestSupport.withCourierEquivalent(productionBasis),
         catalog: FixtureCatalog(
           names: [71: "Small Product", 72: "Large Product", 73: "Shared Raw"],
           definitions: [
@@ -863,7 +863,7 @@ struct IndustryPlannerTests {
       for characterID in crew {
         basis.structures[0].setCrewMember(true, characterID: characterID, pool: .manufacturing)
       }
-      return try await twoProductPlan(productionBasis: basis)
+      return try await twoProductPlan(productionBasis: LogisticsTestSupport.withCourierEquivalent(basis))
     }
     func finish(_ plan: IndustryPlanSnapshot) -> Int64? {
       plan.slotSchedule?.entries?.map(\.finishSeconds).max()
@@ -1471,7 +1471,7 @@ struct IndustryPlannerTests {
         input: "Stock Product 1 0 0",
         context: IndustryPlanningContext(
           manufacturingProfile: ManufacturingProfile(),
-          productionBasis: basis,
+          productionBasis: LogisticsTestSupport.withCourierEquivalent(basis),
           catalog: FixtureCatalog(
             names: [91: "Stock Product", 92: "Stock Component", 93: "Stock Raw"],
             definitions: [91: product, 92: component]
@@ -2413,7 +2413,7 @@ struct IndustryPlannerTests {
       input: "Purchase Product 1 0 0",
       context: IndustryPlanningContext(
         manufacturingProfile: ManufacturingProfile(),
-        productionBasis: productionBasis,
+        productionBasis: LogisticsTestSupport.withCourierEquivalent(productionBasis),
         catalog: FixtureCatalog(
           names: [61: "Purchase Product", 62: "Purchase Material"],
           definitions: [61: product],
@@ -2483,12 +2483,37 @@ struct IndustryPlannerTests {
 
   @Test
   func comparisonMarketsCountWithTheirOwnTransportRoute() async throws {
-    let marketID = UUID()
-    func plan(_ route: MarketTransportSetting?) async throws -> IndustryPlanSnapshot {
-      var basis = ProductionBasis()
-      basis.logistics.isEnabled = true
-      basis.logistics.iskPerCubicMeter = 1
-      if let route { basis.logistics.setMarketRoute(route) }
+    let compared = TradingLocationConfiguration(location: .amarr)
+    let marketID = compared.id
+    let amarrSystem = try #require(ProcurementLocation.amarr.solarSystemID)
+    func plan(amarrRate: Double?) async throws -> IndustryPlanSnapshot {
+      var basis = LogisticsTestSupport.withCourierEquivalent(
+        ProductionBasis(
+          logistics: LogisticsConfiguration(isEnabled: true, iskPerCubicMeter: 1)
+        )
+      )
+      basis.tradingLocations.append(compared)
+      basis.comparisonTradingLocationIDs = [marketID]
+      // No further routes from the shared helper inside `purchasePlan`.
+      basis.logistics.iskPerCubicMeter = nil
+      if let amarrRate {
+        basis.logistics.serviceRoutes.append(
+          LogisticsTestSupport.courierRoute(
+            rate: amarrRate,
+            from: amarrSystem,
+            "Amarr",
+            to: LogisticsTestSupport.homeSystemID,
+            "Home"
+          )
+        )
+      }
+      // As resolved by the runtime: no own Jump Freighter configured.
+      basis.logistics.resolvedSelfJumps = [
+        LogisticsSelfJumpEntry(
+          key: .market(marketID),
+          resolution: .unavailable(LogisticsSelfJumpWarning.disabled())
+        )
+      ]
       return try await purchasePlan(
         markets: [
           PlannerPurchaseMarket(
@@ -2508,8 +2533,9 @@ struct IndustryPlannerTests {
     func locations(_ plan: IndustryPlanSnapshot) -> [String]? {
       plan.materials.first { $0.typeID == 62 }?.purchaseAllocations?.map(\.location.name)
     }
-    // Without a route the market drops out visibly instead of counting as free.
-    let missing = try await plan(nil)
+    // Without a service route or own Jump Freighter the market drops out
+    // visibly instead of counting as free.
+    let missing = try await plan(amarrRate: nil)
     #expect(locations(missing) == [ProcurementLocation.jita.name])
     let excluded = try #require(
       missing.warnings.first { $0.code == "planner.purchase-location-excluded" }
@@ -2517,23 +2543,16 @@ struct IndustryPlannerTests {
     // The reason stays a whole sentence the app can translate.
     #expect(
       excluded.text?.arguments.last
-        == "No transport route to the Home Hub is set for this market in the logistics settings."
+        == LogisticsSelfJumpWarning.disabled().message
     )
 
     // The route's volume price decides: cheap enough, then too expensive.
-    func service(_ rate: Double) -> MarketTransportSetting {
-      MarketTransportSetting(
-        marketID: marketID,
-        method: .jumpFreighterService,
-        service: JumpFreighterServiceRate(iskPerCubicMeter: rate, collateralRate: 0)
-      )
-    }
-    let cheap = try await plan(service(1))
+    let cheap = try await plan(amarrRate: 1)
     #expect(locations(cheap) == [ProcurementLocation.amarr.name])
     #expect(!cheap.warnings.contains { $0.code == "planner.purchase-location-excluded" })
     let legs = cheap.costBreakdown?.logistics?.legs ?? []
     #expect(legs.contains { $0.origin == ProcurementLocation.amarr.name && $0.kind == .inboundMaterials })
-    #expect(try await locations(plan(service(100))) == [ProcurementLocation.jita.name])
+    #expect(try await locations(plan(amarrRate: 100)) == [ProcurementLocation.jita.name])
   }
 
   @Test
@@ -2555,29 +2574,44 @@ struct IndustryPlannerTests {
   @Test
   func marketRoutesPriceExplicitlyAndOlderLogisticsStillLoad() throws {
     let id = UUID()
+    let amarrSystem = try #require(ProcurementLocation.amarr.solarSystemID)
     var logistics = LogisticsConfiguration(isEnabled: true, iskPerCubicMeter: 900)
+    logistics.resolvedHubSystems = LogisticsHubSystems(
+      home: LogisticsTestSupport.homeSystemID,
+      markets: [id: amarrSystem]
+    )
     func pricing() -> LogisticsLegPricing {
       logistics.marketRoutePricing(marketID: id)
     }
+    // The former Profile courier rate no longer prices anything (29.11.2026).
     guard case .unavailable(let warning) = pricing() else {
-      Issue.record("A market without a route must stay unavailable")
+      Issue.record("A market without a service route or own jump must stay unavailable")
       return
     }
-    #expect(warning.code == "logistics.market-route-missing")
+    #expect(warning.code == "logistics.self-jump-unresolved")
+    logistics.serviceRoutes = [
+      LogisticsTestSupport.courierRoute(
+        rate: 900,
+        from: amarrSystem,
+        "Amarr",
+        to: LogisticsTestSupport.homeSystemID,
+        "Home"
+      )
+    ]
+    guard case .contract(let contract) = pricing() else {
+      Issue.record("A matching service route must price automatically")
+      return
+    }
+    #expect(contract.candidates.first?.iskPerCubicMeter == 900)
+    // A stored Profile courier follows the automatic rule.
     logistics.setMarketRoute(MarketTransportSetting(marketID: id, method: .profileCourier))
-    guard case .contract(let courier) = pricing() else {
-      Issue.record("Profile courier must price")
-      return
-    }
-    #expect(courier.iskPerCubicMeter == 900)
-    logistics.setMarketRoute(MarketTransportSetting(marketID: id, method: .jumpFreighterService))
-    guard case .unavailable = pricing() else {
-      Issue.record("Incomplete service prices must stay unavailable")
+    guard case .contract = pricing() else {
+      Issue.record("A former Profile courier route must use the service route")
       return
     }
     logistics.setMarketRoute(MarketTransportSetting(marketID: id, method: .selfJump))
     guard case .unavailable = pricing() else {
-      Issue.record("An own Jump Freighter has no courier contract")
+      Issue.record("Only the own Jump Freighter stays unavailable until it is resolved")
       return
     }
     #expect(logistics.marketRoutes?.count == 1)
@@ -3636,7 +3670,7 @@ struct IndustryPlannerTests {
     )
     let context = IndustryPlanningContext(
       manufacturingProfile: ManufacturingProfile(),
-      productionBasis: ProductionBasis(
+      productionBasis: LogisticsTestSupport.withCourierEquivalent(ProductionBasis(
         structures: [
           ConfiguredIndustryStructure(
             name: "Fixture Station",
@@ -3647,7 +3681,7 @@ struct IndustryPlannerTests {
             source: .manual
           )
         ]
-      ),
+      )),
       catalog: catalog,
       market: MarketOrderSnapshot(
         id: UUID(),
@@ -3759,11 +3793,11 @@ struct IndustryPlannerTests {
     )
     let context = IndustryPlanningContext(
       manufacturingProfile: ManufacturingProfile(),
-      productionBasis: ProductionBasis(
+      productionBasis: LogisticsTestSupport.withCourierEquivalent(ProductionBasis(
         blacklist: ProductionBlacklistConfiguration(
           typeNames: ["Helium Fuel Block"]
         )
-      ),
+      )),
       catalog: catalog,
       market: MarketOrderSnapshot(
         id: UUID(),
@@ -3841,13 +3875,9 @@ struct IndustryPlannerTests {
       marketLocationName: "Jita",
       iskPerCubicMeter: 2_000
     )
-    logistics.hubTransport.set(
-      HubTransportLegSetting(
-        leg: .mainToHome,
-        method: .jumpFreighterService,
-        service: JumpFreighterServiceRate(iskPerCubicMeter: 500, collateralRate: 0.01)
-      )
-    )
+    // Main → Home only uses the matching service route: 500 ISK/m³ plus 1 %
+    // of the collateral (formula "sum"), as the migrated fallback price.
+    logistics.hubTransport.set(HubTransportLegSetting(leg: .mainToHome, mode: .serviceOnly))
     let basis = ProductionBasis(
       marketTaxes: MarketTaxConfiguration(
         traderCharacterID: 1,
@@ -3865,7 +3895,12 @@ struct IndustryPlannerTests {
         input: "Finished Product 1 0 0 BPC 7000000",
         context: IndustryPlanningContext(
           manufacturingProfile: ManufacturingProfile(),
-          productionBasis: basis,
+          productionBasis: LogisticsTestSupport.withCourierEquivalent(
+            basis,
+            rate: 500,
+            collateralRate: 0.01,
+            formula: .sumOfVolumeAndCollateral
+          ),
           catalog: catalog,
           market: MarketOrderSnapshot(
             id: UUID(),
@@ -3962,16 +3997,9 @@ struct IndustryPlannerTests {
       marketLocationName: "Jita",
       iskPerCubicMeter: 2_000
     )
-    logisticsConfiguration.hubTransport.set(
-      HubTransportLegSetting(
-        leg: .mainToHome,
-        method: .jumpFreighterService,
-        service: JumpFreighterServiceRate(
-          iskPerCubicMeter: 500,
-          collateralRate: 0.01
-        )
-      )
-    )
+    // Main → Home only uses the matching service route: 500 ISK/m³ plus 1 %
+    // of the collateral (formula "sum"), as the migrated fallback price.
+    logisticsConfiguration.hubTransport.set(HubTransportLegSetting(leg: .mainToHome, mode: .serviceOnly))
     let basis = ProductionBasis(
       marketTaxes: MarketTaxConfiguration(
         traderCharacterID: 1,
@@ -3983,7 +4011,12 @@ struct IndustryPlannerTests {
     )
     let context = IndustryPlanningContext(
       manufacturingProfile: ManufacturingProfile(),
-      productionBasis: basis,
+      productionBasis: LogisticsTestSupport.withCourierEquivalent(
+            basis,
+            rate: 500,
+            collateralRate: 0.01,
+            formula: .sumOfVolumeAndCollateral
+          ),
       catalog: catalog,
       market: MarketOrderSnapshot(
         id: UUID(),
@@ -4068,7 +4101,7 @@ struct IndustryPlannerTests {
     )
     let context = IndustryPlanningContext(
       manufacturingProfile: ManufacturingProfile(),
-      productionBasis: basis,
+      productionBasis: LogisticsTestSupport.withCourierEquivalent(basis),
       catalog: catalog,
       market: MarketOrderSnapshot(
         id: UUID(),
@@ -4115,11 +4148,12 @@ struct IndustryPlannerTests {
     )
     #expect(
       logistics.legs.first { $0.kind == .inboundMaterials }?.roundedCharge
-        == 1_000_000
+        == 400_000
     )
     #expect(logistics.legs[0].origin == ProcurementLocation.jita.name)
     #expect(logistics.legs[0].destination == "Production")
-    #expect(logistics.total == 1_000_000)
+    // 200 m³ × 2,000 ISK; the former 1M courier rounding is gone (29.11.2026).
+    #expect(logistics.total == 400_000)
     #expect(costs.materialCost == 1_000)
     #expect(blueprintCosts.total == 7_000_000)
     #expect(blueprintCosts.entries.first?.kind == .bpc)
@@ -4135,21 +4169,21 @@ struct IndustryPlannerTests {
         == costs.systemIndexCost! + costs.facilityTax!
         + costs.sccSurcharge! + costs.alphaSurcharge!
     )
-    #expect(costs.logisticsCost == 1_000_000)
-    #expect(costs.totalProductionCost == 8_001_025)
-    #expect(costs.recomputedTotalProductionCost == 8_001_025)
+    #expect(costs.logisticsCost == 400_000)
+    #expect(costs.totalProductionCost == 7_401_025)
+    #expect(costs.recomputedTotalProductionCost == 7_401_025)
     #expect(costs.hasConsistentTotal)
     #expect(plan.plannedOutputUnits == 1)
-    #expect(plan.productionCostPerOutputUnit == 8_001_025)
+    #expect(plan.productionCostPerOutputUnit == 7_401_025)
     let feeRates = try #require(plan.listingFeeRates)
     #expect(abs(feeRates.salesTax - 0.05) < 0.000_001)
     #expect(abs(feeRates.brokerFee - 0.01) < 0.000_001)
     let minimumListingPrice = try #require(
       plan.minimumListingPricePerOutputUnit
     )
-    #expect(abs(minimumListingPrice - 8_001_025 / 0.94) < 0.000_1)
+    #expect(abs(minimumListingPrice - 7_401_025 / 0.94) < 0.000_1)
     #expect(
-      abs(minimumListingPrice * (1 - 0.05 - 0.01) - 8_001_025) < 0.000_1
+      abs(minimumListingPrice * (1 - 0.05 - 0.01) - 7_401_025) < 0.000_1
     )
     #expect(plan.immediateSale.grossRevenue == 250_000_000)
     #expect(plan.immediateSale.salesTax == 12_500_000)
@@ -4180,7 +4214,7 @@ struct IndustryPlannerTests {
   /// freight share, and a matching Jump Freighter service route prices the
   /// inbound leg with its minimum price.
   @Test(arguments: [
-    (LogisticsContractChargeMode?.none, false, 1_000_000.0),
+    (LogisticsContractChargeMode?.none, false, 400_000.0),
     (LogisticsContractChargeMode.bundledShare, false, 400_000.0),
     (LogisticsContractChargeMode?.none, true, 5_000_000.0),
     (LogisticsContractChargeMode.bundledShare, true, 160_000.0),
@@ -4219,6 +4253,8 @@ struct IndustryPlannerTests {
     let main = TradingLocationConfiguration(location: .jita)
     let home = TradingLocationConfiguration(location: .amarr)
     if usesRoute {
+      // Only the GDSO route; no courier-equivalent route from the helper.
+      logistics.iskPerCubicMeter = nil
       logistics.hubTransport.set(
         HubTransportLegSetting(leg: .mainToHome, method: .jumpFreighterService)
       )
@@ -4258,7 +4294,7 @@ struct IndustryPlannerTests {
     )
     let context = IndustryPlanningContext(
       manufacturingProfile: ManufacturingProfile(),
-      productionBasis: basis,
+      productionBasis: LogisticsTestSupport.withCourierEquivalent(basis),
       catalog: catalog,
       market: MarketOrderSnapshot(
         id: UUID(),
@@ -4296,16 +4332,16 @@ struct IndustryPlannerTests {
       context: context
     )
 
-    // 10 units × 20 m³ = 200 m³: courier 200 × 2,000 = 400,000 (rounded to
-    // 1M per single contract); route 200 × 800 = 160,000 (minimum 5M per
-    // single contract).
+    // 10 units × 20 m³ = 200 m³: courier-equivalent route 200 × 2,000 =
+    // 400,000 without the former 1M rounding (29.11.2026); GDSO route
+    // 200 × 800 = 160,000 (minimum 5M per single contract).
     let breakdown = try #require(plan.costBreakdown?.logistics)
     #expect(breakdown.legs.map(\.roundedCharge) == [expectedCharge])
     #expect(breakdown.total == expectedCharge)
     #expect(plan.logisticsChargeMode == chargeMode)
     #expect(breakdown.chargeMode == chargeMode)
-    #expect(breakdown.roundingIncrement == (chargeMode == nil && !usesRoute ? 1_000_000 : 0))
-    #expect((breakdown.legs.first?.route?.name) == (usesRoute ? "Jita -> Amarr" : nil))
+    #expect(breakdown.roundingIncrement == 0)
+    #expect((breakdown.legs.first?.route?.name) == (usesRoute ? "Jita -> Amarr" : "Main <-> Home"))
     #expect(
       (breakdown.legs.first?.chargedBy == LogisticsChargeBasis.minimumPrice)
         == (usesRoute && chargeMode == nil)
@@ -4439,7 +4475,7 @@ struct IndustryPlannerTests {
     )
     let context = IndustryPlanningContext(
       manufacturingProfile: ManufacturingProfile(),
-      productionBasis: basis,
+      productionBasis: LogisticsTestSupport.withCourierEquivalent(basis),
       catalog: FixtureCatalog(
         names: [61: "Round Trip Product", 62: "Round Trip Raw"],
         definitions: [61: product],
@@ -4511,17 +4547,18 @@ struct IndustryPlannerTests {
     #expect(inbound.destination == ProcurementLocation.amarr.name)
     #expect(outbound.origin == ProcurementLocation.amarr.name)
     #expect(outbound.destination == ProcurementLocation.jita.name)
-    #expect(inboundLogistics.total == 1_000_000)
-    #expect(outboundLogistics.total == 1_000_000)
-    #expect(plan.costBreakdown?.logisticsCost == 1_000_000)
-    #expect(plan.immediateSale.outboundLogisticsCost == 1_000_000)
-    #expect(plan.listedSale.outboundLogisticsCost == 1_000_000)
+    // 10 m³ × 1 ISK/m³ without the former 1M courier rounding (29.11.2026).
+    #expect(inboundLogistics.total == 10)
+    #expect(outboundLogistics.total == 10)
+    #expect(plan.costBreakdown?.logisticsCost == 10)
+    #expect(plan.immediateSale.outboundLogisticsCost == 10)
+    #expect(plan.listedSale.outboundLogisticsCost == 10)
     #expect(homeImmediateSale.outboundLogisticsCost == 0)
     #expect(homeListedSale.outboundLogisticsCost == 0)
     #expect(homeContractSale.outboundLogisticsCost == 0)
-    #expect(coalitionImmediateSale.outboundLogisticsCost == 1_000_000)
-    #expect(coalitionListedSale.outboundLogisticsCost == 1_000_000)
-    #expect(coalitionContractSale.outboundLogisticsCost == 1_000_000)
+    #expect(coalitionImmediateSale.outboundLogisticsCost == 10)
+    #expect(coalitionListedSale.outboundLogisticsCost == 10)
+    #expect(coalitionContractSale.outboundLogisticsCost == 10)
     #expect(
       plan.immediateSale.inboundLogisticsAssessment?.status == .calculated
     )
@@ -4536,7 +4573,7 @@ struct IndustryPlannerTests {
     )
     #expect(
       plan.immediateSale.totalCost
-        == (plan.costBreakdown?.totalProductionCost ?? 0) + 1_000_000
+        == (plan.costBreakdown?.totalProductionCost ?? 0) + 10
     )
     #expect(homeImmediateSale.totalCost == plan.costBreakdown?.totalProductionCost)
     #expect(plan.immediateSale.grossRevenue == 100)
@@ -4569,7 +4606,7 @@ struct IndustryPlannerTests {
     #expect(coalitionContractSale.grossOrNetRevenue == 29_400)
     #expect(
       coalitionContractSale.totalCost
-        == (plan.costBreakdown?.totalProductionCost ?? 0) + 1_000_000
+        == (plan.costBreakdown?.totalProductionCost ?? 0) + 10
     )
 
     var jumpBasis = basis
@@ -4630,9 +4667,20 @@ struct IndustryPlannerTests {
       sourceURL: routeURL,
       source: SourceIdentity(provider: "DOTLAN", version: "fixture")
     )
+    // Home → Coalition jumps with the own Jump Freighter along the resolved
+    // route; the average of the four Main Hub isotope prices is 2.5 ISK.
+    let selfJumpBasis = LogisticsTestSupport.withSelfJump(
+      LogisticsTestSupport.withCourierEquivalent(jumpBasis),
+      leg: .homeToCoalition,
+      tariff: LogisticsTestSupport.selfJumpTariff(
+        route: route,
+        usableCargoCapacityM3: 350_000,
+        isotopePrices: [1, 2, 3, 4]
+      )
+    )
     let jumpContext = IndustryPlanningContext(
       manufacturingProfile: ManufacturingProfile(),
-      productionBasis: jumpBasis,
+      productionBasis: selfJumpBasis,
       catalog: FixtureCatalog(
         names: [61: "Round Trip Product", 62: "Round Trip Raw"],
         definitions: [61: product],
@@ -4711,7 +4759,7 @@ struct IndustryPlannerTests {
     )
     let capitalContext = IndustryPlanningContext(
       manufacturingProfile: ManufacturingProfile(),
-      productionBasis: jumpBasis,
+      productionBasis: LogisticsTestSupport.withCourierEquivalent(jumpBasis),
       catalog: FixtureCatalog(
         names: [61: "Rorqual", 62: "Round Trip Raw"],
         definitions: [61: product],
@@ -4745,12 +4793,8 @@ struct IndustryPlannerTests {
       homeBrokerFeeRate: 0.03,
       coalitionSalesTaxRate: 0.04,
       coalitionBrokerFeeRate: 0.02,
-      // This retained cargo route must not be used for the produced capital.
-      jumpFreighterRoute: Sourced(
-        state: .fresh,
-        value: route,
-        source: route.source
-      ),
+      // Cargo to the Coalition Hub uses the service route; the produced
+      // capital still jumps on its own hull (owner decision 29.11.2026).
       capitalJumpRoutes: [
         capitalProduct.typeID: Sourced(
           state: .fresh,
@@ -4818,7 +4862,7 @@ struct IndustryPlannerTests {
     )
     let context = IndustryPlanningContext(
       manufacturingProfile: ManufacturingProfile(),
-      productionBasis: basis,
+      productionBasis: LogisticsTestSupport.withCourierEquivalent(basis),
       catalog: FixtureCatalog(
         names: [63: "Local Product", 64: "Local Raw"],
         definitions: [63: product],
@@ -4940,7 +4984,7 @@ struct IndustryPlannerTests {
     )
     let context = IndustryPlanningContext(
       manufacturingProfile: ManufacturingProfile(),
-      productionBasis: basis,
+      productionBasis: LogisticsTestSupport.withCourierEquivalent(basis),
       catalog: FixtureCatalog(
         names: [71: "Fixture Dreadnought", 72: "Capital Material"],
         definitions: [71: product],
@@ -5140,7 +5184,7 @@ struct IndustryPlannerTests {
     )
     let context = IndustryPlanningContext(
       manufacturingProfile: ManufacturingProfile(),
-      productionBasis: basis,
+      productionBasis: LogisticsTestSupport.withCourierEquivalent(basis),
       catalog: FixtureCatalog(
         names: [71: "Product", 72: "Amarr Raw", 73: "Local Raw"],
         definitions: [71: product],
@@ -5265,7 +5309,7 @@ struct IndustryPlannerTests {
     )
     let context = IndustryPlanningContext(
       manufacturingProfile: ManufacturingProfile(),
-      productionBasis: basis,
+      productionBasis: LogisticsTestSupport.withCourierEquivalent(basis),
       catalog: FixtureCatalog(
         names: [91: "Product", 92: "Component", 93: "Raw"],
         definitions: [91: product, 92: component],
@@ -5316,13 +5360,15 @@ struct IndustryPlannerTests {
     #expect(analysis.producedQuantity == 6)
     #expect(analysis.purchaseQuote.filledQuantity == 5)
     #expect(analysis.purchaseQuote.isComplete)
-    #expect(analysis.purchaseTotalCost == 3_500_000)
+    // Courier-equivalent service route without the former 1M rounding
+    // (29.11.2026): purchase 2.5M + 0.5 % collateral; build 9 m³ × 1 ISK.
+    #expect(analysis.purchaseTotalCost == 2_512_500)
     #expect(analysis.buildMaterialCost == 90)
-    #expect(analysis.buildLogisticsCost == 1_000_000)
+    #expect(analysis.buildLogisticsCost == 9)
     #expect(analysis.buildInstallationCost == 0.36)
-    #expect(analysis.buildTotalCost == 1_000_090.36)
+    #expect(analysis.buildTotalCost == 99.36)
     #expect(analysis.recommendation == .produce)
-    #expect(analysis.savings == 2_499_909.64)
+    #expect(analysis.savings == 2_512_400.64)
 
     let produceApplication = MakeOrBuyRecommendationApplication(
       materials: plan.materials,
@@ -5343,7 +5389,7 @@ struct IndustryPlannerTests {
 
     let buyContext = IndustryPlanningContext(
       manufacturingProfile: ManufacturingProfile(),
-      productionBasis: basis,
+      productionBasis: LogisticsTestSupport.withCourierEquivalent(basis),
       catalog: FixtureCatalog(
         names: [91: "Product", 92: "Component", 93: "Raw"],
         definitions: [91: product, 92: component],
@@ -5384,9 +5430,10 @@ struct IndustryPlannerTests {
       buyPlan.materials.first { $0.typeID == 92 }?.makeOrBuyAnalysis
     )
     #expect(buyAnalysis.recommendation == .buy)
-    #expect(buyAnalysis.buildTotalCost == 5_500_000.36)
-    #expect(buyAnalysis.purchaseTotalCost == 3_500_000)
-    #expect(abs((buyAnalysis.savings ?? 0) - 2_000_000.36) < 0.001)
+    // Build: 4.5M material + 0.5 % collateral (22,500) + 0.36 installation.
+    #expect(buyAnalysis.buildTotalCost == 4_522_500.36)
+    #expect(buyAnalysis.purchaseTotalCost == 2_512_500)
+    #expect(abs((buyAnalysis.savings ?? 0) - 2_010_000.36) < 0.001)
 
     let buyApplication = MakeOrBuyRecommendationApplication(
       materials: buyPlan.materials,
@@ -5414,7 +5461,7 @@ struct IndustryPlannerTests {
     // transport limit (e.g. a freighter hull): the component must be built at the facility.
     let oversizedContext = IndustryPlanningContext(
       manufacturingProfile: ManufacturingProfile(),
-      productionBasis: basis,
+      productionBasis: LogisticsTestSupport.withCourierEquivalent(basis),
       catalog: FixtureCatalog(
         names: [91: "Product", 92: "Component", 93: "Raw"],
         definitions: [91: product, 92: component],
@@ -5437,7 +5484,7 @@ struct IndustryPlannerTests {
     #expect(oversizedAnalysis.purchaseTotalCost == nil)
     #expect(oversizedAnalysis.purchaseLogisticsCost == nil)
     #expect(oversizedAnalysis.savings == nil)
-    #expect(oversizedAnalysis.buildTotalCost == 5_500_000.36)
+    #expect(oversizedAnalysis.buildTotalCost == 4_522_500.36)
     #expect(
       oversizedAnalysis.warnings.contains { $0.code == "make-or-buy.purchase-not-transportable" })
     let oversizedApplication = MakeOrBuyRecommendationApplication(
@@ -5496,14 +5543,14 @@ struct IndustryPlannerTests {
         manualEffectiveTimeMultiplier: 1,
         manualEffectiveJobCostMultiplier: 1
       ),
-      productionBasis: ProductionBasis(
+      productionBasis: LogisticsTestSupport.withCourierEquivalent(ProductionBasis(
         logistics: LogisticsConfiguration(
           isEnabled: true,
           productionLocationName: "Production",
           homeTradeHub: .jita,
           iskPerCubicMeter: 1
         )
-      ),
+      )),
       catalog: FixtureCatalog(
         names: [111: "Product", 112: "Reaction Intermediate", 113: "Moon Input"],
         definitions: [111: product, 112: component],
@@ -5623,14 +5670,14 @@ struct IndustryPlannerTests {
     )
     let context = IndustryPlanningContext(
       manufacturingProfile: ManufacturingProfile(),
-      productionBasis: ProductionBasis(
+      productionBasis: LogisticsTestSupport.withCourierEquivalent(ProductionBasis(
         logistics: LogisticsConfiguration(
           isEnabled: true,
           includeInboundMaterials: true,
           includeOutboundProducts: false,
           iskPerCubicMeter: 10
         )
-      ),
+      )),
       catalog: catalog,
       market: MarketOrderSnapshot(
         id: UUID(),
@@ -5670,7 +5717,8 @@ struct IndustryPlannerTests {
     #expect(logistics.legs.map(\.cargoVolumeM3) == [350_000, 33_000])
     #expect(logistics.legs.map(\.contractNumber) == [1, 2])
     #expect(logistics.legs.allSatisfy { $0.contractCount == 2 })
-    #expect(logistics.legs.map(\.roundedCharge) == [4_000_000, 1_000_000])
+    // 350,000 m³ and 33,000 m³ × 10 ISK without the former 1M rounding.
+    #expect(logistics.legs.map(\.roundedCharge) == [3_500_000, 330_000])
     #expect(
       logistics.legs.flatMap(\.cargoItems).map(\.name)
         == ["Bulky Material", "Bulky Material"]
@@ -5685,7 +5733,7 @@ struct IndustryPlannerTests {
         abs(pair.0.cargoVolumeM3 - pair.1.volumeM3) < 0.000_001
       }
     )
-    #expect(logistics.total == 5_000_000)
+    #expect(logistics.total == 3_830_000)
     #expect(
       !plan.warnings.contains { $0.code == "logistics.contracts-split" }
     )
@@ -5754,14 +5802,14 @@ struct IndustryPlannerTests {
     )
     let context = IndustryPlanningContext(
       manufacturingProfile: ManufacturingProfile(),
-      productionBasis: ProductionBasis(
+      productionBasis: LogisticsTestSupport.withCourierEquivalent(ProductionBasis(
         logistics: LogisticsConfiguration(
           isEnabled: true,
           includeInboundMaterials: true,
           includeOutboundProducts: false,
           iskPerCubicMeter: 1
         )
-      ),
+      )),
       catalog: catalog,
       market: MarketOrderSnapshot(
         id: UUID(),
@@ -6055,7 +6103,7 @@ struct IndustryPlannerTests {
     )
     let context = IndustryPlanningContext(
       manufacturingProfile: ManufacturingProfile(),
-      productionBasis: basis,
+      productionBasis: LogisticsTestSupport.withCourierEquivalent(basis),
       catalog: FixtureCatalog(
         names: [191: "Chain Product", 192: "Component", 193: "Intermediate", 194: "Raw"],
         definitions: [
@@ -6488,7 +6536,7 @@ struct IndustryPlannerTests {
     ]
     let context = IndustryPlanningContext(
       manufacturingProfile: ManufacturingProfile(),
-      productionBasis: basis,
+      productionBasis: LogisticsTestSupport.withCourierEquivalent(basis),
       catalog: volumeCatalog,
       market: market(orePrice: 100),
       adjustedPrices: [
@@ -6570,7 +6618,7 @@ struct IndustryPlannerTests {
 
     let expensiveContext = IndustryPlanningContext(
       manufacturingProfile: ManufacturingProfile(),
-      productionBasis: basis,
+      productionBasis: LogisticsTestSupport.withCourierEquivalent(basis),
       catalog: volumeCatalog,
       market: market(orePrice: 1_000_000_000),
       adjustedPrices: [
@@ -6723,7 +6771,7 @@ struct IndustryPlannerTests {
     }
     return IndustryPlanningContext(
       manufacturingProfile: ManufacturingProfile(),
-      productionBasis: basis,
+      productionBasis: LogisticsTestSupport.withCourierEquivalent(basis),
       catalog: catalog,
       market: MarketOrderSnapshot(
         id: UUID(),
@@ -6761,10 +6809,10 @@ struct IndustryPlannerTests {
   func compressedOreIsValuedInsideTheSharedInboundCourierCargo()
     async throws
   {
-    // Standalone, the 1,000 m³ of Tritanium and the ore each cost one
-    // rounded million. Inside the shared cargo, removing the minerals drops
-    // the inbound shipment from 2,900 m³ (3 M ISK) to about 1,902 m³
-    // (2 M ISK), which outweighs the 480,000 ISK ore premium.
+    // Inside the shared cargo, removing the minerals drops the inbound
+    // shipment from 2,900 m³ (2.9 M ISK) to about 1,902 m³ (1.9 M ISK), which
+    // outweighs the 480,000 ISK ore premium. No courier rounding applies
+    // since 29.11.2026.
     let plan = try await IndustryPlanner().plan(
       input: "Refining Route Product 1 0 0",
       context: compressedOreRouteContext(oreUnitPrice: 35_000)
@@ -6777,7 +6825,7 @@ struct IndustryPlannerTests {
     #expect(refining.coveredMinerals[34] == 1_000)
     #expect(refining.savings > 0)
     let logistics = try #require(plan.costBreakdown?.logistics)
-    #expect(logistics.total == 2_000_000)
+    #expect(abs(logistics.total - 1_902_100) < 0.01)
     #expect(
       plan.warnings.contains { $0.code == "refining.compressed-ore-selected" }
     )

@@ -144,7 +144,7 @@ enum PlannerFlowGuide {
       id: .purchaseLocations, role: .input, column: .inputs,
       title: "Purchase locations",
       explanation:
-        "Choose from the hubs and comparison markets. Without a choice the Main Hub applies. Comparison markets need a transport route in the logistics settings."
+        "Choose from the hubs and comparison markets. Without a choice the Main Hub applies. A market needs a service route or the own Jump Freighter to reach home."
     ),
     PlannerFlowNode(
       id: .stock, role: .input, column: .inputs,
@@ -156,7 +156,7 @@ enum PlannerFlowGuide {
       id: .productionBasis, role: .input, column: .inputs,
       title: "Production basis",
       explanation:
-        "Structures, rigs, taxes and transport routes, kept outside the Planner. Service legs use the cheapest matching route. Bundled freight in step 1 drops minimum price and rounding."
+        "Structures, rigs, taxes and routes, kept outside the Planner. A route uses the cheapest service route, else the own Jump Freighter. Bundled freight drops the minimum price."
     ),
     PlannerFlowNode(
       id: .calculate, role: .input, column: .inputs,
@@ -267,7 +267,7 @@ enum PlannerFlowGuide {
     PlannerFlowNode(
       id: .warnings, role: .result, column: .results,
       title: "Warnings",
-      explanation: "Missing or stale data stays visible here, with blocking messages first. Contract index and courier warnings appear only if a selected sale depends on them."
+      explanation: "Missing or stale data stays visible here, with blocking messages first. Contract index and transport warnings appear only if a selected sale depends on them."
     ),
 
     PlannerFlowNode(

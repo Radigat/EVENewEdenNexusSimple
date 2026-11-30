@@ -33,6 +33,7 @@
 		019FC2000000000000000011 /* LogisticsCostCalculator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 019FC2000000000000000001 /* LogisticsCostCalculator.swift */; };
 		01A0C0010000000000000011 /* TradeModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0C0010000000000000001 /* TradeModels.swift */; };
 		01A0F7A10000000000000011 /* JumpFreighterServiceRoutes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0F7A10000000000000001 /* JumpFreighterServiceRoutes.swift */; };
+		01A0F7A40000000000000011 /* LogisticsSelfJump.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0F7A40000000000000001 /* LogisticsSelfJump.swift */; };
 		01A0C0010000000000000012 /* TradeCalculator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0C0010000000000000002 /* TradeCalculator.swift */; };
 		01A0C0010000000000000014 /* TradeTiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0C0010000000000000004 /* TradeTiles.swift */; };
 		01A0C0010000000000000015 /* TradeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0C0010000000000000005 /* TradeView.swift */; };
@@ -76,6 +77,9 @@
 		01A0B0010000000000000011 /* JumpFreighterLogistics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0B0010000000000000001 /* JumpFreighterLogistics.swift */; };
 		01A0B0020000000000000011 /* JumpFreighterLogisticsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0B0020000000000000001 /* JumpFreighterLogisticsTests.swift */; };
 		01A0F7A20000000000000011 /* JumpFreighterServiceRouteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0F7A20000000000000001 /* JumpFreighterServiceRouteTests.swift */; };
+		01A0F7A50000000000000011 /* LogisticsSelfJumpTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0F7A50000000000000001 /* LogisticsSelfJumpTests.swift */; };
+		01A0F7A80000000000000011 /* LogisticsConsistencyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0F7A80000000000000001 /* LogisticsConsistencyTests.swift */; };
+		01A0F7A70000000000000011 /* LogisticsTestSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0F7A70000000000000001 /* LogisticsTestSupport.swift */; };
 		0AEA6598BBA14AD209EAADCE /* SDEUpdatePreviewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = ACD312BC0907951CA9F6F4CC /* SDEUpdatePreviewTests.swift */; };
 		0D4737E231CBB859EE476795 /* IndustryPlanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 788B5E28F4A512BA35658F6C /* IndustryPlanner.swift */; };
 		01A0C1100000000000000011 /* PlannerBuildPreset.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0C1100000000000000001 /* PlannerBuildPreset.swift */; };
@@ -137,6 +141,7 @@
 		8FD2CE145EBDB8FC5C443674 /* BlueprintModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 63E840AAB5750A598C980F11 /* BlueprintModels.swift */; };
 		9492F8F84CA2B812F38B0730 /* ProfilesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0286F2EDFA98529CB41A5CD /* ProfilesView.swift */; };
 		01A0F7A30000000000000011 /* LogisticsServiceRoutesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0F7A30000000000000001 /* LogisticsServiceRoutesView.swift */; };
+		01A0F7A60000000000000011 /* LogisticsRouteOverviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0F7A60000000000000001 /* LogisticsRouteOverviewView.swift */; };
 		9822FE3C1410EB6A12E07294 /* SolarSystemSearchService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200372FAEF4F92809C607302 /* SolarSystemSearchService.swift */; };
 		98497C10BA5823BCC7904928 /* EVENexusSimpleApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0125A339DC2931CACBE9D073 /* EVENexusSimpleApp.swift */; };
 		99D95412344E68545253E28B /* EVEOnlineServiceStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 520CD44233AFF34B9A2A5C8F /* EVEOnlineServiceStatus.swift */; };
@@ -303,6 +308,7 @@
 		019FC2000000000000000001 /* LogisticsCostCalculator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogisticsCostCalculator.swift; sourceTree = "<group>"; };
 		01A0C0010000000000000001 /* TradeModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TradeModels.swift; sourceTree = "<group>"; };
 		01A0F7A10000000000000001 /* JumpFreighterServiceRoutes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JumpFreighterServiceRoutes.swift; sourceTree = "<group>"; };
+		01A0F7A40000000000000001 /* LogisticsSelfJump.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogisticsSelfJump.swift; sourceTree = "<group>"; };
 		01A0C0010000000000000002 /* TradeCalculator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TradeCalculator.swift; sourceTree = "<group>"; };
 		01A0C0010000000000000004 /* TradeTiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TradeTiles.swift; sourceTree = "<group>"; };
 		01A0C0010000000000000005 /* TradeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TradeView.swift; sourceTree = "<group>"; };
@@ -347,6 +353,9 @@
 		01A0B0010000000000000001 /* JumpFreighterLogistics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JumpFreighterLogistics.swift; sourceTree = "<group>"; };
 		01A0B0020000000000000001 /* JumpFreighterLogisticsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JumpFreighterLogisticsTests.swift; sourceTree = "<group>"; };
 		01A0F7A20000000000000001 /* JumpFreighterServiceRouteTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JumpFreighterServiceRouteTests.swift; sourceTree = "<group>"; };
+		01A0F7A50000000000000001 /* LogisticsSelfJumpTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogisticsSelfJumpTests.swift; sourceTree = "<group>"; };
+		01A0F7A80000000000000001 /* LogisticsConsistencyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogisticsConsistencyTests.swift; sourceTree = "<group>"; };
+		01A0F7A70000000000000001 /* LogisticsTestSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogisticsTestSupport.swift; sourceTree = "<group>"; };
 		0678C7755C3B0CF484CA6376 /* IndustrySystemIndexService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IndustrySystemIndexService.swift; sourceTree = "<group>"; };
 		06AC99CCF87D838E4211AD71 /* AppDataPaths.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDataPaths.swift; sourceTree = "<group>"; };
 		117EBA1775ABC2E46A9C6C4B /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
@@ -441,6 +450,7 @@
 		EE347DEDC4E3894E787D864C /* AssetWarehouseTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssetWarehouseTests.swift; sourceTree = "<group>"; };
 		F0286F2EDFA98529CB41A5CD /* ProfilesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfilesView.swift; sourceTree = "<group>"; };
 		01A0F7A30000000000000001 /* LogisticsServiceRoutesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogisticsServiceRoutesView.swift; sourceTree = "<group>"; };
+		01A0F7A60000000000000001 /* LogisticsRouteOverviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogisticsRouteOverviewView.swift; sourceTree = "<group>"; };
 		F4E6D99D0A74D9DCEC012888 /* KeychainRefreshTokenStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainRefreshTokenStore.swift; sourceTree = "<group>"; };
 		F984033C96DE24A2814C92F4 /* PlannerPersistenceController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlannerPersistenceController.swift; sourceTree = "<group>"; };
 		C984033C96DE24A2814C92F4 /* PlannerAutomationViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlannerAutomationViews.swift; sourceTree = "<group>"; };
@@ -593,6 +603,7 @@
 				01A0C0010000000000000002 /* TradeCalculator.swift */,
 				01A0C0010000000000000001 /* TradeModels.swift */,
 				01A0F7A10000000000000001 /* JumpFreighterServiceRoutes.swift */,
+				01A0F7A40000000000000001 /* LogisticsSelfJump.swift */,
 				01A0C0010000000000000004 /* TradeTiles.swift */,
 				01A0C0010000000000000006 /* TradeLogbook.swift */,
 				01A0C0010000000000000007 /* TradeLogbookStore.swift */,
@@ -776,6 +787,7 @@
 				E6E4B1931F263ACAF2755139 /* ProfileReferenceComponents.swift */,
 				F0286F2EDFA98529CB41A5CD /* ProfilesView.swift */,
 				01A0F7A30000000000000001 /* LogisticsServiceRoutesView.swift */,
+				01A0F7A60000000000000001 /* LogisticsRouteOverviewView.swift */,
 				019FC10B0000000000000004 /* PublicContractsView.swift */,
 				01A0C0010000000000000005 /* TradeView.swift */,
 				01A0C0010000000000000008 /* TradeLogbookView.swift */,
@@ -811,6 +823,9 @@
 				352419F9823C08E1AC6895B6 /* IndustryRulesTests.swift */,
 				01A0B0020000000000000001 /* JumpFreighterLogisticsTests.swift */,
 				01A0F7A20000000000000001 /* JumpFreighterServiceRouteTests.swift */,
+				01A0F7A50000000000000001 /* LogisticsSelfJumpTests.swift */,
+				01A0F7A80000000000000001 /* LogisticsConsistencyTests.swift */,
+				01A0F7A70000000000000001 /* LogisticsTestSupport.swift */,
 				E7873B3F1E4F8B663707F998 /* InventionReadinessTests.swift */,
 				019FBE470000000000000004 /* MarketBrowserTests.swift */,
 				01A0C0030000000000000003 /* MarketStockHistoryTests.swift */,
@@ -1050,6 +1065,9 @@
 				EA30DEE9EDC4BAFD7B575678 /* IndustryRulesTests.swift in Sources */,
 				01A0B0020000000000000011 /* JumpFreighterLogisticsTests.swift in Sources */,
 				01A0F7A20000000000000011 /* JumpFreighterServiceRouteTests.swift in Sources */,
+				01A0F7A50000000000000011 /* LogisticsSelfJumpTests.swift in Sources */,
+				01A0F7A80000000000000011 /* LogisticsConsistencyTests.swift in Sources */,
+				01A0F7A70000000000000011 /* LogisticsTestSupport.swift in Sources */,
 				01A0C0010000000000000013 /* TradeCalculatorTests.swift in Sources */,
 				01A0D1010000000000000012 /* MarketHistoryTests.swift in Sources */,
 				01A0C0010000000000000019 /* TradeLogbookTests.swift in Sources */,
@@ -1132,6 +1150,7 @@
 				29C8FE6790AABEC4AFF6E560 /* ProfileReferenceComponents.swift in Sources */,
 				9492F8F84CA2B812F38B0730 /* ProfilesView.swift in Sources */,
 				01A0F7A30000000000000011 /* LogisticsServiceRoutesView.swift in Sources */,
+				01A0F7A60000000000000011 /* LogisticsRouteOverviewView.swift in Sources */,
 				019FC10B0000000000000014 /* PublicContractsView.swift in Sources */,
 				01A0C0010000000000000015 /* TradeView.swift in Sources */,
 				01A0C0010000000000000018 /* TradeLogbookView.swift in Sources */,
@@ -1193,6 +1212,7 @@
 				019FC2000000000000000011 /* LogisticsCostCalculator.swift in Sources */,
 				01A0C0010000000000000011 /* TradeModels.swift in Sources */,
 				01A0F7A10000000000000011 /* JumpFreighterServiceRoutes.swift in Sources */,
+				01A0F7A40000000000000011 /* LogisticsSelfJump.swift in Sources */,
 				01A0C0010000000000000012 /* TradeCalculator.swift in Sources */,
 				01A0C0010000000000000014 /* TradeTiles.swift in Sources */,
 				01A0C0010000000000000016 /* TradeLogbook.swift in Sources */,

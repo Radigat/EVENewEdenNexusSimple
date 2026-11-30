@@ -1787,17 +1787,17 @@ struct ManufacturingOpportunitiesView: View {
     }
     if column == .onwardTransport {
       return AppLocalization.text(
-        "Home → Coalition: onward transport of the complete output from the Home Hub to the Coalition Hub, by Jump Freighter when jump logistics is enabled and otherwise by Profile courier. It is part of Cost. Missing route, pilot or tariff keeps it unavailable. Click to sort."
+        "Home → Coalition: onward transport of the complete output from the Home Hub to the Coalition Hub, by a matching Jump Freighter service route or otherwise by the own Jump Freighter. It is part of Cost. Missing route, pilot or tariff keeps it unavailable. Click to sort."
       )
     }
     if hubRole == .coalition, column == .cost {
       return AppLocalization.text(
-        "Total cost: material replacement value plus installation, the Blueprint share (an own BPO or formula at the production location is free, own BPC runs count at their replacement value, the remaining runs at the cheapest acquisition), the inbound Profile logistics from the purchase locations and the Home → Coalition transport. No return leg to the Main Hub is included. Warehouse stock keeps its replacement value; only the shortfall consumes purchase cash. Click to sort."
+        "Total cost: material replacement value plus installation, the Blueprint share (an own BPO or formula at the production location is free, own BPC runs count at their replacement value, the remaining runs at the cheapest acquisition), the inbound transport from the purchase locations and the Home → Coalition transport. No return leg to the Main Hub is included. Warehouse stock keeps its replacement value; only the shortfall consumes purchase cash. Click to sort."
       )
     }
     if hubRole != .main, column == .cost {
       return AppLocalization.text(
-        "Total cost: material replacement value plus installation, the Blueprint share (an own BPO or formula at the production location is free, own BPC runs count at their replacement value, the remaining runs at the cheapest acquisition) and the required inbound Profile logistics from the purchase locations. Products are sold at this hub, so no return leg to the Main Hub is included. Warehouse stock keeps its replacement value; only the shortfall consumes purchase cash. Click to sort."
+        "Total cost: material replacement value plus installation, the Blueprint share (an own BPO or formula at the production location is free, own BPC runs count at their replacement value, the remaining runs at the cheapest acquisition) and the required inbound transport from the purchase locations. Products are sold at this hub, so no return leg to the Main Hub is included. Warehouse stock keeps its replacement value; only the shortfall consumes purchase cash. Click to sort."
       )
     }
     switch column {
@@ -1823,7 +1823,7 @@ struct ManufacturingOpportunitiesView: View {
     case .category:
       "Category: SDE item category of the product. Click to sort."
     case .cost:
-      "Total cost: material replacement value plus installation, the Blueprint share and both required Profile logistics legs. An own BPO or reaction formula at the production location costs nothing; own BPC runs there count at their replacement value. The remaining runs are charged with the cheapest route: BPC contracts in the selected contract regions, the Loyalty Store with own LP, the expected invention cost or a BPO or formula at its full price. The line below shows the Blueprint source: green own, yellow acquired, red no source or no value. Without a route, Tech II/III, Loyalty Store, Faction and Storyline Blueprints keep the cost unavailable. Warehouse stock keeps its replacement value; only the shortfall consumes purchase cash. Click to sort."
+      "Total cost: material replacement value plus installation, the Blueprint share and both required transport legs. An own BPO or reaction formula at the production location costs nothing; own BPC runs there count at their replacement value. The remaining runs are charged with the cheapest route: BPC contracts in the selected contract regions, the Loyalty Store with own LP, the expected invention cost or a BPO or formula at its full price. The line below shows the Blueprint source: green own, yellow acquired, red no source or no value. Without a route, Tech II/III, Loyalty Store, Faction and Storyline Blueprints keep the cost unavailable. Warehouse stock keeps its replacement value; only the shortfall consumes purchase cash. Click to sort."
     case .revenue:
       "Gross revenue: lowest active sell-order price at the exact Main Hub multiplied by the complete scenario output. No tax or fee has been deducted yet. Click to sort."
     case .salesTax:

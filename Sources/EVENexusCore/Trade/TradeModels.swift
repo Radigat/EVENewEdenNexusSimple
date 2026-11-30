@@ -345,6 +345,18 @@ public enum HubTransportLeg: String, Codable, CaseIterable, Identifiable,
     }
   }
 
+  /// Name of a migrated fallback route (owner decision 29.11.2026).
+  public var migrationName: String {
+    switch self {
+    case .mainToHome: "Main → Home"
+    case .homeToMain: "Home → Main"
+    case .homeToCoalition: "Home → Coalition"
+    case .coalitionToHome: "Coalition → Home"
+    case .mainToCoalition: "Main → Coalition"
+    case .coalitionToMain: "Coalition → Main"
+    }
+  }
+
   /// Main is a high-security hub a Jump Freighter cannot jump into or out of;
   /// a self-jump on such a leg needs a fixed route profile whose Main-side
   /// end is a jumpable system near the Main Hub.
@@ -420,6 +432,9 @@ public struct HubTransportLegSetting: Codable, Equatable, Sendable {
   /// Rush delivery on a Jump Freighter service leg (owner decision
   /// 28.11.2026); `nil` in older settings means no rush.
   public var usesRush: Bool? = nil
+  /// The rule of this leg (owner decision 29.11.2026); `nil` in older
+  /// settings derives it from `method`.
+  public var mode: HubTransportMode? = nil
 
   public init(
     leg: HubTransportLeg,
@@ -435,7 +450,21 @@ public struct HubTransportLegSetting: Codable, Equatable, Sendable {
     self.usesRush = usesRush ? true : nil
   }
 
+  public init(leg: HubTransportLeg, mode: HubTransportMode, usesRush: Bool = false) {
+    self.init(leg: leg, method: mode.legacyMethod, usesRush: usesRush)
+    self.mode = mode
+  }
+
   public var rushRequested: Bool { usesRush == true }
+
+  public var effectiveMode: HubTransportMode {
+    mode ?? HubTransportMode(legacyMethod: method)
+  }
+
+  public mutating func setMode(_ newMode: HubTransportMode) {
+    mode = newMode
+    method = newMode.legacyMethod
+  }
 }
 
 /// Whether Main ↔ Coalition travels via the Home Hub (two legs) or directly.
@@ -493,30 +522,11 @@ public struct HubTransportConfiguration: Codable, Equatable, Sendable {
       ) ?? .viaHome
   }
 
-  public static func defaultMethod(
-    for leg: HubTransportLeg,
-    jumpFreighterEnabled: Bool
-  ) -> HubTransportMethod {
-    switch leg {
-    case .homeToCoalition, .coalitionToHome:
-      jumpFreighterEnabled ? .selfJump : .profileCourier
-    case .mainToHome, .homeToMain, .mainToCoalition, .coalitionToMain:
-      .profileCourier
-    }
-  }
-
-  public func setting(
-    for leg: HubTransportLeg,
-    jumpFreighterEnabled: Bool
-  ) -> HubTransportLegSetting {
+  /// The stored setting of `leg`; without one the leg follows the automatic
+  /// rule (owner decision 29.11.2026).
+  public func setting(for leg: HubTransportLeg) -> HubTransportLegSetting {
     legSettings.last(where: { $0.leg == leg })
-      ?? HubTransportLegSetting(
-        leg: leg,
-        method: Self.defaultMethod(
-          for: leg,
-          jumpFreighterEnabled: jumpFreighterEnabled
-        )
-      )
+      ?? HubTransportLegSetting(leg: leg, mode: .automatic)
   }
 
   public mutating func set(_ setting: HubTransportLegSetting) {
@@ -551,6 +561,9 @@ public struct MarketTransportSetting: Codable, Equatable, Sendable {
   public var service: JumpFreighterServiceRate
   /// Rush delivery on a Jump Freighter service route; `nil` means no rush.
   public var usesRush: Bool? = nil
+  /// The rule of this market (owner decision 29.11.2026); `nil` in older
+  /// settings derives it from `method`.
+  public var mode: HubTransportMode? = nil
 
   public init(
     marketID: UUID,
@@ -564,7 +577,21 @@ public struct MarketTransportSetting: Codable, Equatable, Sendable {
     self.usesRush = usesRush ? true : nil
   }
 
+  public init(marketID: UUID, mode: HubTransportMode, usesRush: Bool = false) {
+    self.init(marketID: marketID, method: mode.legacyMethod, usesRush: usesRush)
+    self.mode = mode
+  }
+
   public var rushRequested: Bool { usesRush == true }
+
+  public var effectiveMode: HubTransportMode {
+    mode ?? HubTransportMode(legacyMethod: method)
+  }
+
+  public mutating func setMode(_ newMode: HubTransportMode) {
+    mode = newMode
+    method = newMode.legacyMethod
+  }
 }
 
 /// Contract prices of a leg carried by the Profile courier or a Jump
@@ -739,9 +766,9 @@ public struct LogisticsContractPricing: Codable, Equatable, Sendable {
 
 public enum LogisticsLegPricing: Equatable, Sendable {
   case contract(LogisticsContractPricing)
-  /// Own Jump Freighter between Home and Coalition; callers use their Jump
-  /// Freighter calculation.
-  case selfJump
+  /// Own Jump Freighter along its resolved DOTLAN route (owner decision
+  /// 29.11.2026).
+  case selfJump(LogisticsSelfJumpTariff)
   case unavailable(DomainWarning)
 }
 
@@ -749,70 +776,23 @@ extension LogisticsConfiguration {
   public func transportSetting(
     for leg: HubTransportLeg
   ) -> HubTransportLegSetting {
-    hubTransport.setting(
-      for: leg,
-      jumpFreighterEnabled: jumpFreighter.isEnabled
-    )
+    hubTransport.setting(for: leg)
   }
 
-  /// Pricing of one leg for Planner, Hub opportunities and Reactions. The
-  /// Profile-logistics switch stays the callers' concern. A Jump Freighter
-  /// service leg uses the matching service routes (owner decision
-  /// 28.11.2026); the hub systems come from `resolvedHubSystems`.
+  /// Pricing of one leg for Planner, Hub opportunities, Reactions and Trade
+  /// (owner decision 29.11.2026): the cheapest matching active Jump Freighter
+  /// service route, otherwise the own Jump Freighter along its resolved
+  /// DOTLAN route; a leg can be limited to one of both. The master switch
+  /// stays the callers' concern. Hub systems and own routes come from the
+  /// resolved configuration (`ProductionBasis.resolvedLogistics`).
   public func legPricing(for leg: HubTransportLeg) -> LogisticsLegPricing {
     let setting = transportSetting(for: leg)
-    switch setting.method {
-    case .profileCourier:
-      return profileCourierPricing
-    case .jumpFreighterService:
-      return servicePricing(
-        fallback: setting.service,
-        usesRush: setting.rushRequested,
-        originSystemID: resolvedHubSystems?.system(for: leg.origin),
-        destinationSystemID: resolvedHubSystems?.system(for: leg.destination)
-      )
-    case .selfJump:
-      guard !leg.touchesMain else {
-        return .unavailable(
-          DomainWarning(
-            code: "logistics.main-self-jump-unsupported",
-            message:
-              "A self-jump to or from the Main Hub is calculated only in Trade. Choose the Profile courier or a Jump Freighter service for this leg.",
-            severity: .blocking
-          )
-        )
-      }
-      return .selfJump
-    }
-  }
-
-  private var profileCourierPricing: LogisticsLegPricing {
-    guard let rate = effectiveISKPerCubicMeter else {
-      return .unavailable(
-        DomainWarning(
-          code: "logistics.missing-volume-rate",
-          message:
-            "Logistics is enabled, but the ISK per m³ rate is missing or invalid.",
-          severity: .blocking
-        )
-      )
-    }
-    guard let maximumVolume = effectiveMaximumContractVolumeM3 else {
-      return .unavailable(
-        DomainWarning(
-          code: "logistics.invalid-volume-limit",
-          message:
-            "Logistics is enabled, but the contract volume limit is invalid.",
-          severity: .blocking
-        )
-      )
-    }
-    return .contract(
-      LogisticsContractPricing(
-        iskPerCubicMeter: rate,
-        maximumContractVolumeM3: maximumVolume,
-        chargeMode: contractChargeMode
-      )
+    return routePricing(
+      mode: setting.effectiveMode,
+      usesRush: setting.rushRequested,
+      originSystemID: resolvedHubSystems?.system(for: leg.origin),
+      destinationSystemID: resolvedHubSystems?.system(for: leg.destination),
+      selfJump: selfJumpResolution(for: .hub(leg))
     )
   }
 
@@ -833,26 +813,55 @@ extension LogisticsConfiguration {
       .sorted(by: JumpFreighterServiceRoute.displayOrder)
   }
 
-  private func servicePricing(
-    fallback service: JumpFreighterServiceRate,
+  /// The resolved own Jump Freighter route of `key`; `nil` before resolution.
+  public func selfJumpResolution(for key: LogisticsLegKey) -> LogisticsSelfJumpResolution? {
+    resolvedSelfJumps?.last { $0.key == key }?.resolution
+  }
+
+  public func jumpPoint(for tradingLocationID: UUID) -> LogisticsJumpPoint? {
+    jumpPoints.last { $0.tradingLocationID == tradingLocationID }
+  }
+
+  public mutating func setJumpPoint(_ point: LogisticsJumpPoint?, for tradingLocationID: UUID) {
+    jumpPoints.removeAll { $0.tradingLocationID == tradingLocationID }
+    if let point { jumpPoints.append(point) }
+  }
+
+  /// Service route candidates of one route, cheapest chosen per cargo later.
+  public func servicePricing(
     usesRush: Bool,
     originSystemID: Int64?,
     destinationSystemID: Int64?
-  ) -> LogisticsLegPricing {
-    let matching = matchingServiceRoutes(
+  ) -> LogisticsContractPricing? {
+    let candidates = matchingServiceRoutes(
       originSystemID: originSystemID,
       destinationSystemID: destinationSystemID
-    )
-    let candidates = matching.compactMap {
-      $0.pricing(usesRush: usesRush, chargeMode: contractChargeMode)
+    ).compactMap { $0.pricing(usesRush: usesRush, chargeMode: contractChargeMode) }
+    guard let first = candidates.first else { return nil }
+    return first.withAlternatives(Array(candidates.dropFirst()))
+  }
+
+  private func routePricing(
+    mode: HubTransportMode,
+    usesRush: Bool,
+    originSystemID: Int64?,
+    destinationSystemID: Int64?,
+    selfJump: LogisticsSelfJumpResolution?
+  ) -> LogisticsLegPricing {
+    if mode != .selfJumpOnly,
+      let pricing = servicePricing(
+        usesRush: usesRush,
+        originSystemID: originSystemID,
+        destinationSystemID: destinationSystemID
+      )
+    {
+      return .contract(pricing)
     }
-    if let first = candidates.first {
-      return .contract(first.withAlternatives(Array(candidates.dropFirst())))
-    }
-    guard let rate = service.effectiveISKPerCubicMeter,
-      let collateralRate = service.effectiveCollateralRate,
-      let maximumVolume = service.effectiveMaximumContractVolumeM3
-    else {
+    if mode == .serviceOnly {
+      let matching = matchingServiceRoutes(
+        originSystemID: originSystemID,
+        destinationSystemID: destinationSystemID
+      )
       return .unavailable(
         serviceUnavailableWarning(
           usesRush: usesRush,
@@ -861,22 +870,14 @@ extension LogisticsConfiguration {
         )
       )
     }
-    return .contract(
-      LogisticsContractPricing(
-        iskPerCubicMeter: rate,
-        maximumContractVolumeM3: maximumVolume,
-        collateralRate: collateralRate,
-        provider: .jumpFreighterService,
-        chargeMode: contractChargeMode,
-        notice: usesRush
-          ? DomainWarning(
-            code: "logistics.jf-service-fallback-without-rush",
-            message:
-              "No matching Jump Freighter service route offers rush; the fallback prices apply without rush.",
-            severity: .information
-          ) : nil
-      )
-    )
+    switch selfJump {
+    case .tariff(let tariff)?:
+      return .selfJump(tariff)
+    case .unavailable(let warning)?:
+      return .unavailable(warning)
+    case nil:
+      return .unavailable(LogisticsSelfJumpWarning.unresolved())
+    }
   }
 
   private func serviceUnavailableWarning(
@@ -884,20 +885,11 @@ extension LogisticsConfiguration {
     hasRoutesWithoutRush: Bool,
     systemsKnown: Bool
   ) -> DomainWarning {
-    let activeRoutesExist = serviceRoutes.contains { $0.isActive }
-    if !activeRoutesExist {
-      return DomainWarning(
-        code: "logistics.jf-service-rate-missing",
-        message:
-          "The Jump Freighter service prices of this leg are incomplete in the logistics settings.",
-        severity: .blocking
-      )
-    }
     if !systemsKnown {
       return DomainWarning(
         code: "logistics.jf-service-hub-system-unknown",
         message:
-          "The solar system of a hub on this route is unknown, so no Jump Freighter service route can match, and the fallback prices are incomplete.",
+          "The solar system of a hub on this route is unknown, so no Jump Freighter service route can match.",
         severity: .blocking
       )
     }
@@ -905,14 +897,13 @@ extension LogisticsConfiguration {
       return DomainWarning(
         code: "logistics.jf-service-rush-route-missing",
         message:
-          "Rush is requested, but no matching Jump Freighter service route offers rush, and the fallback prices are incomplete.",
+          "Rush is requested, but no matching Jump Freighter service route offers rush.",
         severity: .blocking
       )
     }
     return DomainWarning(
       code: "logistics.jf-service-route-missing",
-      message:
-        "No active Jump Freighter service route matches this route, and the fallback prices are incomplete.",
+      message: "No active Jump Freighter service route matches this route.",
       severity: .blocking
     )
   }
@@ -927,29 +918,17 @@ extension LogisticsConfiguration {
     marketRoutes = routes
   }
 
-  /// Pricing from a comparison market to the Home Hub.
+  /// Pricing from a comparison market to the Home Hub, with the same rule
+  /// as a hub leg.
   public func marketRoutePricing(marketID: UUID) -> LogisticsLegPricing {
     let route = marketRoute(for: marketID)
-    switch route.method {
-    case .profileCourier:
-      return profileCourierPricing
-    case .jumpFreighterService:
-      return servicePricing(
-        fallback: route.service,
-        usesRush: route.rushRequested,
-        originSystemID: resolvedHubSystems?.markets[marketID],
-        destinationSystemID: resolvedHubSystems?.home
-      )
-    case .selfJump, nil:
-      return .unavailable(
-        DomainWarning(
-          code: "logistics.market-route-missing",
-          message:
-            "No transport route to the Home Hub is set for this market in the logistics settings.",
-          severity: .blocking
-        )
-      )
-    }
+    return routePricing(
+      mode: route.effectiveMode,
+      usesRush: route.rushRequested,
+      originSystemID: resolvedHubSystems?.markets[marketID],
+      destinationSystemID: resolvedHubSystems?.home,
+      selfJump: selfJumpResolution(for: .market(marketID))
+    )
   }
 }
 
