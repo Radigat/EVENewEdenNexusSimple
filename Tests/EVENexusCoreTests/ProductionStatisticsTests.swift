@@ -424,7 +424,10 @@ struct ProductionStatisticsTests {
     #expect(prices.averagesByDay.count == 4)
     // 30 days up to and including 30.10. are 01.10. to 30.10.; 30.09. is the
     // 31st day and stays outside.
-    let weighted: Double = 4 * 300 + 8 * 100 + 1_000 * 1
+    // Price × volume per day, summed in steps: one long literal expression
+    // exceeds the type-check time limit of Swift 6.1 on the CI runner.
+    let weightedTerms: [Double] = [4 * 300, 8 * 100, 1_000 * 1]
+    let weighted = weightedTerms.reduce(0, +)
     let lateEnd = Self.day("2026-10-30").addingTimeInterval(3_600)
     #expect(prices.volumeWeightedAverage(endingOn: lateEnd) == weighted / 401)
     // Up to 19.10.: 20.09. to 19.10., later days stay outside.
