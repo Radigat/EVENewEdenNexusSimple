@@ -223,7 +223,9 @@ Texte, Sortierungen und Berechnungen. Entscheidung:
   Abläufe“ in bisheriger Reihenfolge. Auswahl und Auswahlmarkierung (macOS)
   sind in beiden Stilen gleich.
 - Im HUD liegt hinter dem Detailbereich ein Raster (32 pt, Akzentfarbe sehr
-  schwach). Ansichten mit eigener Hintergrundfläche verdecken es dort.
+  schwach). Es füllt immer die ganze Detailspalte bis an den Fensterrand, auch
+  wenn eine Ansicht ihren Inhalt schmaler hält; graue Randstreifen gibt es nicht.
+  Ansichten mit eigener Hintergrundfläche verdecken es dort.
 - Im HUD steht über dem Titel jeder Ansicht die Bereichszeile mit Raute, etwa
   „◆ ÜBERSICHT“ über „Dashboard“; in Daten & Einstellungen über dem Titel jeder
   Unterseite („◆ SYSTEM“).
@@ -1676,6 +1678,11 @@ Planer-Änderung mitgepflegt (Regel in `AGENTS.md`).
   denselben Einkaufsorten (siehe dort). Komprimiertes Erz wird nur am Main Hub
   gekauft und daher nur geprüft, wenn er gewählt ist. Der Materialwert im BPC-Vertragsvergleich und die
   Bauplan-Auswahl im Baum rechnen weiter mit Main-Hub-Preisen.
+
+**Reaktionen: Seitenbreite** (Eigentümerentscheidung 29.11.2026): Der Inhalt
+der Reaktionsrentabilität steht in einer höchstens 1.500 Punkte breiten Spalte
+mittig in der Detailspalte, wie Dashboard und Nettowert. Der Scrollbereich füllt
+die ganze Detailspalte; Raster und Scrollbalken reichen bis an den Fensterrand.
 
 **Reaktionen: Kostenanalyse bis zu den Ursprungsmaterialien**
 (Eigentümerentscheidung 30.10.2026):

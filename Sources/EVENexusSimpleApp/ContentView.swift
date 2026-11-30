@@ -600,6 +600,9 @@ struct ContentView: View {
           }
         }
         .environment(\.navigationGroup, (selection ?? .dashboard).group)
+        // The canvas always covers the whole detail column, even when an
+        // area sizes itself narrower than the window (owner 29.11.2026).
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .nexusCanvasBackground()
       }
     }

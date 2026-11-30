@@ -8552,6 +8552,9 @@ struct ReactionsView: View {
       }
       .padding(DesignTokens.spacingLG)
       .frame(maxWidth: 1_500, alignment: .leading)
+      // Centred column; the scroll view itself fills the detail column so
+      // the grid and the scroller reach the window edges (owner 29.11.2026).
+      .frame(maxWidth: .infinity, alignment: .top)
     }
     .searchable(text: $searchText, prompt: "Search reactions or materials")
     .onAppear {
