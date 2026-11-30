@@ -994,5 +994,9 @@ Entscheide: [DECISIONS.md](Documentation/Consolidation/DECISIONS.md).
   `Documentation/PRODUCTION_BASIS.md` und `DECISIONS.md`. Offscreen-Ansicht der
   neuen Seite hell und dunkel geprüft. Nicht geprüft: laufende App mit echten
   Hubs, Charakteren, DOTLAN und gespeicherten Altdaten (Migration). Offen:
-  Abnahme durch den Eigentümer, auch der von Claude festgelegten Punkte;
-  Commit nur auf Auftrag.
+  Abnahme durch den Eigentümer, auch der von Claude festgelegten Punkte.
+- **Capitals (30.11.2026):** Abschnitt „Capitals“ auf der Logistikseite,
+  einheitlicher Hinweis in den Coalition-Hub-Chancen, Capital-Routen ab dem
+  Sprungpunkt eines Highsec-Hubs. Automatisch geprüft; nicht geprüft mit
+  echtem DOTLAN-Abruf und Charakteren. Offen: Abnahme; Commit nur auf
+  Auftrag.

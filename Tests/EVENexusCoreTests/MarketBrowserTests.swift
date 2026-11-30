@@ -2471,7 +2471,7 @@ struct MarketBrowserTests {
     )
     #expect(
       service.transport(for: carrier).warnings.map(\.code)
-        == ["capital-self-jump.contract-leg"]
+        == ["capital-self-jump.opportunity-unsupported"]
     )
     let incomplete = OpportunityCoalitionTransportBasis.jumpFreighterService(
       homeHub: .legacy(name: "Home Factory"),
@@ -2553,7 +2553,8 @@ struct MarketBrowserTests {
     )
     let courierCapital = courier.transport(for: carrier)
     #expect(courierCapital.cost == nil)
-    #expect(courierCapital.warnings.map(\.code) == ["capital-self-jump.disabled"])
+    // Capitals always jump on their own hull; only the Planner prices them.
+    #expect(courierCapital.warnings.map(\.code) == ["capital-self-jump.opportunity-unsupported"])
 
     let missing = OpportunityCoalitionTransportBasis.unavailable(
       homeHub: home,

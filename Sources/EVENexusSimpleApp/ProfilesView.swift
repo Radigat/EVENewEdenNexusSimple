@@ -1312,7 +1312,7 @@ struct LogisticsSettingsView: View {
         isOn: $logistics.jumpFreighter.isEnabled
       )
       Text(
-        "The own Jump Freighter serves every route without a matching service, or the routes set to own jump only. DOTLAN calculates each route automatically; fuel is the average of the four racial-isotope sell prices at the Main Hub. Every produced jump-capable capital jumps on its own along its DOTLAN route. Missing routes, skills or prices remain unavailable and never become 0 ISK."
+        "The own Jump Freighter serves every route without a matching service, or the routes set to own jump only. DOTLAN calculates each route automatically; fuel is the average of the four racial-isotope sell prices at the Main Hub. Missing routes, skills or prices remain unavailable and never become 0 ISK."
       )
       .appFont(.caption)
       .foregroundStyle(DesignTokens.textSecondary)
@@ -1389,6 +1389,9 @@ struct LogisticsSettingsView: View {
             .foregroundStyle(DesignTokens.caution)
         }
         LogisticsJumpPointsEditor(logistics: $logistics)
+      }
+      capitalsExplanation
+      if logistics.jumpFreighter.isEnabled {
         Link(
           "Open DOTLAN Jump Planner",
           destination: URL(string: "https://evemaps.dotlan.net/jump")!
@@ -1399,6 +1402,30 @@ struct LogisticsSettingsView: View {
       }
     }
   }
+
+  /// How produced capitals reach the Coalition Hub (owner request
+  /// 30.11.2026); shown also without an own Jump Freighter, because it
+  /// names that requirement.
+  private var capitalsExplanation: some View {
+    VStack(alignment: .leading, spacing: DesignTokens.spacingXS) {
+      Text("Capitals")
+        .appFont(.headline)
+      ForEach(Self.capitalRules.indices, id: \.self) { index in
+        Text(Self.capitalRules[index])
+          .appFont(.caption)
+          .foregroundStyle(DesignTokens.textSecondary)
+          .fixedSize(horizontal: false, vertical: true)
+      }
+    }
+    .padding(.top, DesignTokens.spacingXS)
+  }
+
+  private static let capitalRules: [LocalizedStringKey] = [
+    "• Built Jump Freighters, Carriers, Dreadnoughts, Force Auxiliaries, Supercarriers, Titans and Capital Industrial Ships are never cargo: every hull jumps on its own from the Home Hub to the Coalition Hub.",
+    "• DOTLAN calculates the route for that ship type and the jump pilot, from or to the jump point of a high-security hub, otherwise from the hub's own system. Fuel is the amount per hull times the hulls at the average of the four Main Hub isotope prices; a return flight is not included.",
+    "• This applies whatever rule the route Home → Coalition has, also when the remaining cargo uses a service route. It needs the own Jump Freighter switched on and an eligible pilot; otherwise the Coalition sale stays blocked.",
+    "• Capitals that may only be built in security 0.4 or lower cannot go to a high-security Main Hub. Coalition Hub opportunities show capitals without transport and profit; the Planner calculates them.",
+  ]
 
   @ViewBuilder
   private func locationContent(

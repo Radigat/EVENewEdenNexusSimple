@@ -71,7 +71,7 @@ struct InteractivePlannerWorkCoordinator: Sendable {
   }
 }
 
-private struct PlannerJumpFreighterRouteLoad: Sendable {
+struct PlannerJumpFreighterRouteLoad: Sendable {
   let route: Sourced<JumpRouteSnapshot>?
   let warnings: [DomainWarning]
   let capitalRoutes: [Int64: Sourced<CapitalJumpRouteSnapshot>]
@@ -1737,8 +1737,8 @@ final class RuntimeState {
         let configuredCoalitionHub = productionBasis.coalitionTradingLocation
         async let jumpFreighterRouteLoad = plannerJumpFreighterRouteLoad(
           configuration: productionBasis.logistics.jumpFreighter,
-          homeHub: configuredHomeHub?.location,
-          coalitionHub: configuredCoalitionHub?.location,
+          homeHub: configuredHomeHub,
+          coalitionHub: configuredCoalitionHub,
           capabilities: capabilities,
           capitalProducts: requestedSelfJumpCapitals
         )
@@ -2703,184 +2703,129 @@ final class RuntimeState {
     productionBasis.migrateLogisticsLayout(systemNames: names)
   }
 
-  private func plannerJumpFreighterRouteLoad(
+  /// Self-jump routes of produced capitals from the Home Hub to the Coalition
+  /// Hub. Cargo uses the resolved own Jump Freighter tariff since 29.11.2026;
+  /// capitals start and end like it: at the configured jump point of a
+  /// high-security hub, otherwise in the hub's own system (owner decision
+  /// 30.11.2026). Internal for `CapitalJumpPointTests`.
+  func plannerJumpFreighterRouteLoad(
     configuration: JumpFreighterLogisticsConfiguration,
-    homeHub: ProcurementLocation?,
-    coalitionHub: ProcurementLocation?,
+    homeHub: TradingLocationConfiguration?,
+    coalitionHub: TradingLocationConfiguration?,
     capabilities: [CharacterCapabilitySnapshot],
     capitalProducts: [CapitalSelfJumpProduct]
   ) async -> PlannerJumpFreighterRouteLoad {
-    guard configuration.isEnabled else { return .notRequired }
-    guard let homeHub, let coalitionHub else {
-      return jumpFreighterRouteUnavailable(
-        code: "jump-freighter.hubs-not-configured",
-        message:
-          "Home Hub and Coalition Hub must both be configured before a Jump Freighter route can be calculated."
-      )
+    guard configuration.isEnabled, !capitalProducts.isEmpty,
+      let homeHub, let coalitionHub,
+      !homeHub.location.representsSameLocation(as: coalitionHub.location)
+    else { return .notRequired }
+    let systemIDs = Set(
+      [homeHub.location.solarSystemID, coalitionHub.location.solarSystemID].compactMap { $0 }
+    )
+    let securities = await solarSystemSearch.securityStatuses(for: systemIDs).value ?? [:]
+    let endpoints: (origin: String, destination: String)
+    switch (
+      await selfJumpEndpoint(homeHub, basis: productionBasis, securities: securities),
+      await selfJumpEndpoint(coalitionHub, basis: productionBasis, securities: securities)
+    ) {
+    case (.failure(let failure), _), (_, .failure(let failure)):
+      return capitalRoutesUnavailable(capitalProducts, warning: failure.warning)
+    case (.success(let start), .success(let end)):
+      endpoints = (start.name, end.name)
     }
-    guard !homeHub.representsSameLocation(as: coalitionHub) else {
-      return .notRequired
-    }
-    guard let originSystemID = homeHub.solarSystemID,
-      let destinationSystemID = coalitionHub.solarSystemID
-    else {
-      return jumpFreighterRouteUnavailable(
-        code: "jump-freighter.system-unresolved",
-        message:
-          "The solar system of the Home Hub or Coalition Hub is unresolved. DOTLAN routing was not attempted."
-      )
-    }
-    do {
-      async let origin = solarSystemSearch.details(systemID: originSystemID)
-      async let destination = solarSystemSearch.details(
-        systemID: destinationSystemID
-      )
-      let systems = try await (origin, destination)
-      var jumpFreighterRoute: Sourced<JumpRouteSnapshot>?
-      var jumpFreighterWarnings: [DomainWarning] = []
-      if let pilot = JumpFreighterPilotSelector.select(
-        configuration: configuration,
-        capabilities: capabilities
-      ) {
+
+    var capitalRoutes: [Int64: Sourced<CapitalJumpRouteSnapshot>] = [:]
+    var capitalWarnings: [DomainWarning] = []
+    if let capitalPilot = CapitalJumpPilotSelector.select(
+      configuration: configuration,
+      capabilities: capabilities
+    ) {
+      for product in capitalProducts {
         do {
-          let request = JumpRouteRequest(
-            originSystemName: systems.0.name,
-            destinationSystemName: systems.1.name,
-            hull: configuration.hull,
-            pilot: pilot
+          guard product.routeClass != nil else {
+            throw DOTLANJumpRouteError.invalidFixedRoute
+          }
+          let request = CapitalJumpRouteRequest(
+            originSystemName: endpoints.origin,
+            destinationSystemName: endpoints.destination,
+            capitalTypeID: product.typeID,
+            capitalName: product.name,
+            pilot: capitalPilot
           )
-          // Automatic DOTLAN route; fixed profiles are no longer used
-          // (owner decision 29.11.2026).
           let route = try await dotlanJumpRouteService.route(for: request)
-          jumpFreighterRoute = Sourced(
+          capitalRoutes[product.typeID] = Sourced(
             state: .fresh,
             value: route,
             source: route.source,
             diagnostics: []
           )
         } catch {
-          let unavailable = jumpFreighterRouteUnavailable(
-            code: "jump-freighter.dotlan-unavailable",
-            message:
-              "DOTLAN did not return a verifiable Jump Freighter route. Coalition Hub transport remains unavailable rather than being treated as 0 ISK."
+          let source = SourceIdentity(
+            provider: "DOTLAN EveMaps",
+            version: CapitalJumpRouteSnapshot.providerVersion
           )
-          jumpFreighterRoute = unavailable.route
-          jumpFreighterWarnings = unavailable.warnings
-        }
-      } else {
-        let unavailable = jumpFreighterRouteUnavailable(
-          code: "jump-freighter.pilot-unavailable",
-          message:
-            configuration.pilotCharacterID == nil
-            ? "No eligible character with a fresh synchronized Jump Freighter skill snapshot is available."
-            : "The selected Jump Freighter pilot is missing, stale or not eligible."
-        )
-        jumpFreighterRoute = unavailable.route
-        jumpFreighterWarnings = unavailable.warnings
-      }
-
-      var capitalRoutes: [Int64: Sourced<CapitalJumpRouteSnapshot>] = [:]
-      var capitalWarnings: [DomainWarning] = []
-      if !capitalProducts.isEmpty {
-        if let capitalPilot = CapitalJumpPilotSelector.select(
-          configuration: configuration,
-          capabilities: capabilities
-        ) {
-          for product in capitalProducts {
-            do {
-              guard product.routeClass != nil else {
-                throw DOTLANJumpRouteError.invalidFixedRoute
-              }
-              let request = CapitalJumpRouteRequest(
-                originSystemName: systems.0.name,
-                destinationSystemName: systems.1.name,
-                capitalTypeID: product.typeID,
-                capitalName: product.name,
-                pilot: capitalPilot
-              )
-              let route = try await dotlanJumpRouteService.route(for: request)
-              capitalRoutes[product.typeID] = Sourced(
-                state: .fresh,
-                value: route,
-                source: route.source,
-                diagnostics: []
-              )
-            } catch {
-              let source = SourceIdentity(
-                provider: "DOTLAN EveMaps",
-                version: CapitalJumpRouteSnapshot.providerVersion
-              )
-              capitalRoutes[product.typeID] = Sourced(
-                state: .unavailable,
-                value: nil,
-                source: source,
-                diagnostics: ["capital-self-jump.dotlan-unavailable"]
-              )
-              capitalWarnings.append(
-                DomainWarning(
-                  code:
-                    "capital-self-jump.dotlan-unavailable.\(product.typeID)",
-                  message:
-                    "DOTLAN did not return a verifiable self-jump route for one produced capital. The hull remains excluded from Jump Freighter cargo and its Coalition Hub transport cost remains unavailable.",
-                  severity: .blocking,
-                  source: source
-                )
-              )
-            }
-          }
-        } else {
+          capitalRoutes[product.typeID] = Sourced(
+            state: .unavailable,
+            value: nil,
+            source: source,
+            diagnostics: ["capital-self-jump.dotlan-unavailable"]
+          )
           capitalWarnings.append(
             DomainWarning(
-              code: "capital-self-jump.pilot-unavailable",
+              code:
+                "capital-self-jump.dotlan-unavailable.\(product.typeID)",
               message:
-                configuration.pilotCharacterID == nil
-                ? "No character with fresh synchronized jump-range skills is available for the produced capital self-jumps."
-                : "The selected jump pilot is missing, stale or has no synchronized jump-range skill.",
-              severity: .blocking
+                "DOTLAN did not return a verifiable self-jump route for one produced capital. The hull remains excluded from Jump Freighter cargo and its Coalition Hub transport cost remains unavailable.",
+              severity: .blocking,
+              source: source
             )
           )
         }
       }
-      return PlannerJumpFreighterRouteLoad(
-        route: jumpFreighterRoute,
-        warnings: jumpFreighterWarnings,
-        capitalRoutes: capitalRoutes,
-        capitalWarnings: capitalWarnings
-      )
-    } catch {
-      return jumpFreighterRouteUnavailable(
-        code: "jump-freighter.dotlan-unavailable",
-        message:
-          "DOTLAN did not return a verifiable Jump Freighter route. Coalition Hub transport remains unavailable rather than being treated as 0 ISK."
+    } else {
+      capitalWarnings.append(
+        DomainWarning(
+          code: "capital-self-jump.pilot-unavailable",
+          message:
+            configuration.pilotCharacterID == nil
+            ? "No character with fresh synchronized jump-range skills is available for the produced capital self-jumps."
+            : "The selected jump pilot is missing, stale or has no synchronized jump-range skill.",
+          severity: .blocking
+        )
       )
     }
+    return PlannerJumpFreighterRouteLoad(
+      route: nil,
+      warnings: [],
+      capitalRoutes: capitalRoutes,
+      capitalWarnings: capitalWarnings
+    )
   }
 
-  private func jumpFreighterRouteUnavailable(
-    code: String,
-    message: String
+  /// Every produced capital stays unavailable with the endpoint's reason,
+  /// e.g. a high-security hub without a jump point.
+  private func capitalRoutesUnavailable(
+    _ products: [CapitalSelfJumpProduct],
+    warning: DomainWarning
   ) -> PlannerJumpFreighterRouteLoad {
     let source = SourceIdentity(
       provider: "DOTLAN EveMaps",
-      version: JumpRouteSnapshot.providerVersion
+      version: CapitalJumpRouteSnapshot.providerVersion
     )
-    return PlannerJumpFreighterRouteLoad(
-      route: Sourced(
+    var routes: [Int64: Sourced<CapitalJumpRouteSnapshot>] = [:]
+    for product in products {
+      routes[product.typeID] = Sourced(
         state: .unavailable,
         value: nil,
         source: source,
-        diagnostics: [code]
-      ),
-      warnings: [
-        DomainWarning(
-          code: code,
-          message: message,
-          severity: .blocking,
-          source: source
-        )
-      ],
-      capitalRoutes: [:],
-      capitalWarnings: []
+        diagnostics: [warning.code]
+      )
+    }
+    return PlannerJumpFreighterRouteLoad(
+      route: nil,
+      warnings: [],
+      capitalRoutes: routes,
+      capitalWarnings: [warning]
     )
   }
 

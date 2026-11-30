@@ -2747,6 +2747,16 @@ public enum OpportunityCoalitionTransportBasis: Codable, Sendable {
     }
   }
 
+  /// A self-jumping capital jumps on its own hull whatever the route rule
+  /// (owner decision 29.11.2026). Its hull-specific route and fuel exist only
+  /// in the Planner, so the list keeps transport and profit unavailable.
+  static let capitalCalculatedInPlanner = DomainWarning(
+    code: "capital-self-jump.opportunity-unsupported",
+    message:
+      "This capital self-jumps to the Coalition Hub. Its hull-specific DOTLAN route and fuel are calculated in the Planner; the opportunity list keeps its transport and profit unavailable.",
+    severity: .blocking
+  )
+
   /// Home → Coalition cost for one row's complete output.
   public func transport(
     for row: ManufacturingOpportunityRow
@@ -2766,19 +2776,7 @@ public enum OpportunityCoalitionTransportBasis: Codable, Sendable {
     case .unavailable(_, let code, let message):
       return (nil, [DomainWarning(code: code, message: message, severity: .blocking)])
     case .courier(let homeHub, let coalitionHub, let rate, let maximumVolume):
-      if selfJumps {
-        return (
-          nil,
-          [
-            DomainWarning(
-              code: "capital-self-jump.disabled",
-              message:
-                "At least one produced capital must self-jump from the Home Hub to the Coalition Hub. Enable jump logistics to calculate its DOTLAN route and fuel; the hull is not treated as courier cargo.",
-              severity: .blocking
-            )
-          ]
-        )
-      }
+      if selfJumps { return (nil, [Self.capitalCalculatedInPlanner]) }
       let result = LogisticsCostCalculator.calculateLegs(
         kind: .outboundProducts,
         origin: homeHub.name,
@@ -2792,19 +2790,7 @@ public enum OpportunityCoalitionTransportBasis: Codable, Sendable {
       let total = result.legs.reduce(0) { $0 + $1.roundedCharge }
       return total.isFinite && total >= 0 ? (total, result.warnings) : (nil, result.warnings)
     case .jumpFreighterService(let homeHub, let coalitionHub, let rate):
-      if selfJumps {
-        return (
-          nil,
-          [
-            DomainWarning(
-              code: "capital-self-jump.contract-leg",
-              message:
-                "At least one produced capital must self-jump from the Home Hub to the Coalition Hub. The Home → Coalition leg uses a Jump Freighter service, so the hull is not treated as service cargo.",
-              severity: .blocking
-            )
-          ]
-        )
-      }
+      if selfJumps { return (nil, [Self.capitalCalculatedInPlanner]) }
       guard let iskPerCubicMeter = rate.effectiveISKPerCubicMeter,
         let collateralRate = rate.effectiveCollateralRate,
         let maximumVolume = rate.effectiveMaximumContractVolumeM3
@@ -2838,26 +2824,7 @@ public enum OpportunityCoalitionTransportBasis: Codable, Sendable {
       let total = result.legs.reduce(0) { $0 + $1.roundedCharge }
       return total.isFinite && total >= 0 ? (total, result.warnings) : (nil, result.warnings)
     case .contract(let homeHub, let coalitionHub, let pricing):
-      if selfJumps {
-        return (
-          nil,
-          [
-            pricing.provider == .profileCourier
-              ? DomainWarning(
-                code: "capital-self-jump.disabled",
-                message:
-                  "At least one produced capital must self-jump from the Home Hub to the Coalition Hub. Enable jump logistics to calculate its DOTLAN route and fuel; the hull is not treated as courier cargo.",
-                severity: .blocking
-              )
-              : DomainWarning(
-                code: "capital-self-jump.contract-leg",
-                message:
-                  "At least one produced capital must self-jump from the Home Hub to the Coalition Hub. The Home → Coalition leg uses a Jump Freighter service, so the hull is not treated as service cargo.",
-                severity: .blocking
-              )
-          ]
-        )
-      }
+      if selfJumps { return (nil, [Self.capitalCalculatedInPlanner]) }
       let result = LogisticsCostCalculator.calculateLegs(
         kind: .outboundProducts,
         origin: homeHub.name,
@@ -2870,19 +2837,7 @@ public enum OpportunityCoalitionTransportBasis: Codable, Sendable {
       let total = result.legs.reduce(0) { $0 + $1.roundedCharge }
       return total.isFinite && total >= 0 ? (total, result.warnings) : (nil, result.warnings)
     case .jumpFreighter(_, let configuration, let route, let isotopeMarket):
-      if selfJumps {
-        return (
-          nil,
-          [
-            DomainWarning(
-              code: "capital-self-jump.opportunity-unsupported",
-              message:
-                "This capital self-jumps to the Coalition Hub. Its hull-specific DOTLAN route and fuel are calculated in the Planner; the opportunity list keeps its transport and profit unavailable.",
-              severity: .blocking
-            )
-          ]
-        )
-      }
+      if selfJumps { return (nil, [Self.capitalCalculatedInPlanner]) }
       let result = JumpFreighterLogisticsCalculator.calculate(
         configuration: configuration,
         route: route,

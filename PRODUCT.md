@@ -2240,9 +2240,9 @@ jede Rolle hat eigenen Zustand und eigene Dateien. Ein Abbruch beendet beide.
 
   Der Gewinn ist dann ebenfalls nicht verfügbar und wird nie 0.
 - **Capitals:** Sie dürfen am Coalition Hub verkauft werden. Ein selbstspringendes
-  Capital bleibt ohne eigenen Jump Freighter (Pilot) blockiert. Sonst wird es in der
-  Chancenliste ausdrücklich nicht gerechnet, weil seine rumpfspezifische Route
-  der Planner bestimmt.
+  Capital wird in der Chancenliste unabhängig von der Streckenregel nicht
+  gerechnet: Transport und Gewinn bleiben mit dem Hinweis unverfügbar, dass
+  Route und Treibstoff je Rumpf der Planer rechnet.
 - **Fehler:** Fehlender Scope oder ACL-Zugriff bleibt sichtbar unverfügbar und
   verändert weder Main- noch Home-Ergebnisse.
 - **Strukturmärkte (Home und Coalition):** Ist der Hub eine Spielerstruktur,
@@ -3407,8 +3407,10 @@ angewendeten Mindestpreis und Rush; eigene Flüge zeigen Route, Flüge,
 Isotope und Kosten je Herkunft. Der Hauptschalter schaltet alle
 Transportkosten des Planners ein oder aus. Dieselben Regeln gelten für den
 Main-→-Home-Transport der Reaktionen. Ein selbstspringendes Capital springt
-immer auf eigenem Rumpf, auch wenn die übrige Fracht per Service-Route fährt;
-ohne eigenen Jump Freighter (Pilot) bleibt es blockiert.
+immer auf eigenem Rumpf, auch wenn die übrige Fracht per Service-Route fährt,
+bei einem Highsec-Hub ab bzw. bis zu dessen Sprungpunkt (siehe
+[Capitals](#logistik-strecken-services-und-eigene-sprünge)); ohne eigenen Jump
+Freighter (Pilot) bleibt es blockiert.
 
 ### Logistik: Strecken, Services und eigene Sprünge
 
@@ -3437,7 +3439,7 @@ entfallen.
      (siehe [JF-Service-Routen](#jf-service-routen)).
   3. **Eigene Sprünge:** „Eigener Jump Freighter vorhanden“, Rumpf, Pilot
      und nutzbare Ladung; **Sprungpunkte** je Highsec-Markt (Main Hub und
-     Vergleichsmärkte).
+     Vergleichsmärkte); Abschnitt **Capitals** mit den Regeln unten.
 - **Regel je Strecke:**
   - **Automatik** (Standard): die günstigste passende aktive Service-Route,
     sonst der eigene Jump Freighter. Ein Service geht vor, auch wenn der
@@ -3456,7 +3458,21 @@ entfallen.
   ohne Sprungpunkt ist für eigene Sprünge unverfügbar. Ist der
   Sicherheitsstatus nicht abrufbar, versucht die App die direkte Route;
   scheitert sie, steht „nicht verfügbar“ mit Grund.
-- **Capitals:** springen weiter automatisch je Rumpf mit der DOTLAN-Route.
+- **Capitals** (Eigentümerentscheid 30.11.2026 zum Sprungpunkt):
+  - Gebaute Jump Freighter, Carrier, Dreadnoughts, Force Auxiliaries,
+    Supercarrier, Titans und Capital Industrial Ships sind nie Fracht. Jeder
+    Rumpf springt selbst vom Home Hub zum Coalition Hub; andere Strecken
+    rechnen keine Capital-Sprünge.
+  - DOTLAN rechnet die Route je Schiffstyp mit dem Sprungpiloten, nach
+    derselben Endpunktregel wie die Fracht: Sprungpunkt eines Highsec-Hubs,
+    sonst das System des Hubs; ein Highsec-Hub ohne Sprungpunkt lässt die
+    Capital-Route mit Grund unverfügbar. Treibstoff = Menge je Rumpf × Rümpfe
+    zum Mittel der vier Main-Hub-Isotopenpreise, ohne Rückflug.
+  - Das gilt unabhängig von der Regel der Strecke Home → Coalition, auch wenn
+    die übrige Fracht per Service-Route fährt. Ohne eigenen Jump Freighter
+    oder geeigneten Piloten bleibt der Coalition-Verkauf gesperrt.
+  - Die Logistikseite erklärt das im Abschnitt **Capitals** unter
+    „Eigene Sprünge“.
 - **Hub-Chancen:** Liegt die Anlage nicht am Home Hub, entsteht kein
   zusätzlicher Transport, sondern ein Hinweis.
 - **Übernahme alter Einstellungen:** Beim Start wandelt die App vollständige
@@ -3553,8 +3569,9 @@ Die App löst die Sonnensysteme der Hubs über CCP ESI auf. Frachtflüge und
 selbstspringende Capitals (Jump Freighter, Carrier, Dreadnought, Force
 Auxiliary, Supercarrier, Titan, Capital Industrial) nutzen seit 29.11.2026
 immer die automatische DOTLAN-Route für das tatsächliche Schiff und den
-gewählten Piloten. Feste Sprungroutenprofile werden nicht mehr gepflegt und
-nicht mehr genutzt; gespeicherte Profile bleiben lesbar.
+gewählten Piloten, bei einem Highsec-Hub ab oder bis zu dessen Sprungpunkt
+(seit 30.11.2026 auch für Capitals). Feste Sprungroutenprofile werden nicht
+mehr gepflegt und nicht mehr genutzt; gespeicherte Profile bleiben lesbar.
 
 Eine DOTLAN-Seite, die sich zu einer Route auswerten ließ, gilt während der
 App-Laufzeit höchstens 24 Stunden (Eigentümerentscheid 03.11.2026). Der

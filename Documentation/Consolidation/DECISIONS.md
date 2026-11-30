@@ -1516,3 +1516,27 @@ Bei der Umsetzung zusätzlich von Claude festgelegt:
 
 Herkunft: ersetzt die Etappenwahl vom 27.10.2026 (Profil-Kurier, selbst
 springen, JF-Service) und die Ersatzwerte vom 28.11.2026.
+
+### Ergänzung 30.11.2026: Capitals in der Logistik
+
+Anlass: Frage des Eigentümers, wie Capitals vom Home Hub zum Coalition Hub
+gesprungen werden; die Logistikseite erklärte das nicht. Beim Nachsehen fielen
+drei Lücken auf: keine Erklärung auf der Seite, ein überholter Hinweis in den
+Coalition-Hub-Chancen („Etappe nutzt einen JF-Service, darum keine Fracht“)
+und Capital-Routen ohne Sprungpunkt.
+
+Eigentümerentscheid (Rückfrage „alles drei“):
+
+- Die Logistikseite erhält unter „Eigene Sprünge“ einen Abschnitt
+  „Capitals“.
+- Die Coalition-Hub-Chancen nennen für Capitals unabhängig von der
+  Streckenregel denselben Grund: Route und Treibstoff je Rumpf rechnet der
+  Planer, die Liste lässt Transport und Gewinn unverfügbar.
+- Capital-Routen Home → Coalition nutzen dieselbe Endpunktregel wie die
+  Fracht: Sprungpunkt eines Highsec-Hubs, sonst das System des Hubs; ein
+  Highsec-Hub ohne Sprungpunkt lässt die Capital-Route mit Grund unverfügbar.
+
+Von Claude festgelegt: Der Planer lädt keine eigene DOTLAN-Frachtroute
+Home → Coalition mehr; die Fracht rechnet seit 29.11.2026 mit dem
+aufgelösten Tarif, der Abruf war ohne Wirkung. Der Abschnitt nennt nur
+Schiffsgruppen, keine einzelnen Schiffsnamen.

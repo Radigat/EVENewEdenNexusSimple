@@ -427,6 +427,12 @@ resolvable hub system stay stored. The Profile courier fields, fixed route
 profiles and `method` stay decodable and are no longer read for pricing.
 Produced self-jumping capitals always jump on their own hull along the
 automatic DOTLAN route, also when the remaining cargo uses a service route.
+Since 30.11.2026 the capital route Home Hub → Coalition Hub uses the same
+endpoint rule as cargo (`LogisticsSelfJumpEndpoint.decide`): a high-security
+hub without a jump point leaves every capital route unavailable with
+`logistics.jump-point-missing`. Coalition Hub opportunities never price a
+capital and keep transport and profit unavailable
+(`capital-self-jump.opportunity-unsupported`) whatever the route rule.
 
 ### Jump logistics to the Coalition Hub
 
@@ -450,8 +456,9 @@ back to 0 ISK or to an unrelated service price.
 Since 29.11.2026 cargo flights and self-jumping capitals (Jump Freighter,
 Carrier, Dreadnought, Force Auxiliary, Supercarrier, Titan, Capital
 Industrial) always use the automatic DOTLAN route for the actual hull and the
-selected pilot. Fixed route profiles and their class assignments stay
-decodable but are neither edited nor used.
+selected pilot, starting or ending at the jump point of a high-security hub.
+Fixed route profiles and their class assignments stay decodable but are
+neither edited nor used.
 
 The owner-configured usable cargo capacity defaults to an explicit planning
 assumption of 350,000 m³. Outgoing products are allocated in whole quantities
