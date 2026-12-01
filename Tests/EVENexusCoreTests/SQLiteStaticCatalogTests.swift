@@ -728,6 +728,33 @@ struct SQLiteStaticCatalogTests {
   }
 
   @Test
+  func manufacturingProductsMapEachBlueprintToItsFirstResolvedProduct()
+    async throws
+  {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(
+      "eve-simple-blueprint-products-\(UUID().uuidString)",
+      isDirectory: true
+    )
+    defer { try? FileManager.default.removeItem(at: root) }
+    let catalog = SQLiteStaticCatalog(rootURL: root)
+    _ = try await catalog.activate(try definitionFixture(build: 9))
+
+    let products = try await catalog.manufacturingProducts(
+      blueprintTypeIDs: [100, 101, 611, 612, 613, 9_999]
+    )
+
+    // SDE sort order decides, not insertion order; both twin blueprints keep
+    // their own output quantity; the reaction formula and unknown IDs stay out.
+    #expect(products[611] == BlueprintProduct(typeID: 601, quantity: 100, probability: nil))
+    #expect(products[612] == BlueprintProduct(typeID: 602, quantity: 1, probability: nil))
+    #expect(products[613] == BlueprintProduct(typeID: 602, quantity: 2, probability: nil))
+    #expect(products[100]?.typeID == 1)
+    #expect(products[101] == nil)
+    #expect(products[9_999] == nil)
+    #expect(products.count == 4)
+  }
+
+  @Test
   func completeDefinitionsAreReusedUntilTheActiveCatalogChanges()
     async throws
   {

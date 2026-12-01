@@ -468,7 +468,7 @@ struct NetWorthView: View {
         if excluded > 0 {
           Text(
             AppLocalization.format(
-              "%lld BPC stacks without contract price", Int64(excluded)
+              "%lld BPC stacks without plausible contract price", Int64(excluded)
             )
           )
             .appFont(.caption2)
@@ -967,7 +967,7 @@ struct NetWorthView: View {
           systemImage: "doc.text"
         )
         Label(
-          "Blueprint copies (BPC) use the lowest price per run of public single-BPC Contracts for the same blueprint, multiplied by the remaining runs. Copies without such a Contract offer remain unvalued and are listed separately.",
+          "Blueprint copies (BPC) use the lowest price per run of public single-BPC Contracts for the same blueprint, multiplied by the remaining runs. Offers above the market value of one run's product are ignored as implausible. Copies without a plausible Contract offer remain unvalued and are listed separately.",
           systemImage: "doc.on.doc"
         )
         Label(
@@ -1476,7 +1476,7 @@ struct NetWorthView: View {
     if character.excludedBlueprintCopyCount > 0 {
       warnings.append(
         AppLocalization.format(
-          "%lld BPC stacks without contract price",
+          "%lld BPC stacks without plausible contract price",
           Int64(character.excludedBlueprintCopyCount)
         )
       )

@@ -984,6 +984,49 @@ public actor SQLiteStaticCatalog: IndustryCatalogQuerying,
     return result
   }
 
+  /// First resolved manufacturing product of each blueprint type, in SDE
+  /// order, with its output quantity per run. Blueprints without a resolved
+  /// manufacturing product (for example reaction formulas) are omitted.
+  public func manufacturingProducts(
+    blueprintTypeIDs: Set<Int64>
+  ) async throws -> [Int64: BlueprintProduct] {
+    let orderedIDs = blueprintTypeIDs.filter { $0 > 0 }.sorted()
+    guard !orderedIDs.isEmpty else { return [:] }
+    let database = try activeDatabase()
+    var result: [Int64: BlueprintProduct] = [:]
+    result.reserveCapacity(orderedIDs.count)
+    for start in stride(from: 0, to: orderedIDs.count, by: 500) {
+      try Task.checkCancellation()
+      let end = min(start + 500, orderedIDs.count)
+      let acceptedIDs = orderedIDs[start..<end]
+        .map(String.init)
+        .joined(separator: ",")
+      let rows = try database.rows(
+        """
+        SELECT blueprint_type_id, item_type_id, quantity
+        FROM blueprint_products
+        WHERE blueprint_type_id IN (\(acceptedIDs))
+          AND activity = 'manufacturing' AND resolved = 1 AND quantity > 0
+        ORDER BY blueprint_type_id, sort_order
+        """
+      )
+      for row in rows {
+        guard row.count == 3,
+          let blueprintTypeID = Int64(row[0] ?? ""),
+          let productTypeID = Int64(row[1] ?? ""),
+          let quantity = Int64(row[2] ?? ""),
+          result[blueprintTypeID] == nil
+        else { continue }
+        result[blueprintTypeID] = BlueprintProduct(
+          typeID: productTypeID,
+          quantity: quantity,
+          probability: nil
+        )
+      }
+    }
+    return result
+  }
+
   public func packagedVolume(typeID: Int64) async throws -> Double? {
     let database = try activeDatabase()
     let row = try database.singleRow(

@@ -1033,3 +1033,22 @@ Entscheide: [DECISIONS.md](Documentation/Consolidation/DECISIONS.md).
   entfallen; implementiert und automatisch geprüft.
 - **Offen:** Sichtprüfung mit echten Orders, Live-Abruf gegen ESI,
   Eigentümerabnahme der von Claude festgelegten Punkte.
+
+## Nettowert: plausible BPC-Vertragspreise (01.12.2026)
+
+Beschreibung: [PRODUCT.md](PRODUCT.md), Abschnitt Nettowert (BPC);
+Entscheide: [DECISIONS.md](Documentation/Consolidation/DECISIONS.md).
+
+- **Anlass:** Sprung des Nettowerts am 29./30.11.2026 um etwa 200 Mrd. ISK
+  durch BPC-Verträge mit Fantasiepreisen (Augoror Navy Issue, Astero,
+  Phantasm); kein Code-Fehler.
+- **Eigentümerentscheid (01.12.2026):** BPC-Angebote über dem Marktwert des
+  Produkts eines Runs zählen nicht; ohne plausibles Angebot bleibt die Kopie
+  unbewertet.
+- **Implementiert:** `SQLiteStaticCatalog.manufacturingProducts`,
+  Obergrenze in `DashboardBlueprintValuationBuilder`, Bewertungsregel `…-v5`,
+  Hinweistexte angepasst.
+- **Automatisch geprüft:** siehe `dev-diary.md` (01.12.2026).
+- **Offen:** neuer Messpunkt in der laufenden App, Eigentümerabnahme; die
+  Messpunkte vom 29. und 30.11.2026 bleiben unverändert (Löschen nur durch
+  den Eigentümer).

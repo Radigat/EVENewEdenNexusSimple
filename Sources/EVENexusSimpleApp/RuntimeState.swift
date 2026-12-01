@@ -4944,6 +4944,7 @@ final class RuntimeState {
       industrySystemIndices = await loadIndustrySystemIndices()
     }
     var copyOffers: [Int64: [PublicContractSearchResult]] = [:]
+    var copyProducts: [Int64: BlueprintProduct] = [:]
     if !copyTypeIDs.isEmpty,
       publicContractStoreState == .ready,
       let publicContractIndexer
@@ -4953,6 +4954,11 @@ final class RuntimeState {
           typeIDs: copyTypeIDs,
           limitPerType: 500
         ).offers) ?? [:]
+      // The product of one run bounds a plausible copy price per run.
+      copyProducts =
+        (try? await catalog.manufacturingProducts(
+          blueprintTypeIDs: copyTypeIDs
+        )) ?? [:]
     }
     return DashboardBlueprintValuationBuilder.build(
       inputs: inputs,
@@ -4963,7 +4969,8 @@ final class RuntimeState {
         materialFacility: researchFacilityContext(activity: .materialEfficiency),
         timeFacility: researchFacilityContext(activity: .timeEfficiency)
       ),
-      copyOffers: copyOffers
+      copyOffers: copyOffers,
+      copyProducts: copyProducts
     )
   }
 

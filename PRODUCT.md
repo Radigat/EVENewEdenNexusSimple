@@ -697,9 +697,13 @@ unbewertet und sichtbar unvollständig.
   Posten, keine Gegenposten) desselben Bauplantyps aus dem lokalen
   Vertragsindex bewertet, multipliziert mit den verbleibenden Runs des eigenen
   Datensatzes. Der ESI-Preis des Bauplantyps wird für Kopien nie verwendet.
-  Kopien ohne Runs oder ohne solches Angebot bleiben unbewertet und erscheinen
-  als „BPC-Stapel ohne Vertragspreis“; sie machen die Summe wie bisher nicht
-  unvollständig.
+  Ein Angebot zählt nur, wenn sein Preis je Run nicht über dem Marktwert des
+  Produkts eines Runs liegt (ESI Average Price des Produkts, Adjusted Price als
+  Fallback, mal SDE-Ausstoß je Fertigungs-Run). Teurere Angebote gelten als
+  unplausibel und werden ignoriert. Ohne Produktpreis gilt die Regel ohne
+  diese Grenze. Kopien ohne Runs oder ohne plausibles Angebot bleiben
+  unbewertet und erscheinen als „BPC-Stapel ohne plausiblen Vertragspreis“;
+  sie machen die Summe wie bisher nicht unvollständig.
 
 Die Charaktertabelle zeigt BPO- und BPC-Anteil je Charakter unter dem Namen.
 Ihre Spalten haben feste Breiten, damit Kopf und Zeilen unabhängig von der

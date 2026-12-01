@@ -432,7 +432,7 @@ struct NetWorthBlueprintValuationTests {
       abs((character.assetValue ?? 0) - (researchedOriginal + packagedOriginals + copy)) < 0.001)
     // The unresolved single blueprint keeps the snapshot partial.
     #expect(!character.isComplete)
-    #expect(snapshot.valuationPolicy.hasSuffix("v4"))
+    #expect(snapshot.valuationPolicy.hasSuffix("v5"))
     let decoded = try JSONDecoder().decode(
       DashboardWealthSnapshot.self, from: JSONEncoder().encode(snapshot))
     #expect(decoded == snapshot)
@@ -494,6 +494,83 @@ struct NetWorthBlueprintValuationTests {
     ])
     #expect(price == 100)
     #expect(DashboardBlueprintValuationBuilder.lowestCopyRunPrice([bundle, original]) == nil)
+  }
+
+  @Test
+  func copyRunPriceIgnoresOffersAboveTheProductValueOfOneRun() {
+    // Case of 29.11.2026: a single-run Augoror Navy Issue BPC listed for
+    // 20 B ISK while the ship is worth about 41.7 M ISK.
+    let outlier = offer(contractID: 30, typeID: 901, runs: 1, price: 20_000_000_000)
+    let fair = offer(contractID: 31, typeID: 901, runs: 1, price: 27_000_000)
+    let ceiling = 41_700_000.0
+    #expect(
+      DashboardBlueprintValuationBuilder.lowestCopyRunPrice([outlier, fair], ceiling: ceiling)
+        == 27_000_000)
+    // Only implausible offers: the copy stays unvalued instead of 20 B ISK.
+    #expect(
+      DashboardBlueprintValuationBuilder.lowestCopyRunPrice([outlier], ceiling: ceiling) == nil)
+    // An offer exactly at the product value is still plausible.
+    let atCeiling = offer(contractID: 32, typeID: 901, runs: 2, price: 2 * ceiling)
+    #expect(
+      DashboardBlueprintValuationBuilder.lowestCopyRunPrice([outlier, atCeiling], ceiling: ceiling)
+        == ceiling)
+    // Without a product value the Contract rule applies unchanged.
+    #expect(DashboardBlueprintValuationBuilder.lowestCopyRunPrice([outlier]) == 20_000_000_000)
+  }
+
+  @Test
+  func copyRunValueCeilingUsesProductAverageThenAdjustedPriceTimesOutput() {
+    let prices: [Int64: AdjustedPrice] = [
+      34: AdjustedPrice(typeID: 34, adjustedPrice: 4, averagePrice: 5),
+      35: AdjustedPrice(typeID: 35, adjustedPrice: 7, averagePrice: nil),
+      36: AdjustedPrice(typeID: 36, adjustedPrice: 0, averagePrice: 0),
+    ]
+    func ceiling(_ typeID: Int64, _ quantity: Int64) -> Double? {
+      DashboardBlueprintValuationBuilder.copyRunValueCeiling(
+        product: BlueprintProduct(typeID: typeID, quantity: quantity, probability: nil),
+        prices: prices)
+    }
+    #expect(ceiling(34, 100) == 500)
+    #expect(ceiling(35, 2) == 14)
+    // A zero or missing product price gives no ceiling, never a 0 ISK bound.
+    #expect(ceiling(36, 1) == nil)
+    #expect(ceiling(37, 1) == nil)
+  }
+
+  @Test
+  func copyWithOnlyImplausibleOffersStaysUnvaluedInNetWorth() throws {
+    let items = [asset(id: 2, typeID: 901, flag: true)]
+    let records = [record(id: 2, typeID: 901, quantity: -2, runs: 10, me: 10, te: 20)]
+    let inputs = [input(items: items, records: records)]
+    let outlier = offer(contractID: 40, typeID: 901, runs: 1, price: 20_000_000_000)
+    func project(_ offers: [PublicContractSearchResult]) throws
+      -> DashboardWealthCharacterValue
+    {
+      let snapshot = DashboardWealthProjector.project(
+        inputs: inputs,
+        prices: prices,
+        assetClassifications: classifications,
+        blueprintValuation: DashboardBlueprintValuationBuilder.build(
+          inputs: inputs,
+          definitions: [:],
+          pricing: pricing(withFacilities: true),
+          copyOffers: [901: offers],
+          // One run yields 100 units of type 34 at 5 ISK: 500 ISK per run.
+          copyProducts: [901: BlueprintProduct(typeID: 34, quantity: 100, probability: nil)]
+        )
+      )
+      return try #require(snapshot.characters.first)
+    }
+    let outlierOnly = try project([outlier])
+    #expect(outlierOnly.blueprintCopyValue == 0)
+    #expect(outlierOnly.valuedBlueprintCopyCount == 0)
+    #expect(outlierOnly.excludedBlueprintCopyCount == 1)
+    let withFair = try project([
+      outlier, offer(contractID: 41, typeID: 901, runs: 2, price: 600),
+    ])
+    #expect(withFair.blueprintCopyValue == 3_000.0)
+    #expect(withFair.valuedBlueprintCopyCount == 1)
+    #expect(withFair.excludedBlueprintCopyCount == 0)
   }
 
   @Test

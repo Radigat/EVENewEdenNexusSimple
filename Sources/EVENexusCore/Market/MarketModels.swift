@@ -784,7 +784,7 @@ public struct DashboardWealthSnapshot: Identifiable, Codable, Equatable,
 
 public enum DashboardWealthProjector {
   public static let valuationPolicy =
-    "esi-average-then-adjusted-plus-sde-job-materials-bpo-research-bpc-contracts-v4"
+    "esi-average-then-adjusted-plus-sde-job-materials-bpo-research-bpc-contracts-product-ceiling-v5"
 
   public static func project(
     inputs: [DashboardWealthCharacterInput],
@@ -2340,8 +2340,10 @@ public typealias JitaPriceEngine = MarketPriceEngine
 ///
 /// Originals (BPO) use the current replacement estimate of the Blueprints
 /// screen: SDE base price plus the research cost to the current ME/TE level.
-/// Copies (BPC) use the lowest price per run of attributable public BPC
-/// Contracts for the same blueprint type multiplied by the remaining runs.
+/// Copies (BPC) use the lowest plausible price per run of attributable public
+/// BPC Contracts for the same blueprint type multiplied by the remaining runs.
+/// An offer is plausible when its price per run does not exceed the market
+/// value of the product of one manufacturing run (owner decision 01.12.2026).
 public struct DashboardWealthBlueprintValuation: Sendable {
   public struct OriginalValue: Equatable, Sendable {
     public let value: Double
@@ -2361,7 +2363,7 @@ public struct DashboardWealthBlueprintValuation: Sendable {
   /// Used for originals without an ESI blueprint record, for example packaged
   /// stacks or corporation assets.
   public let originalBaseValuesByTypeID: [Int64: Double]
-  /// Lowest public Contract price per run keyed by blueprint type.
+  /// Lowest plausible public Contract price per run keyed by blueprint type.
   public let copyRunPricesByTypeID: [Int64: Double]
 
   public init(
@@ -2382,7 +2384,8 @@ public enum DashboardBlueprintValuationBuilder {
     inputs: [DashboardWealthCharacterInput],
     definitions: [Int64: BlueprintResearchDefinition],
     pricing: BlueprintResearchPricingInput,
-    copyOffers: [Int64: [PublicContractSearchResult]] = [:]
+    copyOffers: [Int64: [PublicContractSearchResult]] = [:],
+    copyProducts: [Int64: BlueprintProduct] = [:]
   ) -> DashboardWealthBlueprintValuation {
     var originals: [Int64: DashboardWealthBlueprintValuation.OriginalValue] = [:]
     for input in inputs {
@@ -2410,7 +2413,13 @@ public enum DashboardBlueprintValuationBuilder {
     }
     var runPrices: [Int64: Double] = [:]
     for (typeID, offers) in copyOffers {
-      if let price = lowestCopyRunPrice(offers.filter { $0.typeID == typeID }) {
+      let ceiling = copyProducts[typeID].flatMap {
+        copyRunValueCeiling(product: $0, prices: pricing.adjustedPrices)
+      }
+      if let price = lowestCopyRunPrice(
+        offers.filter { $0.typeID == typeID },
+        ceiling: ceiling
+      ) {
         runPrices[typeID] = price
       }
     }
@@ -2440,9 +2449,30 @@ public enum DashboardBlueprintValuationBuilder {
     return .init(value: basePrice, isLowerBound: true)
   }
 
+  /// Market value of the product of one manufacturing run: ESI average price
+  /// of the product, adjusted price as the fallback, times the SDE output
+  /// quantity. `nil` without a positive finite reference price, so the copy
+  /// keeps the uncapped Contract rule instead of a guessed ceiling.
+  public static func copyRunValueCeiling(
+    product: BlueprintProduct,
+    prices: [Int64: AdjustedPrice]
+  ) -> Double? {
+    guard product.quantity > 0,
+      let reference = prices[product.typeID],
+      let unitPrice = reference.averagePrice ?? reference.adjustedPrice,
+      unitPrice.isFinite, unitPrice > 0
+    else { return nil }
+    let value = unitPrice * Double(product.quantity)
+    return value.isFinite && value > 0 ? value : nil
+  }
+
   /// Lowest price per run among attributable single-BPC item-exchange offers.
+  /// With a `ceiling`, offers above the market value of one run's product are
+  /// implausible and ignored; without a remaining offer the copy stays
+  /// unvalued.
   public static func lowestCopyRunPrice(
-    _ offers: [PublicContractSearchResult]
+    _ offers: [PublicContractSearchResult],
+    ceiling: Double? = nil
   ) -> Double? {
     offers.compactMap { offer -> Double? in
       guard offer.isAttributableBlueprintOffer,
@@ -2451,7 +2481,9 @@ public enum DashboardBlueprintValuationBuilder {
         let price = offer.effectiveContractPrice
       else { return nil }
       let perRun = price / Double(runs)
-      return perRun.isFinite && perRun > 0 ? perRun : nil
+      guard perRun.isFinite, perRun > 0 else { return nil }
+      if let ceiling, perRun > ceiling { return nil }
+      return perRun
     }.min()
   }
 }

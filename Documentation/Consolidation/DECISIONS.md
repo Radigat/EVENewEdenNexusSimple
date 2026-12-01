@@ -1604,3 +1604,38 @@ entfernt. Gespeicherte Produktionsbasen mit dem Feld `marketProfitability`
 dekodieren weiter; das Feld wird ignoriert und beim nächsten Speichern nicht
 mehr geschrieben. Schema, Datenbankpfade und Migrationskette bleiben
 unverändert.
+
+### Ergänzung 01.12.2026: Nettowert – BPC-Angebote über dem Produktwert zählen nicht
+
+Anlass: Frage des Eigentümers (Screenshots Nettowert) nach dem Sprung von
+452,2 auf 675,1 Mrd. ISK am 29.11.2026 und zurück auf 482,4 Mrd. am
+01.12.2026. Befund aus der gespeicherten Historie und dem Vertragsindex: Die
+Code-Änderungen vom 29.11.2026 waren nicht die Ursache, die Bewertungsregel
+war unverändert (`…-v4`). Der Anteil der Kopien stieg von etwa 31,8 auf
+230,9 Mrd. ISK, weil bei drei Bauplantypen zeitweise nur Fantasie-Verträge das
+günstigste oder einzige Angebot waren: Augoror Navy Issue (1 Run für
+20 Mrd. ISK, Vertrag 238629126, 9 eigene Kopien, etwa 180 Mrd.), Astero
+(20 Mrd. ISK, etwa 20 Mrd.) und Phantasm (5 Mrd. ISK). Das Produkt eines Runs
+war 41,7 Mio., 88,7 Mio. bzw. 213,4 Mio. ISK wert.
+
+Eigentümerentscheid (Variante A von vier vorgeschlagenen): Ein BPC-Angebot
+zählt nur, wenn sein Preis je Run nicht über dem Marktwert des Produkts eines
+Runs liegt. Teurere Angebote werden ignoriert; bleibt keines übrig, bleibt die
+Kopie unbewertet, statt einen Wert zu schätzen. Abgelehnt: Deckeln auf den
+Produktwert (Variante B, wäre ein Wert ohne Vertrag), eine Median-Regel
+(versagt bei nur einem Angebot, das betraf 106 der 632 eigenen BPC-Typen und
+am 29.11. die Augoror) und Glätten über die Zeit.
+
+Von Claude festgelegt: Produktwert = ESI Average Price des ersten
+aufgelösten Fertigungsprodukts (SDE-Reihenfolge), Adjusted Price als
+Fallback, mal SDE-Ausstoß je Run (`SQLiteStaticCatalog.manufacturingProducts`,
+`DashboardBlueprintValuationBuilder.copyRunValueCeiling`). Ein Angebot genau
+auf dem Produktwert ist noch plausibel. Ohne positiven Produktpreis gibt es
+keine Grenze, die bisherige Regel gilt dann unverändert (am 01.12.2026 fünf
+eigene Typen, etwa Bane und Salvation). Bewertungsregel `…-v5`; gespeicherte
+Messpunkte behalten ihren Regelstand, die Messpunkte vom 29. und 30.11.2026
+werden nicht nachgerechnet, weil die Vertragsdaten von damals fehlen. Der
+Hinweis heißt jetzt „BPC-Stapel ohne plausiblen Vertragspreis“. Der Planer
+und die Hub-Chancen sind nicht betroffen, sie nutzen diese Preisfunktion
+nicht. Auswirkung mit den Daten vom 01.12.2026: 14 eigene BPC-Typen mit
+zusammen etwa 0,18 Mrd. ISK verlieren ihr bisher günstigstes Angebot.

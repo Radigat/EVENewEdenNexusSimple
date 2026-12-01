@@ -4046,7 +4046,7 @@ struct DashboardView: View {
               if character.excludedBlueprintCopyCount > 0 {
                 Text(
                   AppLocalization.format(
-                    "%lld BPC stacks without contract price",
+                    "%lld BPC stacks without plausible contract price",
                     Int64(character.excludedBlueprintCopyCount)
                   )
                 )
