@@ -1540,3 +1540,49 @@ Von Claude festgelegt: Der Planer lädt keine eigene DOTLAN-Frachtroute
 Home → Coalition mehr; die Fracht rechnet seit 29.11.2026 mit dem
 aufgelösten Tarif, der Abruf war ohne Wirkung. Der Abschnitt nennt nur
 Schiffsgruppen, keine einzelnen Schiffsnamen.
+
+### Ergänzung 30.11.2026: Marktaufträge aus der ESI
+
+Anlass: Auftrag des Eigentümers, eine Übersicht aller Marktaufträge aus der
+ESI mit System, Item, Anzahl und Preis zu erstellen.
+
+Eigentümerentscheide (Rückfrage):
+
+- Eigener Bereich „Marktaufträge“ in der Gruppe Markt.
+- Offene Kauf- und Verkaufsaufträge aller verbundenen Charaktere; keine
+  Auftragshistorie.
+- Zusätzliche Spalten Kauf/Verkauf, Charakter, Gesamtwert und
+  Station/Struktur.
+- Anzahl als „verbleibend / ursprünglich“; dafür speichert der Sync die
+  ursprüngliche Menge (`volume_total`) zusätzlich.
+
+Von Claude festgelegt:
+
+- Platz direkt nach dem Lagerverkauf-Abgleich, weil die Reihenfolge Handel,
+  Handelslogbuch, Marktbestand, Doktrin-Bedarf, Lagerverkauf-Abgleich durch
+  frühere Eigentümerentscheide fest ist.
+- Ort und System löst der Charakter-Sync auf und speichert sie am Auftrag;
+  die Ansicht ruft selbst nichts ab. Ein nicht auflösbarer Ort ändert den
+  Datenzustand der Orders nicht (nur Diagnose), damit Handelslogbuch und
+  Nettowert unverändert bleiben.
+- Gesamtwert = verbleibende Anzahl × Preis; Summen getrennt für Sell- und
+  Buy-Orders, nicht addiert.
+- Startsortierung System, dann Item; Kauf/Verkauf sortiert Verkauf vor Kauf;
+  Anzahl sortiert nach der verbleibenden Menge.
+- Preis mit zwei Nachkommastellen, Gesamtwert ohne.
+- Schaltfläche „Aufträge aktualisieren“ startet den gemeinsamen Charakter-Sync
+  wie im Handelslogbuch.
+- Deutsche Bezeichnungen „Sell-Order“/„Buy-Order“ wie bisher in der App.
+
+Nachtrag 01.12.2026 (Auftrag „zwei scrollbare Tabellen, die auf die Seite
+passen, eine für Buy, eine für Sell; Sell nach oben“), Eigentümerentscheide per
+Rückfrage:
+
+- Die Höhe teilen die Tabellen nach der Anzahl ihrer Orders; jede bekommt
+  mindestens ein Viertel.
+- Die Spalte Kauf/Verkauf entfällt; die Tabellenüberschrift nennt die Seite
+  samt Anzahl und Summe.
+
+Von Claude festgelegt: Jede Tabelle sortiert für sich (Start System, dann
+Item); ohne Orders teilen sie die Höhe hälftig; eine leere Tabelle bleibt mit
+Hinweis sichtbar.

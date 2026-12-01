@@ -15,6 +15,7 @@ enum NavigationSection: String, CaseIterable, Identifiable {
   case marketStock
   case doctrineStock
   case stockSaleComparison
+  case marketOrders
   case publicContracts
   case reactions
   case moonMaterialAnalysis
@@ -42,6 +43,7 @@ enum NavigationSection: String, CaseIterable, Identifiable {
     case .coalitionHubOpportunities: "Coalition Hub Opportunities"
     case .trade: "Trade"
     case .tradeLogbook: "Trade logbook"
+    case .marketOrders: "Market orders"
     case .marketStock: "Market stock"
     case .doctrineStock: "Doctrine stock"
     case .stockSaleComparison: "Stock sale comparison"
@@ -68,6 +70,7 @@ enum NavigationSection: String, CaseIterable, Identifiable {
     case .coalitionHubOpportunities: "flag.fill"
     case .trade: "arrow.left.arrow.right"
     case .tradeLogbook: "book.closed.fill"
+    case .marketOrders: "list.bullet.rectangle"
     case .marketStock: "chart.bar.xaxis"
     case .doctrineStock: "shield.lefthalf.filled"
     case .stockSaleComparison: "scalemass.fill"
@@ -96,7 +99,7 @@ enum NavigationSection: String, CaseIterable, Identifiable {
     case .manufacturingOpportunities, .homeHubOpportunities,
       .coalitionHubOpportunities:
       .opportunities
-    case .trade, .tradeLogbook, .marketStock, .doctrineStock, .stockSaleComparison,
+    case .trade, .tradeLogbook, .marketStock, .doctrineStock, .stockSaleComparison, .marketOrders,
       .publicContracts, .moonMaterialAnalysis, .mineralPurchaseAnalysis:
       .market
     case .items, .warehouse: .assets
@@ -551,6 +554,8 @@ struct ContentView: View {
             )
           case .tradeLogbook:
             TradeLogbookView()
+          case .marketOrders:
+            MarketOrdersView()
           case .marketStock:
             MarketStockView()
           case .doctrineStock:

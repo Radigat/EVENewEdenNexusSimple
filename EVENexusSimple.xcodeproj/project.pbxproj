@@ -13,12 +13,14 @@
 		019FBDB4A2CA78E19C87A002 /* MoonMaterialPurchaseAnalysisView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 019FBDB4A2CA78E19C87A001 /* MoonMaterialPurchaseAnalysisView.swift */; };
 		019FBE470000000000000011 /* MarketBrowserModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 019FBE470000000000000001 /* MarketBrowserModels.swift */; };
 		01A0C0030000000000000011 /* MarketStockHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0C0030000000000000001 /* MarketStockHistory.swift */; };
+		01A0F60000000000000000B2 /* CharacterMarketOrders.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0F60000000000000000A2 /* CharacterMarketOrders.swift */; };
 		01A0C0030000000000000012 /* MarketStockHistoryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0C0030000000000000002 /* MarketStockHistoryStore.swift */; };
 		01A0F5500000000000000011 /* IndustryJobHistoryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0F5500000000000000001 /* IndustryJobHistoryStore.swift */; };
 		01A0F5500000000000000012 /* ProductionStatistics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0F5500000000000000002 /* ProductionStatistics.swift */; };
 		01A0F5500000000000000013 /* ProductionStatisticsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0F5500000000000000003 /* ProductionStatisticsView.swift */; };
 		01A0F5500000000000000014 /* IndustryJobHistoryStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0F5500000000000000004 /* IndustryJobHistoryStoreTests.swift */; };
 		01A0F5500000000000000015 /* ProductionStatisticsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0F5500000000000000005 /* ProductionStatisticsTests.swift */; };
+		01A0F60000000000000000B4 /* CharacterMarketOrdersTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0F60000000000000000A4 /* CharacterMarketOrdersTests.swift */; };
 		01A0C0030000000000000015 /* MarketStockSchedule.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0C0030000000000000005 /* MarketStockSchedule.swift */; };
 		01A0C0030000000000000016 /* MarketStockScheduleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0C0030000000000000006 /* MarketStockScheduleTests.swift */; };
 		01A0C0030000000000000014 /* MarketStockHistoryStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0C0030000000000000004 /* MarketStockHistoryStoreTests.swift */; };
@@ -52,6 +54,7 @@
 		01A0C0030000000000000017 /* BackgroundOperation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0C0030000000000000007 /* BackgroundOperation.swift */; };
 		01A0C0030000000000000019 /* MarketStockItemDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0C0030000000000000009 /* MarketStockItemDetailView.swift */; };
 		01A0C003000000000000001A /* MarketStockView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0C003000000000000000A /* MarketStockView.swift */; };
+		01A0F60000000000000000B3 /* MarketOrdersView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0F60000000000000000A3 /* MarketOrdersView.swift */; };
 		01A0C0020000000000000012 /* StockSaleComparisonView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0C0020000000000000002 /* StockSaleComparisonView.swift */; };
 		01A0E4400000000000000015 /* DoctrineStockView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0E4400000000000000005 /* DoctrineStockView.swift */; };
 		01A0E4400000000000000016 /* DoctrineWikiSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0E4400000000000000006 /* DoctrineWikiSession.swift */; };
@@ -101,6 +104,7 @@
 		01A09B0C0000000000000013 /* LoyaltyPointsSyncService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A09B0C0000000000000003 /* LoyaltyPointsSyncService.swift */; };
 		01A0D2200000000000000013 /* SoldContractItemSyncService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0D2200000000000000003 /* SoldContractItemSyncService.swift */; };
 		228924544F2948A22F9CFF98 /* UniverseNameService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38D5A987EBDC776BFEDF643F /* UniverseNameService.swift */; };
+		01A0F60000000000000000B1 /* MarketOrderLocationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0F60000000000000000A1 /* MarketOrderLocationService.swift */; };
 		237C28B3A49F5D209A81A7D1 /* BlueprintsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AEED60D10F72549632C98A56 /* BlueprintsView.swift */; };
 		2671DB95E43D8F7804261A61 /* ReactionModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 29789B46A3F6749D2E76BCE3 /* ReactionModels.swift */; };
 		29C8FE6790AABEC4AFF6E560 /* ProfileReferenceComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6E4B1931F263ACAF2755139 /* ProfileReferenceComponents.swift */; };
@@ -288,12 +292,14 @@
 		019FBDB4A2CA78E19C87A001 /* MoonMaterialPurchaseAnalysisView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoonMaterialPurchaseAnalysisView.swift; sourceTree = "<group>"; };
 		019FBE470000000000000001 /* MarketBrowserModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketBrowserModels.swift; sourceTree = "<group>"; };
 		01A0C0030000000000000001 /* MarketStockHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketStockHistory.swift; sourceTree = "<group>"; };
+		01A0F60000000000000000A2 /* CharacterMarketOrders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CharacterMarketOrders.swift; sourceTree = "<group>"; };
 		01A0C0030000000000000002 /* MarketStockHistoryStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketStockHistoryStore.swift; sourceTree = "<group>"; };
 		01A0F5500000000000000001 /* IndustryJobHistoryStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IndustryJobHistoryStore.swift; sourceTree = "<group>"; };
 		01A0F5500000000000000002 /* ProductionStatistics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProductionStatistics.swift; sourceTree = "<group>"; };
 		01A0F5500000000000000003 /* ProductionStatisticsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProductionStatisticsView.swift; sourceTree = "<group>"; };
 		01A0F5500000000000000004 /* IndustryJobHistoryStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IndustryJobHistoryStoreTests.swift; sourceTree = "<group>"; };
 		01A0F5500000000000000005 /* ProductionStatisticsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProductionStatisticsTests.swift; sourceTree = "<group>"; };
+		01A0F60000000000000000A4 /* CharacterMarketOrdersTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CharacterMarketOrdersTests.swift; sourceTree = "<group>"; };
 		01A0C0030000000000000005 /* MarketStockSchedule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketStockSchedule.swift; sourceTree = "<group>"; };
 		01A0C0030000000000000006 /* MarketStockScheduleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketStockScheduleTests.swift; sourceTree = "<group>"; };
 		01A0C0030000000000000004 /* MarketStockHistoryStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketStockHistoryStoreTests.swift; sourceTree = "<group>"; };
@@ -322,6 +328,7 @@
 		01A0C0030000000000000007 /* BackgroundOperation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundOperation.swift; sourceTree = "<group>"; };
 		01A0C0030000000000000009 /* MarketStockItemDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketStockItemDetailView.swift; sourceTree = "<group>"; };
 		01A0C003000000000000000A /* MarketStockView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketStockView.swift; sourceTree = "<group>"; };
+		01A0F60000000000000000A3 /* MarketOrdersView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketOrdersView.swift; sourceTree = "<group>"; };
 		01A0C0020000000000000002 /* StockSaleComparisonView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StockSaleComparisonView.swift; sourceTree = "<group>"; };
 		01A0E4400000000000000001 /* DoctrineWiki.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DoctrineWiki.swift; sourceTree = "<group>"; };
 		01A0E4400000000000000002 /* DoctrineLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DoctrineLibrary.swift; sourceTree = "<group>"; };
@@ -373,6 +380,7 @@
 		01A09B0C0000000000000003 /* LoyaltyPointsSyncService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoyaltyPointsSyncService.swift; sourceTree = "<group>"; };
 		01A0D2200000000000000003 /* SoldContractItemSyncService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoldContractItemSyncService.swift; sourceTree = "<group>"; };
 		38D5A987EBDC776BFEDF643F /* UniverseNameService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UniverseNameService.swift; sourceTree = "<group>"; };
+		01A0F60000000000000000A1 /* MarketOrderLocationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketOrderLocationService.swift; sourceTree = "<group>"; };
 		39DBB992564EF207D526DC27 /* ProductionOverview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProductionOverview.swift; sourceTree = "<group>"; };
 		3C5E612A0056AAB168E0190B /* de */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = de; path = de.lproj/Localizable.strings; sourceTree = "<group>"; };
 		40B81E1970CDE5ECE390B481 /* PersistenceStabilityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersistenceStabilityTests.swift; sourceTree = "<group>"; };
@@ -563,6 +571,7 @@
 				4C7C78585E5BA3B164F251BC /* PlayerStructureSearchService.swift */,
 				200372FAEF4F92809C607302 /* SolarSystemSearchService.swift */,
 				38D5A987EBDC776BFEDF643F /* UniverseNameService.swift */,
+				01A0F60000000000000000A1 /* MarketOrderLocationService.swift */,
 				01A09B0C0000000000000003 /* LoyaltyPointsSyncService.swift */,
 				01A0D2200000000000000003 /* SoldContractItemSyncService.swift */,
 			);
@@ -621,6 +630,7 @@
 				01A0D1010000000000000001 /* MarketHistory.swift */,
 				019FBE470000000000000001 /* MarketBrowserModels.swift */,
 				01A0C0030000000000000001 /* MarketStockHistory.swift */,
+				01A0F60000000000000000A2 /* CharacterMarketOrders.swift */,
 				01A0C0030000000000000002 /* MarketStockHistoryStore.swift */,
 				01A0C0030000000000000005 /* MarketStockSchedule.swift */,
 				01A09B090000000000000002 /* LoyaltyStoreCatalog.swift */,
@@ -795,6 +805,7 @@
 				01A0C0030000000000000007 /* BackgroundOperation.swift */,
 				01A0C0030000000000000009 /* MarketStockItemDetailView.swift */,
 				01A0C003000000000000000A /* MarketStockView.swift */,
+				01A0F60000000000000000A3 /* MarketOrdersView.swift */,
 				01A0C0020000000000000002 /* StockSaleComparisonView.swift */,
 				01A0E4400000000000000005 /* DoctrineStockView.swift */,
 				01A0F5500000000000000003 /* ProductionStatisticsView.swift */,
@@ -832,6 +843,7 @@
 				01A0C0030000000000000004 /* MarketStockHistoryStoreTests.swift */,
 				01A0F5500000000000000004 /* IndustryJobHistoryStoreTests.swift */,
 				01A0F5500000000000000005 /* ProductionStatisticsTests.swift */,
+				01A0F60000000000000000A4 /* CharacterMarketOrdersTests.swift */,
 				01A0C0030000000000000006 /* MarketStockScheduleTests.swift */,
 				BBBDCD301666D06C8735887C /* MarketPricingTests.swift */,
 				01A0E3300000000000000002 /* HubMineralComparisonTests.swift */,
@@ -1077,6 +1089,7 @@
 				01A0C0030000000000000014 /* MarketStockHistoryStoreTests.swift in Sources */,
 				01A0F5500000000000000014 /* IndustryJobHistoryStoreTests.swift in Sources */,
 				01A0F5500000000000000015 /* ProductionStatisticsTests.swift in Sources */,
+				01A0F60000000000000000B4 /* CharacterMarketOrdersTests.swift in Sources */,
 				01A0C0030000000000000016 /* MarketStockScheduleTests.swift in Sources */,
 				356CA43B1852389B5D0DE060 /* MarketPricingTests.swift in Sources */,
 				01A0E3300000000000000012 /* HubMineralComparisonTests.swift in Sources */,
@@ -1158,6 +1171,7 @@
 				01A0C0030000000000000017 /* BackgroundOperation.swift in Sources */,
 				01A0C0030000000000000019 /* MarketStockItemDetailView.swift in Sources */,
 				01A0C003000000000000001A /* MarketStockView.swift in Sources */,
+				01A0F60000000000000000B3 /* MarketOrdersView.swift in Sources */,
 				01A0C0020000000000000012 /* StockSaleComparisonView.swift in Sources */,
 				01A0E4400000000000000015 /* DoctrineStockView.swift in Sources */,
 				01A0F5500000000000000013 /* ProductionStatisticsView.swift in Sources */,
@@ -1231,6 +1245,7 @@
 				C06F91A81025FE554EB56413 /* LoopbackCallbackServer.swift in Sources */,
 				019FBE470000000000000011 /* MarketBrowserModels.swift in Sources */,
 				01A0C0030000000000000011 /* MarketStockHistory.swift in Sources */,
+				01A0F60000000000000000B2 /* CharacterMarketOrders.swift in Sources */,
 				01A0C0030000000000000012 /* MarketStockHistoryStore.swift in Sources */,
 				01A0C0030000000000000015 /* MarketStockSchedule.swift in Sources */,
 				01A09B090000000000000012 /* LoyaltyStoreCatalog.swift in Sources */,
@@ -1258,6 +1273,7 @@
 				9822FE3C1410EB6A12E07294 /* SolarSystemSearchService.swift in Sources */,
 				DECA0A6F7B397D308D8B6CFD /* SourceState.swift in Sources */,
 				228924544F2948A22F9CFF98 /* UniverseNameService.swift in Sources */,
+				01A0F60000000000000000B1 /* MarketOrderLocationService.swift in Sources */,
 				01A09B0C0000000000000013 /* LoyaltyPointsSyncService.swift in Sources */,
 				01A0D2200000000000000013 /* SoldContractItemSyncService.swift in Sources */,
 			);

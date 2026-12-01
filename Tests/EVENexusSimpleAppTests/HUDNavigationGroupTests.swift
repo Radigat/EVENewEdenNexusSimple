@@ -12,7 +12,7 @@ final class HUDNavigationGroupTests: XCTestCase {
         .dashboard, .planner, .manufacturingOpportunities,
         .homeHubOpportunities, .coalitionHubOpportunities, .trade,
         .tradeLogbook, .marketStock, .doctrineStock, .stockSaleComparison,
-        .publicContracts, .reactions, .moonMaterialAnalysis, .mineralPurchaseAnalysis, .items,
+        .marketOrders, .publicContracts, .reactions, .moonMaterialAnalysis, .mineralPurchaseAnalysis, .items,
         .warehouse, .blueprints, .productionBook, .productionStatistics,
         .netWorth, .data,
       ]
@@ -40,7 +40,7 @@ final class HUDNavigationGroupTests: XCTestCase {
       NavigationGroup.market.sections,
       [
         .trade, .tradeLogbook, .marketStock, .doctrineStock,
-        .stockSaleComparison, .publicContracts, .moonMaterialAnalysis, .mineralPurchaseAnalysis,
+        .stockSaleComparison, .marketOrders, .publicContracts, .moonMaterialAnalysis, .mineralPurchaseAnalysis,
       ]
     )
     XCTAssertEqual(NavigationGroup.assets.sections, [.items, .warehouse])

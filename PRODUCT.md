@@ -268,6 +268,7 @@ Die Navigation bildet die folgenden Arbeitsbereiche ab:
 | Coalition Hub Opportunities | Chancenansicht für Verkäufe am Coalition Hub inklusive sortierbarem Transport Home → Coalition (JF-Service-Route oder eigener Jump Freighter); eigene Filter, gemeinsamer Scan |
 | Doctrine stock | Doktrin-Bedarf: Items und Schiffe der Allianz-Doktrinen (Import aus dem Brave-Wiki, Soll-Vorgaben, Verkäufe und Verluste aus Allumis) am Home Hub mit Soll aus Allumis, Ist (gelistet), Fehlmenge, Verkäufen je Tag, Reichweite, Doktrin-Zuordnung und Schnellkalkulation Bauen oder Import vom Main Hub |
 | Stock sale comparison | Lagerverkauf-Abgleich: aus dem Spiel kopierte Items samt Anzahl je Hub gegen die Neuproduktion bewerten; Mindestpreis für Sell-Order und Direktverkauf, Marktpreise, Gewinn und Empfehlung |
+| Market orders | Marktaufträge: offene Kauf- und Verkaufsaufträge aller verbundenen Charaktere aus dem gespeicherten ESI-Charakter-Sync in zwei scrollbaren Tabellen (Sell oben, Buy unten) mit Charakter, System, Station/Struktur, Item, Anzahl (verbleibend / ursprünglich), Preis und Gesamtwert (Abschnitt „Marktaufträge“) |
 | Public Contracts | lokaler, resumierbarer Index öffentlicher ESI-Contracts mit sicherem Stopp und Teilstatus |
 | Reactions | veröffentlichte Reaktionsrezepte, vollständige Batch-Kosten, Logistik und Make-or-Buy-Vergleich |
 | Moon purchase analysis | Mengen- und Preisvergleich ausgewählter Marktrollen für Mondmaterialien; vollständiger Tabellenexport als PNG |
@@ -659,6 +660,8 @@ aktuellen Stand noch null.
 
 Der Charakter-Sync verwendet den bestehenden vollständigen Ablauf. Dazu gehören insbesondere Wallet, Assets, Industriejobdaten,
 Orders, private Contracts sowie zugängliche Corporation-Wallets und -Assets.
+Offene Orders ergänzt er um Station oder Struktur samt Sonnensystem und die
+ursprüngliche Menge (Abschnitt „Marktaufträge“).
 Einzelne Fehler behalten den letzten bekannten Quellstand und werden als
 partiell gemeldet; sie ersetzen ihn nicht durch null. Die Wallet-Karte bietet
 denselben Ablauf zusätzlich als sichtbare manuelle Aktualisierung an und kann
@@ -1536,6 +1539,55 @@ und Eigentümerentscheide: [Lagerverkauf-Plan](Documentation/LAGERVERKAUF_PLAN.m
   den Grund. Relist- und Orderänderungsgebühren sind nicht enthalten. Der
   Transport der Lagerware zum Hub wird nicht gesondert angesetzt, weil die
   Neuproduktion die Lieferung bis zum Hub schon enthält.
+
+### Marktaufträge
+
+Stand 01.12.2026: implementiert und automatisch geprüft; weder live gegen ESI
+noch vom Eigentümer abgenommen. Die Eigentümerentscheide stehen in
+[DECISIONS.md](Documentation/Consolidation/DECISIONS.md) (30.11. und
+01.12.2026).
+
+- **Ort:** eigener Bereich „Marktaufträge“ in der Gruppe Markt, direkt nach
+  dem Lagerverkauf-Abgleich.
+- **Quelle:** die offenen Orders jedes verbundenen Charakters
+  (`/characters/{id}/orders/`, Scope `esi-markets.read_character_orders.v1`)
+  aus dem zuletzt gespeicherten Charakter-Sync. Die Ansicht ruft selbst nichts
+  ab; „Aufträge aktualisieren“ startet den gemeinsamen Charakter-Sync aller
+  Charaktere wie im Handelslogbuch. Auftragshistorie und Corporation-Orders
+  erscheinen nicht.
+- **Ortsauflösung im Sync:** NPC-Stationen über `/universe/stations/{id}/`,
+  Spielerstrukturen über die vorhandene Strukturauflösung
+  (`esi-universe.read_structures.v1`, Andockrecht nötig), Systemnamen über
+  `/universe/names`. Ein nicht auflösbarer Ort bleibt leer und wird als
+  `esi.character-orders.unresolved-locations:<Anzahl>` gemeldet; der
+  Datenzustand der Orders bleibt dabei unverändert, damit Handelslogbuch und
+  Nettowert nicht betroffen sind.
+- **Aufbau:** zwei Tabellen, die zusammen auf die Seite passen und jede für
+  sich scrollen: Sell-Orders oben, Buy-Orders unten. Die Höhe teilen sie nach
+  der Anzahl ihrer Orders, jede bekommt aber mindestens ein Viertel; ohne
+  Orders je die Hälfte. Eine leere Tabelle zeigt „Keine offenen Sell-Orders“
+  bzw. „Keine offenen Buy-Orders“.
+- **Spalten (beide Tabellen):** Charakter, System, Station/Struktur, Item, Anzahl
+  (verbleibend / ursprünglich), Preis (zwei Nachkommastellen) und Gesamtwert
+  (verbleibende Anzahl × Preis). Charakter-, System- und Ortsnamen sind per
+  Klick kopierbar; Items zeigen Kopierziel, Verlaufslink und gegebenenfalls
+  den Hammer wie überall.
+- **Sortierung:** jede Tabelle für sich. Jede Spalte sortiert nach ihrem Wert;
+  erneuter Klick kehrt die Richtung um. Anzahl nach der verbleibenden Menge,
+  Namen textlich, Zahlen numerisch. Fehlende Namen stehen
+  aufsteigend hinter, absteigend vor den bekannten; bei Gleichstand
+  entscheiden Charakter-ID und Order-ID. Startsortierung System, dann Item.
+  Die Sortierung bleibt erhalten, solange die Ansicht offen ist.
+- **Summen:** Anzahl und Gesamtwert stehen in der Überschrift der jeweiligen
+  Tabelle; Sell und Buy werden nicht addiert. Über den Tabellen der älteste
+  Abrufzeitpunkt der gezeigten Orders.
+- **Fehlende Daten:** Charaktere ohne verwertbare Orders erscheinen mit Grund
+  (Berechtigung fehlt, noch nicht geladen); ein fehlgeschlagener letzter Sync
+  zeigt die zuletzt bekannten Orders als veraltet. Ohne aufgelösten Ort steht
+  „—“ als System und „Ungelöster Ort (ID …)“ als Ort, ohne SDE-Namen
+  „Ungelöster Typ (ID …)“. Vor dem 30.11.2026 gespeicherte Orders haben
+  keine ursprüngliche Menge („verbleibend / —“) und keinen Ort; der nächste
+  Sync ergänzt beides. Orders ohne verbleibende Menge entfallen.
 
 ### Assets und Warehouse
 

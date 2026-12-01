@@ -584,6 +584,23 @@ refused untouched.
 - `TradeLogbookView` and the Trade row action write through
   `saveTradeLogbookEntry`.
 
+Market orders (owner request 30.11.2026, PRODUCT.md section
+„Marktaufträge“):
+- `CharacterSyncService` resolves the place of every open order through
+  `MarketOrderLocationService` (NPC stations, docking-access structures,
+  system names) and stores it with the ESI `volume_total` on
+  `ESICharacterOrderDTO` (`location_name`, `solar_system_id`,
+  `solar_system_name`; all optional, older snapshots decode with `nil`). An
+  unresolved place only adds a diagnostic; the order state is unchanged.
+- `CharacterMarketOrderOverview` (pure core) builds the rows and the
+  per-character states from the stored `net-worth.open-orders.<id>` settings;
+  `CharacterMarketOrderComparator` sorts typed with a stable
+  character/order-ID tie-breaker.
+- `MarketOrdersView` (`NavigationSection.marketOrders`) only reads stored
+  snapshots; its refresh runs `CharacterBatchSynchronizer`. It shows the
+  overview's `sellRows` and `buyRows` in two tables with their own sort
+  state; `MarketOrderTableLayout.sellShare` splits the height.
+
 Production statistics (owner order 28.11.2026, PRODUCT.md section
 „Produktionsstatistik“):
 - **Storage:** `IndustryJobHistoryStore` is a sidecar SQLite actor at

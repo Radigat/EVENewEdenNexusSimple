@@ -473,7 +473,11 @@ public struct CharacterSyncService: Sendable {
       corporationAssets: await corporationAssetValue,
       blueprints: blueprintValue,
       jobs: resolvedJobs,
-      openOrders: sourceValue(await openOrdersResult, transform: { $0 }, fallbackSource: source),
+      openOrders: await resolvedOpenOrders(
+        await openOrdersResult,
+        lease: lease,
+        fallbackSource: source
+      ),
       orderHistory: sourceValue(await historyResult, transform: { $0 }, fallbackSource: source),
       privateContracts: await privateContractValue,
       walletBalance: sourceValue(await balanceResult, transform: { $0 }, fallbackSource: source),
@@ -509,6 +513,33 @@ public struct CharacterSyncService: Sendable {
       path: "/characters/\(characterID)/\(suffix)/",
       requiresAuthorization: true,
       requiredScope: scope
+    )
+  }
+
+  /// Adds the station or structure name and its solar system to every open
+  /// order for the market order overview. An unresolved place stays `nil`
+  /// on the order and is counted in the diagnostics; the order data itself
+  /// keeps its state, so trade logbook and net worth are unaffected.
+  private func resolvedOpenOrders(
+    _ result: CapturedESI<[ESICharacterOrderDTO]>,
+    lease: AccessTokenLease,
+    fallbackSource: SourceIdentity
+  ) async -> Sourced<[ESICharacterOrderDTO]> {
+    let sourced = sourceValue(result, transform: { $0 }, fallbackSource: fallbackSource)
+    guard let orders = sourced.value, !orders.isEmpty else { return sourced }
+    let places = await MarketOrderLocationService(esi: esi).places(
+      for: Set(orders.map(\.locationID)),
+      lease: lease
+    )
+    let resolved = orders.map { $0.withPlace(places[$0.locationID]) }
+    let unresolved = resolved.filter { $0.solarSystemID == nil }.count
+    return Sourced(
+      state: sourced.state,
+      value: resolved,
+      source: sourced.source,
+      diagnostics: sourced.diagnostics
+        + (unresolved > 0
+          ? ["esi.character-orders.unresolved-locations:\(unresolved)"] : [])
     )
   }
 

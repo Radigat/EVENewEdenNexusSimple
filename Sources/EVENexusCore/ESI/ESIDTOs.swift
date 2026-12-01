@@ -239,6 +239,15 @@ public struct ESICharacterOrderDTO: Codable, Identifiable, Sendable {
   /// before HANDEL_PLAN P7 lack them.
   public let issued: Date?
   public let duration: Int?
+  /// Quantity the order was placed with; optional because snapshots stored
+  /// before the market order overview (30.11.2026) lack it.
+  public let volumeTotal: Int64?
+  /// Place of the order, resolved by the character sync and not part of
+  /// the ESI order schema. `nil` when the station or structure could not be
+  /// resolved or the snapshot predates the market order overview.
+  public let locationName: String?
+  public let solarSystemID: Int64?
+  public let solarSystemName: String?
 
   enum CodingKeys: String, CodingKey {
     case escrow
@@ -250,6 +259,40 @@ public struct ESICharacterOrderDTO: Codable, Identifiable, Sendable {
     case volumeRemain = "volume_remain"
     case issued
     case duration
+    case volumeTotal = "volume_total"
+    case locationName = "location_name"
+    case solarSystemID = "solar_system_id"
+    case solarSystemName = "solar_system_name"
+  }
+
+  public init(
+    escrow: Double? = nil,
+    isBuyOrder: Bool,
+    locationID: Int64,
+    orderID: Int64,
+    price: Double,
+    typeID: Int64,
+    volumeRemain: Int64,
+    issued: Date? = nil,
+    duration: Int? = nil,
+    volumeTotal: Int64? = nil,
+    locationName: String? = nil,
+    solarSystemID: Int64? = nil,
+    solarSystemName: String? = nil
+  ) {
+    self.escrow = escrow
+    self.isBuyOrder = isBuyOrder
+    self.locationID = locationID
+    self.orderID = orderID
+    self.price = price
+    self.typeID = typeID
+    self.volumeRemain = volumeRemain
+    self.issued = issued
+    self.duration = duration
+    self.volumeTotal = volumeTotal
+    self.locationName = locationName
+    self.solarSystemID = solarSystemID
+    self.solarSystemName = solarSystemName
   }
 
   public init(from decoder: Decoder) throws {
@@ -265,6 +308,30 @@ public struct ESICharacterOrderDTO: Codable, Identifiable, Sendable {
     volumeRemain = try values.decode(Int64.self, forKey: .volumeRemain)
     issued = try values.decodeIfPresent(Date.self, forKey: .issued)
     duration = try values.decodeIfPresent(Int.self, forKey: .duration)
+    volumeTotal = try values.decodeIfPresent(Int64.self, forKey: .volumeTotal)
+    locationName = try values.decodeIfPresent(String.self, forKey: .locationName)
+    solarSystemID = try values.decodeIfPresent(Int64.self, forKey: .solarSystemID)
+    solarSystemName = try values.decodeIfPresent(
+      String.self, forKey: .solarSystemName)
+  }
+
+  /// The same order with its resolved place; `nil` keeps it unresolved.
+  public func withPlace(_ place: MarketOrderPlace?) -> Self {
+    Self(
+      escrow: escrow,
+      isBuyOrder: isBuyOrder,
+      locationID: locationID,
+      orderID: orderID,
+      price: price,
+      typeID: typeID,
+      volumeRemain: volumeRemain,
+      issued: issued,
+      duration: duration,
+      volumeTotal: volumeTotal,
+      locationName: place?.name,
+      solarSystemID: place?.solarSystemID,
+      solarSystemName: place?.solarSystemName
+    )
   }
 }
 

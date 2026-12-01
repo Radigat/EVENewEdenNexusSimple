@@ -1014,3 +1014,22 @@ Entscheide: [DECISIONS.md](Documentation/Consolidation/DECISIONS.md).
   Sprungpunkt eines Highsec-Hubs. Automatisch geprüft; nicht geprüft mit
   echtem DOTLAN-Abruf und Charakteren. Offen: Abnahme; Commit nur auf
   Auftrag.
+
+## Marktaufträge (30.11.2026)
+
+Beschreibung: [PRODUCT.md](PRODUCT.md), Abschnitt „Marktaufträge“;
+Entscheide: [DECISIONS.md](Documentation/Consolidation/DECISIONS.md).
+
+- **Eigentümerentscheide (30.11.2026):** eigener Bereich in der Gruppe Markt;
+  offene Kauf- und Verkaufsaufträge aller Charaktere; Spalten Kauf/Verkauf,
+  Charakter, System, Station/Struktur, Item, Anzahl (verbleibend /
+  ursprünglich), Preis und Gesamtwert.
+- **Implementiert:** Ortsauflösung und ursprüngliche Menge im Charakter-Sync
+  (`MarketOrderLocationService`, `ESICharacterOrderDTO`), reines Modell
+  `CharacterMarketOrderOverview` mit Sortierung, Ansicht `MarketOrdersView`.
+- **Automatisch geprüft:** siehe `dev-diary.md` (30.11.2026).
+- **Ergänzung 01.12.2026:** zwei scrollbare Tabellen, Sell oben, Buy unten,
+  Höhe nach Anzahl der Orders (je mindestens ein Viertel), Spalte Kauf/Verkauf
+  entfallen; implementiert und automatisch geprüft.
+- **Offen:** Sichtprüfung mit echten Orders, Live-Abruf gegen ESI,
+  Eigentümerabnahme der von Claude festgelegten Punkte.
