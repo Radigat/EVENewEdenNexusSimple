@@ -3024,7 +3024,6 @@ struct MarketSettingsView: View {
         addMarketConfiguration
         configuredMarkets
         PublicContractRegionSettingsPanel()
-        profitabilityConfiguration
       }
       .padding(DesignTokens.spacingLG)
     }
@@ -3187,51 +3186,6 @@ struct MarketSettingsView: View {
       ForEach(runtime.productionBasis.tradingLocations) { market in
         marketCard(market)
       }
-    }
-  }
-
-  private var profitabilityConfiguration: some View {
-    Panel(title: "Market Parameters") {
-      Text(
-        "Define optional profitability thresholds for sales. They are stored with this Production Basis so Planner comparisons and future market filters can use the same values."
-      )
-      .appFont(.caption)
-      .foregroundStyle(DesignTokens.textSecondary)
-
-      LabeledContent("Minimum sales margin") {
-        TextField(
-          "Not configured",
-          value: minimumSalesMarginBinding,
-          format: .percent.precision(.fractionLength(0...2))
-        )
-        .multilineTextAlignment(.trailing)
-        .frame(width: DesignTokens.compactNumberWidth)
-        .accessibilityIdentifier("market-settings.minimum-sales-margin")
-      }
-      LabeledContent("Target sales margin") {
-        TextField(
-          "Not configured",
-          value: targetSalesMarginBinding,
-          format: .percent.precision(.fractionLength(0...2))
-        )
-        .multilineTextAlignment(.trailing)
-        .frame(width: DesignTokens.compactNumberWidth)
-        .accessibilityIdentifier("market-settings.target-sales-margin")
-      }
-
-      if !runtime.productionBasis.marketProfitability.isValid {
-        Label(
-          "The target sales margin must be at least as high as the minimum sales margin.",
-          systemImage: "exclamationmark.triangle.fill"
-        )
-        .appFont(.caption)
-        .foregroundStyle(DesignTokens.caution)
-      }
-      Text(
-        "Sales margin means profit divided by net sale revenue after Sales Tax and Broker Fee. Leave a value empty when no threshold should be applied; an empty value is not treated as 0%."
-      )
-      .appFont(.caption)
-      .foregroundStyle(DesignTokens.textSecondary)
     }
   }
 
@@ -3518,30 +3472,6 @@ struct MarketSettingsView: View {
     ) + " ISK"
   }
 
-  private var minimumSalesMarginBinding: Binding<Double?> {
-    Binding(
-      get: {
-        runtime.productionBasis.marketProfitability.minimumSalesMarginRate
-      },
-      set: { rate in
-        runtime.productionBasis.marketProfitability
-          .setMinimumSalesMarginRate(rate)
-      }
-    )
-  }
-
-  private var targetSalesMarginBinding: Binding<Double?> {
-    Binding(
-      get: {
-        runtime.productionBasis.marketProfitability.targetSalesMarginRate
-      },
-      set: { rate in
-        runtime.productionBasis.marketProfitability
-          .setTargetSalesMarginRate(rate)
-      }
-    )
-  }
-
   private func searchQuery(for name: String) -> String {
     let system =
       name.components(separatedBy: " - ").first?
@@ -3781,12 +3711,6 @@ struct MarketSettingsView: View {
 
   private func save() {
     runtime.productionBasis.normalizeTradingLocations()
-    guard runtime.productionBasis.marketProfitability.isValid else {
-      statusMessage =
-        "The target sales margin must be at least as high as the minimum sales margin."
-      profileNavigationGuard.completeSave(success: false)
-      return
-    }
     let connectedIDs = Set(characters.map(\.characterID))
     guard
       runtime.productionBasis.areTraderSelectionsValid(

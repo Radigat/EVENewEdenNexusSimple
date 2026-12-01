@@ -987,12 +987,6 @@
 "Asset values use ESI average prices with adjusted prices as a visible policy fallback. Blueprint copies are excluded. Missing wallet, asset, order or escrow values remain partial and are never treated as zero." = "Asset values use ESI average prices with adjusted prices as a visible policy fallback. Blueprint copies are excluded. Missing wallet, asset, order or escrow values remain partial and are never treated as zero.";
 "Production cost per unit" = "Production cost per unit";
 "Total production cost divided by the actual top-level output units produced by this plan. When several different products are planned together, this is an aggregate average across their units. Missing total cost or output quantity remains unavailable." = "Total production cost divided by the actual top-level output units produced by this plan. When several different products are planned together, this is an aggregate average across their units. Missing total cost or output quantity remains unavailable.";
-"Market Parameters" = "Market Parameters";
-"Define optional profitability thresholds for sales. They are stored with this Production Basis so Planner comparisons and future market filters can use the same values." = "Define optional profitability thresholds for sales. They are stored with this Production Basis so Planner comparisons and future market filters can use the same values.";
-"Minimum sales margin" = "Minimum sales margin";
-"Target sales margin" = "Target sales margin";
-"The target sales margin must be at least as high as the minimum sales margin." = "The target sales margin must be at least as high as the minimum sales margin.";
-"Sales margin means profit divided by net sale revenue after Sales Tax and Broker Fee. Leave a value empty when no threshold should be applied; an empty value is not treated as 0%." = "Sales margin means profit divided by net sale revenue after Sales Tax and Broker Fee. Leave a value empty when no threshold should be applied; an empty value is not treated as 0%.";
 "Daily snapshots of personal and accessible corporation value, including contracts and courier collateral." = "Daily snapshots of personal and accessible corporation value, including contracts and courier collateral.";
 "Accessible corporations included" = "Accessible corporations included";
 "Last-known value; refresh required" = "Last-known value; refresh required";

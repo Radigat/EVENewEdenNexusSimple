@@ -750,6 +750,11 @@ Konfiguration. Eine bekannte Region wird nie überschrieben. Ist das System
 unbekannt oder ESI nicht erreichbar, bleibt die Region unbekannt; der Handel
 meldet das und bittet, den Hub erneut zu wählen.
 
+Die Markteinstellungen kennen keine Mindest- oder Zielmarge für Verkäufe.
+Gewinn, Marge und ROI erscheinen in jedem Bereich ohne Schwellenbewertung.
+Ältere gespeicherte Margenwerte werden beim Laden ignoriert und beim nächsten
+Speichern der Markteinstellungen nicht mehr geschrieben.
+
 Die Mineralien-Kaufanalyse, ihre Kaufempfehlungen, der Dashboard-Ticker und
 die Kachel „Mineralien am Home Hub“ umfassen nur die acht Standardmineralien (Typ-IDs 34–40 und 11399). Weitere
 veröffentlichte Typen der SDE-Gruppe `Mineral` sind seltene Sondermineralien ohne

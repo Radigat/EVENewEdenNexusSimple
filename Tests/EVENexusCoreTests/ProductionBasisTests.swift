@@ -1373,56 +1373,39 @@ struct ProductionBasisTests {
   }
 
   @Test
-  func marketProfitabilityMarginsPersistAndRemainReadyForFiltering() throws {
-    let parameters = MarketProfitabilityConfiguration(
-      minimumSalesMarginRate: 0.1,
-      targetSalesMarginRate: 0.2
+  func storedBasisWithRemovedSalesMarginThresholdsStillDecodes() throws {
+    let basis = ProductionBasis(
+      marketTaxes: MarketTaxConfiguration(traderCharacterID: 7)
     )
-    let basis = ProductionBasis(marketProfitability: parameters)
-
-    let restored = try JSONDecoder().decode(
-      ProductionBasis.self,
-      from: JSONEncoder().encode(basis)
-    )
-
-    #expect(restored.marketProfitability.minimumSalesMarginRate == 0.1)
-    #expect(restored.marketProfitability.targetSalesMarginRate == 0.2)
-    #expect(restored.marketProfitability.isValid)
-    #expect(restored.marketProfitability.assessment(for: 0.05) == .belowMinimum)
-    #expect(restored.marketProfitability.assessment(for: 0.15) == .meetsMinimum)
-    #expect(restored.marketProfitability.assessment(for: 0.25) == .meetsTarget)
-    #expect(restored.marketProfitability.assessment(for: nil) == nil)
-
     var legacyObject = try #require(
       JSONSerialization.jsonObject(
         with: JSONEncoder().encode(basis)
       ) as? [String: Any]
     )
-    legacyObject.removeValue(forKey: "marketProfitability")
-    let migrated = try JSONDecoder().decode(
+    #expect(legacyObject["marketProfitability"] == nil)
+    legacyObject["marketProfitability"] = [
+      "minimumSalesMarginRate": 0.1,
+      "targetSalesMarginRate": 0.2,
+    ]
+
+    let restored = try JSONDecoder().decode(
       ProductionBasis.self,
       from: JSONSerialization.data(withJSONObject: legacyObject)
     )
-    #expect(migrated.marketProfitability.minimumSalesMarginRate == nil)
-    #expect(migrated.marketProfitability.targetSalesMarginRate == nil)
-  }
+    let reencoded = try #require(
+      JSONSerialization.jsonObject(
+        with: JSONEncoder().encode(restored)
+      ) as? [String: Any]
+    )
 
-  @Test
-  func marketProfitabilityRejectsInventedAndMisorderedThresholds() {
-    var parameters = MarketProfitabilityConfiguration()
+    let current = try JSONDecoder().decode(
+      ProductionBasis.self,
+      from: JSONEncoder().encode(basis)
+    )
 
-    parameters.setMinimumSalesMarginRate(-0.1)
-    parameters.setTargetSalesMarginRate(.infinity)
-
-    #expect(parameters.minimumSalesMarginRate == nil)
-    #expect(parameters.targetSalesMarginRate == nil)
-    #expect(parameters.assessment(for: 0.5) == nil)
-
-    parameters.setMinimumSalesMarginRate(0.2)
-    parameters.setTargetSalesMarginRate(0.1)
-
-    #expect(!parameters.isValid)
-    #expect(parameters.assessment(for: 0.5) == nil)
+    #expect(restored == current)
+    #expect(restored.marketTaxes.traderCharacterID == 7)
+    #expect(reencoded["marketProfitability"] == nil)
   }
 
   @Test

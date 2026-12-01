@@ -1586,3 +1586,21 @@ Rückfrage:
 Von Claude festgelegt: Jede Tabelle sortiert für sich (Start System, dann
 Item); ohne Orders teilen sie die Höhe hälftig; eine leere Tabelle bleibt mit
 Hinweis sichtbar.
+
+### Ergänzung 01.12.2026: Marktparameter (Margen-Schwellen) entfernt
+
+Anlass: Frage des Eigentümers (Screenshot Markteinstellungen, Panel
+„Marktparameter“), ob „Mindestmarge für Verkäufe“ und „Zielmarge für
+Verkäufe“ noch eine Funktion haben, sonst entfernen.
+
+Befund: Die Werte stammen aus dem Konsolidierungsstand (`dff3d36`,
+`MarketProfitabilityConfiguration` in `ProductionBasis`). Sie wurden nur
+gespeichert, beim Sichern auf Ziel ≥ Mindest geprüft und angezeigt. Keine
+Rechnung, kein Filter und kein Planervergleich las sie; die Bewertung
+`assessment(for:)` rief nur ein Test auf.
+
+Eigentümerentscheid: entfernen. Modell, Panel, Speicherprüfung und Texte sind
+entfernt. Gespeicherte Produktionsbasen mit dem Feld `marketProfitability`
+dekodieren weiter; das Feld wird ignoriert und beim nächsten Speichern nicht
+mehr geschrieben. Schema, Datenbankpfade und Migrationskette bleiben
+unverändert.

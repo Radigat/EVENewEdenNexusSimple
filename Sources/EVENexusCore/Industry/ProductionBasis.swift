@@ -1409,89 +1409,6 @@ public struct MarketFeeCalculation: Codable, Equatable, Sendable {
   }
 }
 
-public enum SalesMarginAssessment: String, Codable, Equatable, Sendable {
-  case belowMinimum
-  case belowTarget
-  case meetsMinimum
-  case meetsTarget
-}
-
-public struct MarketProfitabilityConfiguration: Codable, Equatable, Sendable {
-  public private(set) var minimumSalesMarginRate: Double?
-  public private(set) var targetSalesMarginRate: Double?
-
-  public init(
-    minimumSalesMarginRate: Double? = nil,
-    targetSalesMarginRate: Double? = nil
-  ) {
-    self.minimumSalesMarginRate = Self.validMarginRate(
-      minimumSalesMarginRate
-    )
-    self.targetSalesMarginRate = Self.validMarginRate(targetSalesMarginRate)
-  }
-
-  public var isValid: Bool {
-    guard let minimumSalesMarginRate, let targetSalesMarginRate else {
-      return true
-    }
-    return minimumSalesMarginRate <= targetSalesMarginRate
-  }
-
-  public mutating func setMinimumSalesMarginRate(_ rate: Double?) {
-    guard let rate else {
-      minimumSalesMarginRate = nil
-      return
-    }
-    guard let accepted = Self.validMarginRate(rate) else { return }
-    minimumSalesMarginRate = accepted
-  }
-
-  public mutating func setTargetSalesMarginRate(_ rate: Double?) {
-    guard let rate else {
-      targetSalesMarginRate = nil
-      return
-    }
-    guard let accepted = Self.validMarginRate(rate) else { return }
-    targetSalesMarginRate = accepted
-  }
-
-  public func assessment(for margin: Double?) -> SalesMarginAssessment? {
-    guard isValid, let margin, margin.isFinite else { return nil }
-    if let targetSalesMarginRate, margin >= targetSalesMarginRate {
-      return .meetsTarget
-    }
-    if let minimumSalesMarginRate {
-      return margin >= minimumSalesMarginRate
-        ? .meetsMinimum : .belowMinimum
-    }
-    return targetSalesMarginRate == nil ? nil : .belowTarget
-  }
-
-  private enum CodingKeys: String, CodingKey {
-    case minimumSalesMarginRate
-    case targetSalesMarginRate
-  }
-
-  public init(from decoder: any Decoder) throws {
-    let container = try decoder.container(keyedBy: CodingKeys.self)
-    self.init(
-      minimumSalesMarginRate: try container.decodeIfPresent(
-        Double.self,
-        forKey: .minimumSalesMarginRate
-      ),
-      targetSalesMarginRate: try container.decodeIfPresent(
-        Double.self,
-        forKey: .targetSalesMarginRate
-      )
-    )
-  }
-
-  private static func validMarginRate(_ rate: Double?) -> Double? {
-    guard let rate, rate.isFinite, rate >= 0, rate < 1 else { return nil }
-    return rate
-  }
-}
-
 public struct MarketTaxConfiguration: Codable, Equatable, Sendable {
   public static let ruleVersion = "ccp-market-fees-2026-08-13"
   public static let exordiumRegionID: Int64 = 10_001_004
@@ -3020,7 +2937,6 @@ public struct ProductionBasis: Identifiable, Codable, Equatable, Sendable {
   public var timeResearchSystems: [ActivitySystemConfiguration]
   public var cloneState: CloneState
   public var marketTaxes: MarketTaxConfiguration
-  public var marketProfitability: MarketProfitabilityConfiguration
   public var tradingLocations: [TradingLocationConfiguration]
   public var mainTradingLocationID: UUID?
   public var homeTradingLocationID: UUID?
@@ -3078,7 +2994,6 @@ public struct ProductionBasis: Identifiable, Codable, Equatable, Sendable {
     timeResearchSystems: [ActivitySystemConfiguration]? = nil,
     cloneState: CloneState = .unknown,
     marketTaxes: MarketTaxConfiguration = .init(),
-    marketProfitability: MarketProfitabilityConfiguration = .init(),
     tradingLocations: [TradingLocationConfiguration] = [],
     mainTradingLocationID: UUID? = nil,
     homeTradingLocationID: UUID? = nil,
@@ -3133,7 +3048,6 @@ public struct ProductionBasis: Identifiable, Codable, Equatable, Sendable {
     )
     self.cloneState = cloneState
     self.marketTaxes = marketTaxes
-    self.marketProfitability = marketProfitability
     self.tradingLocations = tradingLocations
     self.mainTradingLocationID = mainTradingLocationID
     self.homeTradingLocationID = homeTradingLocationID
@@ -4332,7 +4246,6 @@ public struct ProductionBasis: Identifiable, Codable, Equatable, Sendable {
     case timeResearchSystem
     case cloneState
     case marketTaxes
-    case marketProfitability
     case tradingLocations
     case mainTradingLocationID
     case homeTradingLocationID
@@ -4463,11 +4376,6 @@ public struct ProductionBasis: Identifiable, Codable, Equatable, Sendable {
       try container.decodeIfPresent(
         MarketTaxConfiguration.self,
         forKey: .marketTaxes
-      ) ?? .init()
-    marketProfitability =
-      try container.decodeIfPresent(
-        MarketProfitabilityConfiguration.self,
-        forKey: .marketProfitability
       ) ?? .init()
     tradingLocations =
       try container.decodeIfPresent(
@@ -4602,7 +4510,6 @@ public struct ProductionBasis: Identifiable, Codable, Equatable, Sendable {
     try container.encode(timeResearchSystem, forKey: .timeResearchSystem)
     try container.encode(cloneState, forKey: .cloneState)
     try container.encode(marketTaxes, forKey: .marketTaxes)
-    try container.encode(marketProfitability, forKey: .marketProfitability)
     try container.encode(tradingLocations, forKey: .tradingLocations)
     try container.encodeIfPresent(
       mainTradingLocationID,

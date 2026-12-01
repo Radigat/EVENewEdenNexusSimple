@@ -1604,12 +1604,6 @@
 "Asset values use ESI average prices with adjusted prices as a visible policy fallback. Blueprint copies are excluded. Missing wallet, asset, order or escrow values remain partial and are never treated as zero." = "Asset-Werte verwenden ESI-Durchschnittspreise mit angepassten Preisen als sichtbarem Richtlinien-Fallback. Blueprint Copies sind ausgeschlossen. Fehlende Wallet-, Asset-, Order- oder Treuhandwerte bleiben unvollständig und werden nie als null behandelt.";
 "Production cost per unit" = "Produktionskosten pro Einheit";
 "Total production cost divided by the actual top-level output units produced by this plan. When several different products are planned together, this is an aggregate average across their units. Missing total cost or output quantity remains unavailable." = "Gesamte Produktionskosten geteilt durch die tatsächlich produzierten Einheiten der obersten Planebene. Werden mehrere unterschiedliche Produkte gemeinsam geplant, ist dies ein zusammengefasster Durchschnitt über deren Einheiten. Fehlende Gesamtkosten oder Ausgabemengen bleiben unverfügbar.";
-"Market Parameters" = "Marktparameter";
-"Define optional profitability thresholds for sales. They are stored with this Production Basis so Planner comparisons and future market filters can use the same values." = "Lege optionale Rentabilitätsschwellen für Verkäufe fest. Sie werden mit dieser Produktionsbasis gespeichert, damit Planervergleiche und spätere Marktfilter dieselben Werte verwenden können.";
-"Minimum sales margin" = "Mindestmarge für Verkäufe";
-"Target sales margin" = "Zielmarge für Verkäufe";
-"The target sales margin must be at least as high as the minimum sales margin." = "Die Zielmarge muss mindestens so hoch sein wie die Mindestmarge.";
-"Sales margin means profit divided by net sale revenue after Sales Tax and Broker Fee. Leave a value empty when no threshold should be applied; an empty value is not treated as 0%." = "Verkaufsmarge bedeutet Gewinn geteilt durch den Nettoverkaufserlös nach Verkaufssteuer und Brokergebühr. Lasse einen Wert leer, wenn keine Schwelle gelten soll; ein leerer Wert wird nicht als 0 % behandelt.";
 "Daily snapshots of personal and accessible corporation value, including contracts and courier collateral." = "Tägliche Momentaufnahmen persönlicher und zugänglicher Corporation-Werte einschließlich Verträgen und Kurier-Sicherheiten.";
 "Accessible corporations included" = "Zugängliche Corporations einbezogen";
 "Last-known value; refresh required" = "Letztbekannter Wert; Aktualisierung erforderlich";
