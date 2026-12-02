@@ -36,21 +36,28 @@ public struct PlannerProductCosts: Identifiable, Codable, Equatable, Sendable {
   }
 }
 
-/// Sale decision of one end product; `nil` fields were never chosen.
+/// Sale decision of one end product, or of a stack under its first line;
+/// `nil` fields were never chosen.
 public struct PlannerProductDecision: Codable, Equatable, Sendable {
+  /// Market of the main sale, which takes the units no portion takes.
   public var targetMarket: PlannerTargetMarket?
   public var allianceSale: PlannerAllianceSaleResult?
   /// The scenario within a hub; `nil` keeps the listed sale of older decisions.
   public var saleScenario: PriceScenario?
+  /// Parts of the stack sold apart from the main sale (owner decision
+  /// 02.12.2026); `nil` sells everything through the main sale.
+  public var salePortions: [PlannerSalePortion]?
 
   public init(
     targetMarket: PlannerTargetMarket? = nil,
     allianceSale: PlannerAllianceSaleResult? = nil,
-    saleScenario: PriceScenario? = nil
+    saleScenario: PriceScenario? = nil,
+    salePortions: [PlannerSalePortion]? = nil
   ) {
     self.targetMarket = targetMarket
     self.allianceSale = allianceSale
     self.saleScenario = saleScenario
+    self.salePortions = salePortions
   }
 }
 
@@ -221,47 +228,166 @@ public enum PlannerProductEconomics {
     return weights
   }
 
-  /// All market scenarios of one product. A product keeps its result even when
-  /// another product of the plan has no price in that scenario.
+  /// All market scenarios of the stack holding `requestID`. A product keeps
+  /// its result even when another product of the plan has no price in that
+  /// scenario. A single line is its own stack.
   public static func outcomes(
     plan: IndustryPlanSnapshot,
     requestID: UUID
   ) -> [PlannerProductSaleOutcome] {
-    guard let costs = plan.productCosts(for: requestID) else { return [] }
+    guard let stack = plan.saleStack(containing: requestID) else { return [] }
+    return outcomes(plan: plan, stack: stack)
+  }
+
+  /// All market scenarios for `units` of the stack; `nil` means the whole
+  /// stack. The units carry their share of the stack's costs and transport.
+  /// `immediatelySold` holds the units other parts of the stack already sell
+  /// into a hub's buy orders, so parts share the orders instead of each
+  /// taking the best ones (owner decision 02.12.2026).
+  public static func outcomes(
+    plan: IndustryPlanSnapshot,
+    stack: PlannerSaleStack,
+    units: Int64? = nil,
+    immediatelySold: [PlannerTargetMarket: Int64] = [:]
+  ) -> [PlannerProductSaleOutcome] {
+    guard let costs = plan.stackCosts(stack), costs.units > 0 else { return [] }
+    let sold = min(max(0, units ?? costs.units), costs.units)
+    guard sold > 0 else { return [] }
+    let share = Double(sold) / Double(costs.units)
     return PlannerTargetMarketSuggestion.scenarios(of: plan).compactMap {
       market, result in
       guard let result else { return nil }
-      let quote = result.quotes.first {
-        $0.typeID == costs.typeID && $0.quantity == costs.units
-      }
-      let net = netRevenue(quote: quote, result: result)
-      let inboundPending =
-        result.inboundLogisticsAssessment?.status == .manualTransferRequired
-      let inbound = costs.inboundLogisticsCost ?? (inboundPending ? 0 : nil)
-      let outbound = outboundCost(result).map { $0 * costs.outboundShare }
-      var cost: Double?
-      if let material = costs.materialCost,
-        let installation = costs.installationCost,
-        let blueprint = costs.blueprintCost,
-        let inbound, let outbound
-      {
-        cost = material + installation + blueprint + inbound + outbound
-      }
-      if cost?.isFinite != true { cost = nil }
-      let profit = net.flatMap { net in cost.map { net - $0 } }
-      let roi: Double? =
-        if let profit, let cost, cost > 0 { profit / cost } else { nil }
-      return PlannerProductSaleOutcome(
-        market: market,
-        scenario: result.scenario,
-        netRevenue: net,
-        outboundLogisticsCost: outbound,
-        totalCost: cost,
-        profit: profit,
-        roi: roi,
-        hasPendingCost: result.hasPendingScenarioCost,
-        feeRate: feeRate(of: result)
+      let net = netRevenue(
+        result: result,
+        typeID: costs.typeID,
+        stackUnits: costs.units,
+        units: sold,
+        alreadySold: result.scenario == .immediateSale ? immediatelySold[market] ?? 0 : 0
       )
+      return outcome(
+        market: market,
+        result: result,
+        costs: costs,
+        netRevenue: net,
+        costShare: share,
+        outboundShare: costs.outboundShare * share
+      )
+    }
+  }
+
+  /// One input line's part of its stack's scenarios for the Production
+  /// Overview: the line's own costs and transport, and its unit share of the
+  /// stack's revenue. A single line keeps its own values.
+  public static func lineOutcomes(
+    plan: IndustryPlanSnapshot,
+    requestID: UUID
+  ) -> [PlannerProductSaleOutcome] {
+    guard let costs = plan.productCosts(for: requestID),
+      let stack = plan.saleStack(containing: requestID)
+    else { return [] }
+    let stackUnits = stack.units ?? costs.units
+    return PlannerTargetMarketSuggestion.scenarios(of: plan).compactMap {
+      market, result in
+      guard let result else { return nil }
+      let stackNet = netRevenue(
+        result: result,
+        typeID: costs.typeID,
+        stackUnits: stackUnits,
+        units: stackUnits,
+        alreadySold: 0
+      )
+      let net = stackNet.flatMap { value -> Double? in
+        guard stackUnits > 0 else { return nil }
+        let part = value * Double(costs.units) / Double(stackUnits)
+        return part.isFinite ? part : nil
+      }
+      return outcome(
+        market: market,
+        result: result,
+        costs: costs,
+        netRevenue: stackUnits == costs.units ? stackNet : net,
+        costShare: 1,
+        outboundShare: costs.outboundShare
+      )
+    }
+  }
+
+  private static func outcome(
+    market: PlannerTargetMarket,
+    result: SaleScenarioResult,
+    costs: PlannerProductCosts,
+    netRevenue net: Double?,
+    costShare: Double,
+    outboundShare: Double
+  ) -> PlannerProductSaleOutcome {
+    let inboundPending =
+      result.inboundLogisticsAssessment?.status == .manualTransferRequired
+    let inbound = costs.inboundLogisticsCost ?? (inboundPending ? 0 : nil)
+    let outbound = outboundCost(result).map { $0 * outboundShare }
+    var cost: Double?
+    if let material = costs.materialCost,
+      let installation = costs.installationCost,
+      let blueprint = costs.blueprintCost,
+      let inbound, let outbound
+    {
+      let production = material + installation + blueprint + inbound
+      cost = (costShare == 1 ? production : production * costShare) + outbound
+    }
+    if cost?.isFinite != true { cost = nil }
+    let profit = net.flatMap { net in cost.map { net - $0 } }
+    let roi: Double? =
+      if let profit, let cost, cost > 0 { profit / cost } else { nil }
+    return PlannerProductSaleOutcome(
+      market: market,
+      scenario: result.scenario,
+      netRevenue: net,
+      outboundLogisticsCost: outbound,
+      totalCost: cost,
+      profit: profit,
+      roi: roi,
+      hasPendingCost: result.hasPendingScenarioCost,
+      feeRate: feeRate(of: result)
+    )
+  }
+
+  /// The quote of a stack: one quote for all its units. Older snapshots
+  /// quote every line, which is then its own stack.
+  static func stackQuote(
+    _ result: SaleScenarioResult,
+    typeID: Int64?,
+    stackUnits: Int64
+  ) -> PriceQuote? {
+    result.quotes.first { $0.typeID == typeID && $0.quantity == stackUnits }
+  }
+
+  /// Net revenue of `units` of a stack of `stackUnits`. Listed and contract
+  /// sales are price times units. An immediate sale of a part walks the
+  /// stored buy orders after the `alreadySold` units of the other parts.
+  private static func netRevenue(
+    result: SaleScenarioResult,
+    typeID: Int64?,
+    stackUnits: Int64,
+    units: Int64,
+    alreadySold: Int64
+  ) -> Double? {
+    guard stackUnits > 0, units > 0 else { return nil }
+    let quote = stackQuote(result, typeID: typeID, stackUnits: stackUnits)
+    guard units != stackUnits || alreadySold != 0 else {
+      return netRevenue(quote: quote, result: result)
+    }
+    if result.scenario == .immediateSale {
+      guard let depth = result.buyOrderDepth?.first(where: { $0.typeID == typeID }),
+        let before = depth.grossRevenue(units: alreadySold),
+        let after = depth.grossRevenue(units: alreadySold + units),
+        let tax = result.salesTaxRate
+      else { return nil }
+      let net = (after - before) * (1 - tax)
+      return net.isFinite ? net : nil
+    }
+    let whole = netRevenue(quote: quote, result: result)
+    return whole.flatMap { value in
+      let part = value * Double(units) / Double(stackUnits)
+      return part.isFinite ? part : nil
     }
   }
 

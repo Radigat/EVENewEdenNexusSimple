@@ -1639,3 +1639,36 @@ Hinweis heißt jetzt „BPC-Stapel ohne plausiblen Vertragspreis“. Der Planer
 und die Hub-Chancen sind nicht betroffen, sie nutzen diese Preisfunktion
 nicht. Auswirkung mit den Daten vom 01.12.2026: 14 eigene BPC-Typen mit
 zusammen etwa 0,18 Mrd. ISK verlieren ihr bisher günstigstes Angebot.
+
+### Ergänzung 02.12.2026: Planer – Stapel je Item und Teilverkäufe
+
+Anlass: Zehn Eingabezeilen „Gila 1 0 0“ ergaben in Schritt 4 („Rentabel?“),
+in „Produkte im Plan“ und in der Allianztabelle je zehn gleiche Zeilen.
+
+Eigentümerentscheide per Rückfrage:
+
+- **Stapel:** Alle Zeilen desselben Produkts bilden einen Stapel, unabhängig
+  von ME, TE und BPC/BPO. Kosten werden summiert, die Kosten pro Item sind der
+  Durchschnitt.
+- **Aufteilen:** beliebig viele Teilmengen je Stapel mit eigenen Einheiten und
+  eigenem Verkaufsweg. Der Allianzmarkt nimmt seine Einheiten aus dem Stapel,
+  der Rest geht an den Hauptverkauf statt unverkauft zu bleiben. Der Erlös
+  eines Teils ist exakt aus dem Orderbuch gerechnet.
+- **Produktionsübersicht:** Die Zeilen bleiben je Eingabezeile; jede trägt
+  ihren Anteil nach Einheiten an Erlös und Gewinn des Stapels, das Ziel heißt
+  bei Aufteilung „Aufgeteilt“.
+
+Von Claude festgelegt: Stapel nach aufgelöster Type-ID des Endprodukts; die
+Wahl liegt unter der ersten Eingabezeile des Stapels. Nur Pläne mit
+`stacksSalesByProduct` stapeln, ältere Snapshots behalten einen Verkauf je
+Zeile. Der Sofortverkauf bewertet den ganzen Stapel gegen die Buy Orders; die
+dafür nötige Ordertiefe liegt als `buyOrderDepth` am Sofortverkauf im
+Snapshot, damit Teilmengen ohne Neuberechnung exakt bewertet werden.
+Sofortverkäufe am selben Hub teilen sich die Buy Orders in der Reihenfolge
+Hauptverkauf, dann Teilverkäufe; Sell Orders und Verträge rechnen je Einheit.
+Kosten und Ausgangstransport gehen nach Einheiten auf die Teile. Ein
+aufgeteilter Stapel ist nur rentabel, wenn jeder Teil es ist; er hat keinen
+Mindestpreis. **Aufteilen** schlägt die Hälfte des Hauptverkaufs am besten
+anderen Hub-Verkauf vor. Allianz mit weniger als dem Rest neben den
+Hub-Teilen wird Teilverkauf, sonst Hauptverkauf. **Entfernen** in Schritt 4
+nimmt alle Zeilen des Stapels heraus.

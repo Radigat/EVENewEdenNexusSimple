@@ -58,21 +58,31 @@ extension IndustryPlanSnapshot {
   }
 }
 
-/// Step 4's answer to "Profitable?": one row per product with its costs and the
-/// selected sale, the alliance prices and the owner's decision when a selected
-/// sale earns no money.
+/// A change to the portions of a split stack (owner decision 02.12.2026).
+enum PlannerSalePortionChange {
+  case add(PlannerSalePortion)
+  case update(PlannerSalePortion)
+  case remove(UUID)
+}
+
+/// Step 4's answer to "Profitable?": one row per product stack with its costs
+/// and the selected sale or its split, the alliance prices and the owner's
+/// decision when a selected sale earns no money.
 struct PlannerProfitabilityPanel: View {
   let plan: IndustryPlanSnapshot
   let confirmedKey: String?
-  /// Products whose line is still in the input and can be taken out without
-  /// leaving the input empty. Removing calculates the plan again.
+  /// Stacks (by their first line) whose lines are still in the input and can
+  /// be taken out without leaving the input empty. Removing calculates the
+  /// plan again.
   let removableRequestIDs: Set<UUID>
   /// True while a calculation runs; removing waits for it.
   let isRemovalPaused: Bool
   let onConfirm: (String) -> Void
-  let onRemove: (ProductionRequestLine) -> Void
+  /// Removes every line of a stack.
+  let onRemove: ([ProductionRequestLine]) -> Void
   let onChoose: (ProductionRequestLine, PlannerProfitabilityScenario) -> Void
   let onAllianceInput: (ProductionRequestLine, PlannerAllianceSaleInput) -> Void
+  let onPortion: (ProductionRequestLine, PlannerSalePortionChange) -> Void
 
   private var profitability: PlannerProfitability { PlannerProfitability(plan: plan) }
 
@@ -92,7 +102,8 @@ struct PlannerProfitabilityPanel: View {
         removableRequestIDs: removableRequestIDs,
         isRemovalPaused: isRemovalPaused,
         onChoose: onChoose,
-        onRemove: onRemove
+        onRemove: onRemove,
+        onPortion: onPortion
       )
       if isCollective, usesStock {
         Text(
@@ -141,7 +152,7 @@ struct PlannerProfitabilityPanel: View {
   private var removeHelp: LocalizedStringKey {
     isRemovalPaused
       ? "Available again when the running calculation ends."
-      : "Removes this product line and calculates the plan again."
+      : "Removes every line of this product and calculates the plan again."
   }
 
   @ViewBuilder
@@ -162,7 +173,9 @@ struct PlannerProfitabilityPanel: View {
             .foregroundStyle(DesignTokens.textSecondary)
           Spacer()
           if removableRequestIDs.contains(product.id) {
-            Button("Remove") { onRemove(product.request) }
+            Button("Remove") {
+              onRemove(plan.saleStack(containing: product.id)?.requests ?? [product.request])
+            }
               .disabled(isRemovalPaused)
               .help(Text(removeHelp))
               .accessibilityLabel(
@@ -191,15 +204,18 @@ struct PlannerProfitabilityPanel: View {
   }
 }
 
-/// One row per product: its share of the costs and the sale selected for it.
-/// Revenue minus the cost column is the profit of the same row.
+/// One row per product stack: all lines of one end product with their costs
+/// and the sale selected for them (owner decision 02.12.2026). A split stack
+/// shows its main sale and every portion in rows below it; revenue minus the
+/// cost column is the profit of the same row.
 struct PlannerSaleChoiceTable: View {
   let plan: IndustryPlanSnapshot
-  /// Rows whose input line can be taken out; see `PlannerProfitabilityPanel`.
+  /// Rows whose input lines can be taken out; see `PlannerProfitabilityPanel`.
   let removableRequestIDs: Set<UUID>
   let isRemovalPaused: Bool
   let onChoose: (ProductionRequestLine, PlannerProfitabilityScenario) -> Void
-  let onRemove: (ProductionRequestLine) -> Void
+  let onRemove: ([ProductionRequestLine]) -> Void
+  let onPortion: (ProductionRequestLine, PlannerSalePortionChange) -> Void
 
   @State private var sort = AppTableSortDescriptor(
     column: PlannerSaleChoiceSortColumn.product,
@@ -208,24 +224,31 @@ struct PlannerSaleChoiceTable: View {
 
   private struct Row: Identifiable {
     let product: PlannerProductProfitability
+    let stack: PlannerSaleStack?
     let costs: PlannerProductCosts?
     let units: Int64?
     let figures: PlannerSaleFigures
     var id: UUID { product.id }
     var selected: PlannerProfitabilityScenario? { product.selected }
+    var requests: [ProductionRequestLine] { stack?.requests ?? [product.request] }
   }
 
   private var profitability: PlannerProfitability { PlannerProfitability(plan: plan) }
 
   private var rows: [Row] {
-    profitability.products.map { product in
-      let costs = plan.productCosts(for: product.id)
-      let units = costs?.units ?? plan.topLevelProductNode(for: product.id)?.requiredQuantity
+    let stacks = Dictionary(plan.saleStacks.map { ($0.id, $0) }, uniquingKeysWith: { lhs, _ in lhs })
+    return profitability.products.map { product in
+      let stack = stacks[product.id]
+      let costs = stack.flatMap { plan.stackCosts($0) } ?? plan.productCosts(for: product.id)
+      let units =
+        product.units ?? costs?.units
+        ?? plan.topLevelProductNode(for: product.id)?.requiredQuantity
       return Row(
         product: product,
+        stack: stack,
         costs: costs,
         units: units,
-        figures: PlannerSaleFigures(costs: costs, units: units, sale: product.selected)
+        figures: PlannerSaleFigures(product: product, costs: costs)
       )
     }
   }
@@ -243,10 +266,10 @@ struct PlannerSaleChoiceTable: View {
         case .costPerUnit: plannerSaleOrder(lhs.figures.costPerItem, rhs.figures.costPerItem)
         case .minimumPrice: plannerSaleOrder(lhs.figures.minimumPrice, rhs.figures.minimumPrice)
         case .sale:
-          plannerSaleOrder(lhs.selected.map(Self.title), rhs.selected.map(Self.title))
-        case .revenue: plannerSaleOrder(lhs.selected?.netRevenue, rhs.selected?.netRevenue)
-        case .profit: plannerSaleOrder(lhs.selected?.profit, rhs.selected?.profit)
-        case .roi: plannerSaleOrder(lhs.selected?.roi, rhs.selected?.roi)
+          plannerSaleOrder(Self.saleTitle(lhs.product), Self.saleTitle(rhs.product))
+        case .revenue: plannerSaleOrder(lhs.product.netRevenue, rhs.product.netRevenue)
+        case .profit: plannerSaleOrder(lhs.product.profit, rhs.product.profit)
+        case .roi: plannerSaleOrder(lhs.product.roi, rhs.product.roi)
         case .status:
           plannerSaleOrder(lhs.product.verdict.rawValue, rhs.product.verdict.rawValue)
         }
@@ -265,6 +288,12 @@ struct PlannerSaleChoiceTable: View {
     }
   }
 
+  /// Verdict of one part of a split: the same rule as for a whole product.
+  static func verdict(_ sale: PlannerProfitabilityScenario?) -> PlannerProfitabilityVerdict {
+    guard let profit = sale?.finalProfit else { return .notCheckable }
+    return profit > 0 ? .profitable : .unprofitable
+  }
+
   /// The alliance sale has no scenario, so its market is its whole name.
   static func title(_ sale: PlannerProfitabilityScenario) -> String {
     let market = PlannerProductFormat.market(sale.market)
@@ -272,10 +301,19 @@ struct PlannerSaleChoiceTable: View {
     return "\(market) · \(PlannerProductFormat.scenario(scenario))"
   }
 
+  /// "Split sale" for a split stack, otherwise the selected sale.
+  static func saleTitle(_ product: PlannerProductProfitability) -> String? {
+    product.isSplit ? AppLocalization.text("Split sale") : product.selected.map(title)
+  }
+
   /// "~" marks a value that still lacks a manual transport or contract fee.
   static func money(_ value: Double?, _ sale: PlannerProfitabilityScenario?) -> String {
+    money(value, isProvisional: sale?.isProvisional == true)
+  }
+
+  static func money(_ value: Double?, isProvisional: Bool) -> String {
     let text = PlannerProductFormat.isk(value)
-    return sale?.isProvisional == true && value != nil ? "~ \(text)" : text
+    return isProvisional && value != nil ? "~ \(text)" : text
   }
 
   private static func optionTitle(
@@ -326,33 +364,16 @@ struct PlannerSaleChoiceTable: View {
         .appFont(.caption.weight(.semibold))
         Divider()
         ForEach(sortedRows) { row in
-          GridRow {
-            PlannerProductNameText(
-              name: row.product.request.productName,
-              typeID: plan.productTypeID(for: row.product.request.id)
-            )
-            .gridColumnAlignment(.leading)
-            Text(row.units.map { $0.formatted() } ?? AppLocalization.text("Unavailable"))
-            Text(PlannerProductFormat.isk(row.costs?.productionSubtotal))
-            Text(Self.money(row.figures.cost, row.selected))
-            Text(PlannerProductFormat.unitISK(row.figures.costPerItem))
-            Text(PlannerProductFormat.unitISK(row.figures.minimumPrice))
-            saleMenu(row)
-              .gridColumnAlignment(.leading)
-            Text(Self.money(row.selected?.netRevenue, row.selected))
-            Text(Self.money(row.selected?.profit, row.selected))
-              .foregroundStyle(plannerProfitColor(row.selected?.profit))
-            Text(PlannerProductFormat.percent(row.selected?.roi))
-            Text(Self.statusText(row.product.verdict))
-              .foregroundStyle(
-                row.product.verdict == .profitable
-                  ? DesignTokens.positive : DesignTokens.caution
-              )
-              .gridColumnAlignment(.leading)
-            removeButton(row)
-              .gridColumnAlignment(.leading)
+          productRow(row)
+          // The parts of a split keep their order below their stack.
+          if row.product.isSplit {
+            if let mainUnits = row.product.mainUnits, mainUnits > 0 {
+              mainPartRow(row, units: mainUnits)
+            }
+            ForEach(row.product.portions) { part in
+              portionRow(row, part: part)
+            }
           }
-          .appFont(.body.monospacedDigit())
         }
         if rows.count > 1 {
           Divider()
@@ -379,6 +400,121 @@ struct PlannerSaleChoiceTable: View {
     .accessibilityIdentifier("planner.sale-choice.table")
   }
 
+  private func productRow(_ row: Row) -> some View {
+    GridRow {
+      PlannerProductNameText(
+        name: row.product.request.productName,
+        typeID: plan.productTypeID(for: row.product.request.id)
+      )
+      .gridColumnAlignment(.leading)
+      Text(row.units.map { $0.formatted() } ?? AppLocalization.text("Unavailable"))
+      Text(PlannerProductFormat.isk(row.costs?.productionSubtotal))
+      Text(Self.money(row.figures.cost, isProvisional: row.product.isProvisional))
+      Text(PlannerProductFormat.unitISK(row.figures.costPerItem))
+      Text(row.product.isSplit ? "" : PlannerProductFormat.unitISK(row.figures.minimumPrice))
+      Group {
+        if row.product.isSplit {
+          Text("Split sale")
+            .help(Text("The rows below show each part of this stack."))
+        } else {
+          saleMenu(row)
+        }
+      }
+      .gridColumnAlignment(.leading)
+      Text(Self.money(row.product.netRevenue, isProvisional: row.product.isProvisional))
+      Text(Self.money(row.product.profit, isProvisional: row.product.isProvisional))
+        .foregroundStyle(plannerProfitColor(row.product.profit))
+      Text(PlannerProductFormat.percent(row.product.roi))
+      Text(Self.statusText(row.product.verdict))
+        .foregroundStyle(
+          row.product.verdict == .profitable
+            ? DesignTokens.positive : DesignTokens.caution
+        )
+        .gridColumnAlignment(.leading)
+      HStack(spacing: DesignTokens.spacingSM) {
+        splitButton(row)
+        removeButton(row)
+      }
+      .gridColumnAlignment(.leading)
+    }
+    .appFont(.body.monospacedDigit())
+  }
+
+  /// The main sale of a split stack: the units no portion takes.
+  private func mainPartRow(_ row: Row, units: Int64) -> some View {
+    let sale = row.selected
+    let figures = PlannerSaleFigures(part: sale, units: units)
+    return GridRow {
+      partLabel("Main sale")
+      Text(units.formatted())
+      Text("")
+      Text(Self.money(figures.cost, sale))
+      Text(PlannerProductFormat.unitISK(figures.costPerItem))
+      Text(PlannerProductFormat.unitISK(figures.minimumPrice))
+      saleMenu(row)
+        .gridColumnAlignment(.leading)
+      Text(Self.money(sale?.netRevenue, sale))
+      Text(Self.money(sale?.profit, sale))
+        .foregroundStyle(plannerProfitColor(sale?.profit))
+      Text(PlannerProductFormat.percent(sale?.roi))
+      partStatus(sale)
+      Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
+    }
+    .appFont(.callout.monospacedDigit())
+  }
+
+  private func portionRow(_ row: Row, part: PlannerSalePart) -> some View {
+    let figures = PlannerSaleFigures(part: part.sale, units: part.units)
+    return GridRow {
+      partLabel("Portion")
+      PlannerSalePortionUnitsField(
+        productName: row.product.request.productName,
+        units: part.units,
+        maximum: part.units + (row.product.mainUnits ?? 0),
+        isEditable: part.portion.market != .allianceMarket,
+        onCommit: { units in
+          var portion = part.portion
+          portion.units = units
+          onPortion(row.product.request, .update(portion))
+        }
+      )
+      Text("")
+      Text(Self.money(figures.cost, part.sale))
+      Text(PlannerProductFormat.unitISK(figures.costPerItem))
+      Text(PlannerProductFormat.unitISK(figures.minimumPrice))
+      portionMenu(row, part: part)
+        .gridColumnAlignment(.leading)
+      Text(Self.money(part.sale.netRevenue, part.sale))
+      Text(Self.money(part.sale.profit, part.sale))
+        .foregroundStyle(plannerProfitColor(part.sale.profit))
+      Text(PlannerProductFormat.percent(part.sale.roi))
+      partStatus(part.sale)
+      Button("Remove") { onPortion(row.product.request, .remove(part.id)) }
+        .help(Text("Returns these units to the main sale."))
+        .accessibilityIdentifier("planner.sale-portion.remove.\(part.id)")
+        .gridColumnAlignment(.leading)
+    }
+    .appFont(.callout.monospacedDigit())
+  }
+
+  private func partLabel(_ title: LocalizedStringKey) -> some View {
+    HStack(spacing: DesignTokens.spacingXS) {
+      Image(systemName: "arrow.turn.down.right")
+        .foregroundStyle(DesignTokens.textSecondary)
+      Text(title)
+        .foregroundStyle(DesignTokens.textSecondary)
+    }
+    .padding(.leading, DesignTokens.spacingMD)
+    .gridColumnAlignment(.leading)
+  }
+
+  private func partStatus(_ sale: PlannerProfitabilityScenario?) -> some View {
+    let verdict = Self.verdict(sale)
+    return Text(Self.statusText(verdict))
+      .foregroundStyle(verdict == .profitable ? DesignTokens.positive : DesignTokens.caution)
+      .gridColumnAlignment(.leading)
+  }
+
   private func removeHelp(_ row: Row) -> LocalizedStringKey {
     if rows.count <= 1 {
       return "The last product stays. Reset the Planner or edit step 2 to empty the plan."
@@ -389,17 +525,66 @@ struct PlannerSaleChoiceTable: View {
     if isRemovalPaused {
       return "Available again when the running calculation ends."
     }
-    return "Removes this product line and calculates the plan again."
+    return "Removes every line of this product and calculates the plan again."
   }
 
   private func removeButton(_ row: Row) -> some View {
-    Button("Remove") { onRemove(row.product.request) }
+    Button("Remove") { onRemove(row.requests) }
       .disabled(!removableRequestIDs.contains(row.id) || isRemovalPaused)
       .help(Text(removeHelp(row)))
       .accessibilityLabel(
         Text(AppLocalization.format("Remove %@", row.product.request.productName))
       )
       .accessibilityIdentifier("planner.sale-choice.remove.\(row.product.request.lineNumber)")
+  }
+
+  /// Hub sales a portion can use: every scenario the plan calculated.
+  private var hubSales: [(market: PlannerTargetMarket, scenario: PriceScenario)] {
+    PlannerTargetMarketSuggestion.scenarios(of: plan).compactMap { market, result in
+      result.map { (market, $0.scenario) }
+    }
+  }
+
+  /// Splitting starts with half of the main sale's units at the best other hub
+  /// sale; the owner then sets the units and the sale.
+  private func newPortion(_ row: Row) -> PlannerSalePortion? {
+    guard let mainUnits = row.product.mainUnits, mainUnits >= 1,
+      let units = row.units, units >= 2
+    else { return nil }
+    let main = row.selected
+    let options = row.product.options.filter { $0.market != .allianceMarket }
+    let target =
+      options.first { $0.market != main?.market || $0.scenario != main?.scenario }
+      ?? options.first
+    let sale =
+      target.map { ($0.market, $0.scenario ?? .listedSale) }
+      ?? hubSales.first
+    guard let sale else { return nil }
+    return PlannerSalePortion(
+      market: sale.0,
+      scenario: sale.1,
+      units: max(1, mainUnits / 2)
+    )
+  }
+
+  @ViewBuilder
+  private func splitButton(_ row: Row) -> some View {
+    let portion = newPortion(row)
+    Button("Split") {
+      if let portion { onPortion(row.product.request, .add(portion)) }
+    }
+    .disabled(portion == nil)
+    .help(
+      Text(
+        portion == nil
+          ? "A stack of at least two units can be split while its main sale keeps units."
+          : "Sells part of this stack another way. The main sale keeps the rest."
+      )
+    )
+    .accessibilityLabel(
+      Text(AppLocalization.format("Split %@", row.product.request.productName))
+    )
+    .accessibilityIdentifier("planner.sale-choice.split.\(row.product.request.lineNumber)")
   }
 
   /// Closed it names the sale only; open it shows each option's profit.
@@ -425,6 +610,40 @@ struct PlannerSaleChoiceTable: View {
     .accessibilityIdentifier("planner.sale-choice.\(row.product.request.lineNumber)")
   }
 
+  /// A hub portion chooses among the hub sales; the alliance portion follows
+  /// the alliance table below.
+  @ViewBuilder
+  private func portionMenu(_ row: Row, part: PlannerSalePart) -> some View {
+    if part.portion.market == .allianceMarket {
+      Text(Self.title(part.sale))
+        .help(Text("Units and price come from the alliance market table."))
+    } else {
+      Menu {
+        let sales = hubSales
+        ForEach(sales.indices, id: \.self) { index in
+          let sale = sales[index]
+          Button {
+            var portion = part.portion
+            portion.market = sale.market
+            portion.scenario = sale.scenario
+            onPortion(row.product.request, .update(portion))
+          } label: {
+            Text(
+              "\(PlannerProductFormat.market(sale.market)) · \(PlannerProductFormat.scenario(sale.scenario))"
+            )
+          }
+        }
+      } label: {
+        Text(Self.title(part.sale))
+      }
+      .fixedSize()
+      .accessibilityLabel(
+        Text(AppLocalization.format("Sale of %@", row.product.request.productName))
+      )
+      .accessibilityIdentifier("planner.sale-portion.\(part.id)")
+    }
+  }
+
   private func header(
     _ title: LocalizedStringKey,
     _ column: PlannerSaleChoiceSortColumn,
@@ -439,8 +658,68 @@ struct PlannerSaleChoiceTable: View {
   }
 }
 
-/// The owner's alliance prices: one row per product. Applying a row selects the
-/// alliance market for that product.
+/// Units of one portion: typed or stepped between 1 and what the main sale
+/// can give up. The alliance portion takes its units from the alliance table.
+private struct PlannerSalePortionUnitsField: View {
+  let productName: String
+  let units: Int64
+  let maximum: Int64
+  let isEditable: Bool
+  let onCommit: (Int64) -> Void
+
+  @State private var text = ""
+
+  private var locale: Locale { AppLocalization.currentLanguage.locale }
+
+  var body: some View {
+    if isEditable, maximum >= 1 {
+      HStack(spacing: DesignTokens.spacingXS) {
+        TextField("Units", text: $text)
+          .textFieldStyle(.roundedBorder)
+          .groupedNumberInput($text, allowsFraction: false)
+          .frame(width: 70)
+          .labelsHidden()
+          .onSubmit(commit)
+          .accessibilityLabel(Text(AppLocalization.format("Units of %@", productName)))
+        Stepper(
+          "Units",
+          value: Binding(
+            get: { units },
+            set: { onCommit(min(max($0, 1), maximum)) }
+          ),
+          in: 1...maximum
+        )
+        .labelsHidden()
+      }
+      .onAppear { text = formatted(units) }
+      .onChange(of: units) { text = formatted(units) }
+    } else {
+      Text(units.formatted())
+    }
+  }
+
+  private func formatted(_ value: Int64) -> String {
+    value.formatted(.number.locale(locale).grouping(.automatic))
+  }
+
+  /// An invalid entry returns to the saved units.
+  private func commit() {
+    guard case .value(let value) = PlannerAllianceInputParser.number(text, locale: locale),
+      value >= 1, value < Double(Int64.max)
+    else {
+      text = formatted(units)
+      return
+    }
+    let clamped = min(Int64(value), maximum)
+    text = formatted(clamped)
+    if clamped != units { onCommit(clamped) }
+  }
+}
+
+/// The owner's alliance prices: one row per product stack. Applying a row with
+/// all units makes the alliance the stack's main sale; fewer units sell that
+/// portion to the alliance and leave the rest to the main sale (owner decision
+/// 02.12.2026).
 struct PlannerAllianceSaleTable: View {
   let plan: IndustryPlanSnapshot
   let onApply: (ProductionRequestLine, PlannerAllianceSaleInput) -> Void
@@ -458,12 +737,12 @@ struct PlannerAllianceSaleTable: View {
   }
 
   private var rows: [Row] {
-    plan.requests.map { request in
+    plan.saleStacks.map { stack in
       Row(
-        request: request,
-        produced: plan.productCosts(for: request.id)?.units
-          ?? plan.topLevelProductNode(for: request.id)?.requiredQuantity,
-        result: plan.allianceSale(for: request.id)
+        request: stack.lead,
+        produced: stack.units
+          ?? plan.topLevelProductNode(for: stack.lead.id)?.requiredQuantity,
+        result: plan.allianceSale(for: stack.lead.id)
       )
     }
   }
@@ -868,13 +1147,17 @@ struct PlannerSaleSummaryPanel: View {
   private var profitability: PlannerProfitability { PlannerProfitability(plan: plan) }
 
   private var rows: [Row] {
-    profitability.products.map { product in
-      let costs = plan.productCosts(for: product.id)
-      let units = costs?.units ?? plan.topLevelProductNode(for: product.id)?.requiredQuantity
+    let stacks = Dictionary(plan.saleStacks.map { ($0.id, $0) }, uniquingKeysWith: { lhs, _ in lhs })
+    return profitability.products.map { product in
+      let costs = stacks[product.id].flatMap { plan.stackCosts($0) }
+        ?? plan.productCosts(for: product.id)
+      let units =
+        product.units ?? costs?.units
+        ?? plan.topLevelProductNode(for: product.id)?.requiredQuantity
       return Row(
         product: product,
         units: units,
-        figures: PlannerSaleFigures(costs: costs, units: units, sale: product.selected)
+        figures: PlannerSaleFigures(product: product, costs: costs)
       )
     }
   }
@@ -888,13 +1171,13 @@ struct PlannerSaleSummaryPanel: View {
         case .units: plannerSaleOrder(lhs.units, rhs.units)
         case .sale:
           plannerSaleOrder(
-            lhs.selected.map(PlannerSaleChoiceTable.title),
-            rhs.selected.map(PlannerSaleChoiceTable.title)
+            PlannerSaleChoiceTable.saleTitle(lhs.product),
+            PlannerSaleChoiceTable.saleTitle(rhs.product)
           )
-        case .revenue: plannerSaleOrder(lhs.selected?.netRevenue, rhs.selected?.netRevenue)
+        case .revenue: plannerSaleOrder(lhs.product.netRevenue, rhs.product.netRevenue)
         case .cost: plannerSaleOrder(lhs.figures.cost, rhs.figures.cost)
-        case .profit: plannerSaleOrder(lhs.selected?.profit, rhs.selected?.profit)
-        case .roi: plannerSaleOrder(lhs.selected?.roi, rhs.selected?.roi)
+        case .profit: plannerSaleOrder(lhs.product.profit, rhs.product.profit)
+        case .roi: plannerSaleOrder(lhs.product.roi, rhs.product.roi)
         }
       guard let ascending else {
         return lhs.product.request.lineNumber < rhs.product.request.lineNumber
@@ -925,15 +1208,26 @@ struct PlannerSaleSummaryPanel: View {
             )
             .gridColumnAlignment(.leading)
             Text(row.units.map { $0.formatted() } ?? AppLocalization.text("Unavailable"))
-            Text(row.selected.map(PlannerSaleChoiceTable.title) ?? AppLocalization.text("Not chosen"))
-              .gridColumnAlignment(.leading)
-            Text(PlannerSaleChoiceTable.money(row.selected?.netRevenue, row.selected))
-            Text(PlannerSaleChoiceTable.money(row.figures.cost, row.selected))
-            Text(PlannerSaleChoiceTable.money(row.selected?.profit, row.selected))
-              .foregroundStyle(plannerProfitColor(row.selected?.profit))
-            Text(PlannerProductFormat.percent(row.selected?.roi))
+            Text(
+              PlannerSaleChoiceTable.saleTitle(row.product) ?? AppLocalization.text("Not chosen")
+            )
+            .gridColumnAlignment(.leading)
+            Text(money(row.product.netRevenue, row.product))
+            Text(money(row.figures.cost, row.product))
+            Text(money(row.product.profit, row.product))
+              .foregroundStyle(plannerProfitColor(row.product.profit))
+            Text(PlannerProductFormat.percent(row.product.roi))
           }
           .appFont(.body.monospacedDigit())
+          // The parts of a split keep their order below their stack.
+          if row.product.isSplit {
+            if let units = row.product.mainUnits, units > 0 {
+              partRow(units: units, sale: row.selected)
+            }
+            ForEach(row.product.portions) { part in
+              partRow(units: part.units, sale: part.sale)
+            }
+          }
         }
         if rows.count > 1 {
           Divider()
@@ -955,6 +1249,29 @@ struct PlannerSaleSummaryPanel: View {
     }
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("planner.summary")
+  }
+
+  private func money(_ value: Double?, _ product: PlannerProductProfitability) -> String {
+    PlannerSaleChoiceTable.money(value, isProvisional: product.isProvisional)
+  }
+
+  private func partRow(units: Int64, sale: PlannerProfitabilityScenario?) -> some View {
+    GridRow {
+      Image(systemName: "arrow.turn.down.right")
+        .foregroundStyle(DesignTokens.textSecondary)
+        .padding(.leading, DesignTokens.spacingMD)
+        .gridColumnAlignment(.leading)
+      Text(units.formatted())
+      Text(sale.map(PlannerSaleChoiceTable.title) ?? AppLocalization.text("Not chosen"))
+        .foregroundStyle(DesignTokens.textSecondary)
+        .gridColumnAlignment(.leading)
+      Text(PlannerSaleChoiceTable.money(sale?.netRevenue, sale))
+      Text(PlannerSaleChoiceTable.money(sale?.totalCost, sale))
+      Text(PlannerSaleChoiceTable.money(sale?.profit, sale))
+        .foregroundStyle(plannerProfitColor(sale?.profit))
+      Text(PlannerProductFormat.percent(sale?.roi))
+    }
+    .appFont(.callout.monospacedDigit())
   }
 
   private func header(

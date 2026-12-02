@@ -1423,7 +1423,8 @@ struct PlannerView: View {
         onConfirm: { confirmedProfitabilityKey = $0 },
         onRemove: removeProductFromInput,
         onChoose: chooseSale,
-        onAllianceInput: applyAllianceInput
+        onAllianceInput: applyAllianceInput,
+        onPortion: changeSalePortion
       )
       saleDetailsSection(plan)
     case .adjust:
@@ -1467,12 +1468,13 @@ struct PlannerView: View {
     }
   }
 
-  /// Plan lines still in the input whose removal leaves another product.
+  /// Stacks (by their first line) whose lines are all still in the input and
+  /// whose removal leaves another product.
   private func removablePlanRequestIDs(_ plan: IndustryPlanSnapshot) -> Set<UUID> {
     Set(
-      plan.requests.filter { request in
+      plan.saleStacks.filter { stack in
         guard
-          let removal = ProductionInputFormatter.requestRemoval(request, from: input)
+          let removal = ProductionInputFormatter.requestsRemoval(stack.requests, from: input)
         else { return false }
         return !ProductionInputParser.parse(removal.input).requests.isEmpty
       }
@@ -1480,9 +1482,10 @@ struct PlannerView: View {
     )
   }
 
-  /// Step 4: takes the product's line out of the input and calculates again.
-  private func removeProductFromInput(_ request: ProductionRequestLine) {
-    guard let removal = ProductionInputFormatter.requestRemoval(request, from: input)
+  /// Step 4: takes every line of the product's stack out of the input and
+  /// calculates again.
+  private func removeProductFromInput(_ requests: [ProductionRequestLine]) {
+    guard let removal = ProductionInputFormatter.requestsRemoval(requests, from: input)
     else { return }
     applyInputRemoval(removal)
   }
@@ -7569,8 +7572,9 @@ struct PlannerView: View {
     }
   }
 
-  /// The owner's sale of one product. A single-product plan keeps its plan-wide
-  /// label and draft in step. The frozen calculation itself stays unchanged.
+  /// The owner's main sale of one product stack. A single-product plan keeps
+  /// its plan-wide label and draft in step. The frozen calculation itself
+  /// stays unchanged.
   private func chooseSale(
     _ request: ProductionRequestLine,
     _ sale: PlannerProfitabilityScenario
@@ -7580,41 +7584,61 @@ struct PlannerView: View {
       persistTargetMarketDraft(sale.market)
       runtime.plan?.targetMarket = sale.market
     }
-    var decision = plan.productDecisions?[request.id] ?? PlannerProductDecision()
-    decision.targetMarket = sale.market
-    decision.saleScenario = sale.scenario
+    let decision = (plan.productDecisions?[request.id] ?? PlannerProductDecision())
+      .choosingMainSale(market: sale.market, scenario: sale.scenario)
     updateProductDecision(request.id, decision)
   }
 
-  /// Applying an alliance price selects the alliance market for that product;
-  /// without a price the selected sale stays. A single-product plan keeps its
-  /// alliance sale plan-wide.
+  /// Adds, changes or removes a portion of a split stack (owner decision
+  /// 02.12.2026). Removing the alliance portion keeps the alliance price.
+  private func changeSalePortion(
+    _ request: ProductionRequestLine,
+    _ change: PlannerSalePortionChange
+  ) {
+    guard let plan = runtime.plan else { return }
+    let current = plan.productDecisions?[request.id] ?? PlannerProductDecision()
+    let decision: PlannerProductDecision =
+      switch change {
+      case .add(let portion): current.addingPortion(portion)
+      case .update(let portion): current.updatingPortion(portion)
+      case .remove(let id): current.removingPortion(id)
+      }
+    updateProductDecision(request.id, decision)
+  }
+
+  /// Applying an alliance price with all units selects the alliance market as
+  /// the stack's main sale; fewer units sell that portion to the alliance and
+  /// leave the rest to the main sale. Without a price the selected sale stays.
+  /// A single-product plan keeps its alliance sale plan-wide.
   private func applyAllianceInput(
     _ request: ProductionRequestLine,
     _ input: PlannerAllianceSaleInput
   ) {
     guard let plan = runtime.plan else { return }
-    var decision = plan.productDecisions?[request.id] ?? PlannerProductDecision()
-    if input.unitPrice != nil {
-      decision.targetMarket = .allianceMarket
-      decision.saleScenario = nil
-    }
+    let current = plan.productDecisions?[request.id] ?? PlannerProductDecision()
+    let stackUnits = plan.saleStack(containing: request.id)?.units
     if plan.requests.count == 1 {
       fillAllianceFields(from: input)
       applyAllianceInput()
+      guard let result = runtime.plan?.allianceSale else { return }
+      var decision = current.applyingAlliance(result, stackUnits: stackUnits)
+      // The plan-wide sale stays where the single product keeps it.
+      decision.allianceSale = current.allianceSale
       if input.unitPrice != nil {
-        persistTargetMarketDraft(.allianceMarket)
-        runtime.plan?.targetMarket = .allianceMarket
+        let market = decision.targetMarket
+        persistTargetMarketDraft(market)
+        runtime.plan?.targetMarket = market
       }
-    } else {
-      decision.allianceSale = PlannerAllianceSaleCalculator.calculate(
-        plan: plan,
-        input: input,
-        publicContractFeeRate: allianceContractFeeRate(for: input.deliveryHub),
-        requestID: request.id
-      )
+      updateProductDecision(request.id, decision)
+      return
     }
-    updateProductDecision(request.id, decision)
+    let result = PlannerAllianceSaleCalculator.calculate(
+      plan: plan,
+      input: input,
+      publicContractFeeRate: allianceContractFeeRate(for: input.deliveryHub),
+      requestID: request.id
+    )
+    updateProductDecision(request.id, current.applyingAlliance(result, stackUnits: stackUnits))
   }
 
   /// Stores one product's decision in the plan and in the per-product draft.
@@ -7634,7 +7658,8 @@ struct PlannerView: View {
         PlannerProductDecisionDraft(
           targetMarket: stored.targetMarket,
           allianceInput: stored.allianceSale?.input,
-          saleScenario: stored.saleScenario
+          saleScenario: stored.saleScenario,
+          salePortions: stored.salePortions
         )
     }
     do {
@@ -7678,7 +7703,8 @@ struct PlannerView: View {
             requestID: request.id
           )
         },
-        saleScenario: draft.saleScenario
+        saleScenario: draft.saleScenario,
+        salePortions: draft.salePortions
       )
     }
     return decisions.isEmpty ? nil : decisions

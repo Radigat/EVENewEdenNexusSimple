@@ -1993,6 +1993,27 @@ public struct PreparedMarketOrderBook: Sendable {
     sellOrdersByType[typeID] ?? []
   }
 
+  /// The buy orders an immediate sale of up to `quantity` units can reach,
+  /// best price first: every order until those without a minimum volume
+  /// alone take `quantity` units, so any smaller sale fills within them too.
+  public func buyOrderDepth(typeID: Int64, quantity: Int64) -> PlannerBuyOrderDepth {
+    var levels: [PlannerBuyOrderLevel] = []
+    var covered: Int64 = 0
+    for order in buyOrdersByType[typeID] ?? [] where covered < quantity {
+      levels.append(
+        PlannerBuyOrderLevel(
+          price: order.price,
+          volume: order.volumeRemaining,
+          minimumVolume: order.minimumVolume
+        )
+      )
+      if order.minimumVolume <= 1 {
+        covered = covered.addingReportingOverflow(order.volumeRemaining).partialValue
+      }
+    }
+    return PlannerBuyOrderDepth(typeID: typeID, levels: levels)
+  }
+
   public func quote(
     typeID: Int64,
     quantity: Int64,

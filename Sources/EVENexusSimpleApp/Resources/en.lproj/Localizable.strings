@@ -2665,7 +2665,7 @@
 "Manual stock is in use. It replaces the combined warehouse in this calculation." = "Manual stock is in use. It replaces the combined warehouse in this calculation.";
 "In step 3 this button or ⌘↩ starts the calculation. Removing a product in step 3 or 4 recalculates at once. Later steps show a changed plan as outdated." = "In step 3 this button or ⌘↩ starts the calculation. Removing a product in step 3 or 4 recalculates at once. Later steps show a changed plan as outdated.";
 "Profitable?" = "Profitable?";
-"In step 4 a menu and the alliance table record your sale per product. They do not change the plan. Recording needs a current plan and a target market." = "In step 4 a menu and the alliance table record your sale per product. They do not change the plan. Recording needs a current plan and a target market.";
+"In step 4 a menu, “Split” and the alliance table set the sale per stack, also in parts. They do not change the plan. Recording needs a current plan and a target market." = "In step 4 a menu, “Split” and the alliance table set the sale per stack, also in parts. They do not change the plan. Recording needs a current plan and a target market.";
 "Produce anyway" = "Produce anyway";
 "Settings" = "Settings";
 "Adjust" = "Adjust";
@@ -2726,8 +2726,8 @@
 "Sale of %@" = "Sale of %@";
 "Suggestion" = "Suggestion";
 "Chosen sale" = "Chosen sale";
-"Step 4 shows one row per product with costs and selected sale. The best final sale is preselected and changeable. A selected sale without a final profit triggers a warning." = "Step 4 shows one row per product with costs and selected sale. The best final sale is preselected and changeable. A selected sale without a final profit triggers a warning.";
-"Step 8 only summarizes the choice from step 4 and records it. Production rows take the chosen market and scenario." = "Step 8 only summarizes the choice from step 4 and records it. Production rows take the chosen market and scenario.";
+"Step 4 shows one stack per item with costs and the best final sale, which you can change. A selected sale without a final profit triggers a warning." = "Step 4 shows one stack per item with costs and the best final sale, which you can change. A selected sale without a final profit triggers a warning.";
+"Step 8 only summarizes the choice from step 4 and records it. Each production row takes its unit share of its stack's sale." = "Step 8 only summarizes the choice from step 4 and records it. Each production row takes its unit share of its stack's sale.";
 "Opens the later steps despite the warning, for this calculation and these sales only. With several products you can remove one instead; the plan recalculates." = "Opens the later steps despite the warning, for this calculation and these sales only. With several products you can remove one instead; the plan recalculates.";
 "If the built materials or the needed Blueprint runs changed, the Blueprints are resolved again without automation. A reaction without a formula is bought instead." = "If the built materials or the needed Blueprint runs changed, the Blueprints are resolved again without automation. A reaction without a formula is bought instead.";
 
@@ -3500,3 +3500,16 @@
 "Buy orders: %lld · %@" = "Buy orders: %lld · %@";
 "No open sell orders." = "No open sell orders.";
 "No open buy orders." = "No open buy orders.";
+
+/* Planer: Stapel und Teilverkäufe (02.12.2026) */
+"Split" = "Split";
+"Split sale" = "Split sale";
+"Split %@" = "Split %@";
+"Split: %@" = "Split: %@";
+"Main sale" = "Main sale";
+"Portion" = "Portion";
+"Returns these units to the main sale." = "Returns these units to the main sale.";
+"The rows below show each part of this stack." = "The rows below show each part of this stack.";
+"A stack of at least two units can be split while its main sale keeps units." = "A stack of at least two units can be split while its main sale keeps units.";
+"Sells part of this stack another way. The main sale keeps the rest." = "Sells part of this stack another way. The main sale keeps the rest.";
+"Units and price come from the alliance market table." = "Units and price come from the alliance market table.";

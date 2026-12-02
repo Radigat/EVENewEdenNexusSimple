@@ -6,8 +6,9 @@ enum PlannerProductSortColumn: Hashable {
   case totalCost, costPerUnit, target, revenue, profit, roi
 }
 
-/// Per-product path of a plan with several end products: cost shares, selected
-/// sale and profit. Single-product plans keep the plan-wide panels.
+/// Per-product path of a plan with several input lines: one row per product
+/// stack with its summed cost shares, selected sale or split and profit
+/// (owner decision 02.12.2026). Single-line plans keep the plan-wide panels.
 struct PlannerProductEconomicsPanel: View {
   let plan: IndustryPlanSnapshot
   let isHistorical: Bool
@@ -22,6 +23,7 @@ struct PlannerProductEconomicsPanel: View {
     let costs: PlannerProductCosts
     let lineNumber: Int
     let target: PlannerTargetMarket?
+    let isSplit: Bool
     let revenue: Double?
     let profit: Double?
     let roi: Double?
@@ -29,22 +31,26 @@ struct PlannerProductEconomicsPanel: View {
   }
 
   private var rows: [Row] {
-    let lines = Dictionary(
-      plan.requests.map { ($0.id, $0.lineNumber) },
-      uniquingKeysWith: { current, _ in current }
-    )
     let products = PlannerProfitability(plan: plan).products
-    return (plan.productEconomics ?? []).map { costs in
-      let selected = products.first { $0.id == costs.requestID }?.selected
+    return plan.saleStacks.compactMap { stack in
+      guard let costs = plan.stackCosts(stack) else { return nil }
+      let product = products.first { $0.id == stack.id }
       return Row(
         costs: costs,
-        lineNumber: lines[costs.requestID] ?? 0,
-        target: selected?.market,
-        revenue: selected?.netRevenue,
-        profit: selected?.profit,
-        roi: selected?.roi
+        lineNumber: stack.lead.lineNumber,
+        target: product?.selected?.market,
+        isSplit: product?.isSplit == true,
+        revenue: product?.netRevenue,
+        profit: product?.profit,
+        roi: product?.roi
       )
     }
+  }
+
+  private func targetText(_ row: Row) -> String {
+    row.isSplit
+      ? AppLocalization.text("Split sale")
+      : ProductionOverviewTargetMarketPresentation.text(row.target)
   }
 
   private var sortedRows: [Row] {
@@ -64,8 +70,8 @@ struct PlannerProductEconomicsPanel: View {
       case .costPerUnit: ordered = order(lhs.costs.costPerUnit, rhs.costs.costPerUnit)
       case .target:
         ordered = order(
-          ProductionOverviewTargetMarketPresentation.rank(lhs.target),
-          ProductionOverviewTargetMarketPresentation.rank(rhs.target)
+          ProductionOverviewTargetMarketPresentation.rank(lhs.target, isSplit: lhs.isSplit),
+          ProductionOverviewTargetMarketPresentation.rank(rhs.target, isSplit: rhs.isSplit)
         )
       case .revenue: ordered = order(lhs.revenue, rhs.revenue)
       case .profit: ordered = order(lhs.profit, rhs.profit)
@@ -91,8 +97,9 @@ struct PlannerProductEconomicsPanel: View {
   }
 
   private var selectedCosts: PlannerProductCosts? {
-    let economics = plan.productEconomics ?? []
-    return economics.first { $0.requestID == selectedRequestID } ?? economics.first
+    let stacks = plan.saleStacks
+    let stack = stacks.first { $0.id == selectedRequestID } ?? stacks.first
+    return stack.flatMap { plan.stackCosts($0) }
   }
 
   var body: some View {
@@ -148,7 +155,7 @@ struct PlannerProductEconomicsPanel: View {
               Text(isk(row.costs.inboundLogisticsCost))
               Text(isk(row.costs.totalCost))
               Text(isk(row.costs.costPerUnit))
-              Text(ProductionOverviewTargetMarketPresentation.text(row.target))
+              Text(targetText(row))
                 .gridColumnAlignment(.leading)
               Text(isk(row.revenue))
               Text(isk(row.profit))
@@ -271,6 +278,11 @@ private struct PlannerProductSaleDetail: View {
     VStack(alignment: .leading, spacing: DesignTokens.spacingSM) {
       PlannerProductNameText(name: costs.productName, typeID: costs.typeID, font: .headline)
       targetSection
+      if let product, product.isSplit {
+        Text(splitText(product))
+          .appFont(.caption)
+          .foregroundStyle(DesignTokens.textSecondary)
+      }
       LazyVGrid(
         columns: [GridItem(.adaptive(minimum: 260), alignment: .top)],
         alignment: .leading,
@@ -284,6 +296,22 @@ private struct PlannerProductSaleDetail: View {
       }
       allianceSection
     }
+  }
+
+  /// "Split: 5 × Home Hub · Listed sale, 5 × Coalition Hub · Listed sale".
+  private func splitText(_ product: PlannerProductProfitability) -> String {
+    var parts: [String] = []
+    if let units = product.mainUnits, units > 0 {
+      parts.append(
+        "\(units.formatted()) × "
+          + (product.selected.map(PlannerSaleChoiceTable.title)
+            ?? AppLocalization.text("Not chosen"))
+      )
+    }
+    parts += product.portions.map {
+      "\($0.units.formatted()) × \(PlannerSaleChoiceTable.title($0.sale))"
+    }
+    return AppLocalization.format("Split: %@", parts.joined(separator: ", "))
   }
 
   @ViewBuilder
@@ -316,8 +344,17 @@ private struct PlannerProductSaleDetail: View {
     }
   }
 
-  private var selectedSale: PlannerProfitabilityScenario? {
-    PlannerProfitability(plan: plan).products.first { $0.id == costs.requestID }?.selected
+  private var product: PlannerProductProfitability? {
+    PlannerProfitability(plan: plan).products.first { $0.id == costs.requestID }
+  }
+
+  /// Every sale the stack uses: the main sale and the portions of a split.
+  private var usedSales: [PlannerProfitabilityScenario] {
+    (product?.sales ?? []).compactMap { $0 }
+  }
+
+  private func isUsed(market: PlannerTargetMarket, scenario: PriceScenario?) -> Bool {
+    usedSales.contains { $0.market == market && $0.scenario == scenario }
   }
 
   private func scenarioCard(_ outcome: PlannerProductSaleOutcome) -> some View {
@@ -344,7 +381,7 @@ private struct PlannerProductSaleDetail: View {
     .background(DesignTokens.elevated)
     .clipShape(RoundedRectangle(cornerRadius: DesignTokens.cardRadius))
     .overlay {
-      if selectedSale?.market == outcome.market, selectedSale?.scenario == outcome.scenario {
+      if isUsed(market: outcome.market, scenario: outcome.scenario) {
         RoundedRectangle(cornerRadius: DesignTokens.cardRadius)
           .stroke(DesignTokens.accent, lineWidth: 2)
       }
@@ -378,7 +415,7 @@ private struct PlannerProductSaleDetail: View {
     .background(DesignTokens.elevated)
     .clipShape(RoundedRectangle(cornerRadius: DesignTokens.cardRadius))
     .overlay {
-      if selectedSale?.market == .allianceMarket {
+      if isUsed(market: .allianceMarket, scenario: nil) {
         RoundedRectangle(cornerRadius: DesignTokens.cardRadius)
           .stroke(DesignTokens.accent, lineWidth: 2)
       }
@@ -392,6 +429,8 @@ struct PlannerProductDecisionDraft: Codable, Equatable {
   var targetMarket: PlannerTargetMarket?
   var allianceInput: PlannerAllianceSaleInput?
   var saleScenario: PriceScenario?
+  /// Portions of a split stack, saved under its first line.
+  var salePortions: [PlannerSalePortion]? = nil
 
   static func key(for request: ProductionRequestLine) -> String {
     key(lineNumber: request.lineNumber, productName: request.productName)

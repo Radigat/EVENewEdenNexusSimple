@@ -122,6 +122,7 @@
 		B1B2C3D4E5F60718293A4B5C /* PlannerAutomation.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1B2C3D4E5F60718293A4B5D /* PlannerAutomation.swift */; };
 		A71E0C2D5B8F4A1096D3E7F0 /* PlannerProductEconomics.swift in Sources */ = {isa = PBXBuildFile; fileRef = A71E0C2D5B8F4A1096D3E7F1 /* PlannerProductEconomics.swift */; };
 		C5D1A0E24F7B4C1E9A3B6D01 /* PlannerProfitability.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5D1A0E24F7B4C1E9A3B6D02 /* PlannerProfitability.swift */; };
+		5A1E57AC0000000000000001 /* PlannerSaleStacks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A1E57AC0000000000000002 /* PlannerSaleStacks.swift */; };
 		57A7B7022DFA7E02476A859A /* EVEMultibuyExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = EADD73FC83AB22ACD509D236 /* EVEMultibuyExport.swift */; };
 		5D6F2CE98F6969D5DF667A41 /* ESIDTOs.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BE1DE0836026C742F9E93DF /* ESIDTOs.swift */; };
 		61D17934EACACE799E4EC123 /* EVENexusCore.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = E58C6EA5E4842768987863A4 /* EVENexusCore.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
@@ -451,6 +452,7 @@
 		B1B2C3D4E5F60718293A4B5D /* PlannerAutomation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlannerAutomation.swift; sourceTree = "<group>"; };
 		A71E0C2D5B8F4A1096D3E7F1 /* PlannerProductEconomics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlannerProductEconomics.swift; sourceTree = "<group>"; };
 		C5D1A0E24F7B4C1E9A3B6D02 /* PlannerProfitability.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlannerProfitability.swift; sourceTree = "<group>"; };
+		5A1E57AC0000000000000002 /* PlannerSaleStacks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlannerSaleStacks.swift; sourceTree = "<group>"; };
 		EADD73FC83AB22ACD509D236 /* EVEMultibuyExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EVEMultibuyExport.swift; sourceTree = "<group>"; };
 		EBAE14CE6909584A23E84729 /* ProductionOverviewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProductionOverviewTests.swift; sourceTree = "<group>"; };
 		C5D1A0E24F7B4C1E9A3B6D08 /* PlannerProfitabilityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlannerProfitabilityTests.swift; sourceTree = "<group>"; };
@@ -674,6 +676,7 @@
 				B1B2C3D4E5F60718293A4B5D /* PlannerAutomation.swift */,
 				A71E0C2D5B8F4A1096D3E7F1 /* PlannerProductEconomics.swift */,
 				C5D1A0E24F7B4C1E9A3B6D02 /* PlannerProfitability.swift */,
+				5A1E57AC0000000000000002 /* PlannerSaleStacks.swift */,
 				41FF0E55C71072B6AA3517B9 /* IndustryFacilityReference.swift */,
 				CA2F5055B38824F803FA5FBA /* IndustryModels.swift */,
 				788B5E28F4A512BA35658F6C /* IndustryPlanner.swift */,
@@ -1210,6 +1213,7 @@
 				B1B2C3D4E5F60718293A4B5C /* PlannerAutomation.swift in Sources */,
 				A71E0C2D5B8F4A1096D3E7F0 /* PlannerProductEconomics.swift in Sources */,
 				C5D1A0E24F7B4C1E9A3B6D01 /* PlannerProfitability.swift in Sources */,
+				5A1E57AC0000000000000001 /* PlannerSaleStacks.swift in Sources */,
 				99D95412344E68545253E28B /* EVEOnlineServiceStatus.swift in Sources */,
 				180F00EAEA55A5FECB622EDF /* EVESSOService.swift in Sources */,
 				B66FC6C96B939A883D6AFF5A /* IndustryFacilityReference.swift in Sources */,

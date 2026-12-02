@@ -3286,7 +3286,7 @@
 "Manual stock is in use. It replaces the combined warehouse in this calculation." = "Manueller Bestand ist aktiv. Er ersetzt in dieser Berechnung das kombinierte Lager.";
 "In step 3 this button or ⌘↩ starts the calculation. Removing a product in step 3 or 4 recalculates at once. Later steps show a changed plan as outdated." = "In Schritt 3 startet dieser Button oder ⌘↩ die Berechnung. Entfernst du in Schritt 3 oder 4 ein Produkt, rechnet der Planer sofort neu. Spätere Schritte zeigen einen geänderten Plan als veraltet.";
 "Profitable?" = "Rentabel?";
-"In step 4 a menu and the alliance table record your sale per product. They do not change the plan. Recording needs a current plan and a target market." = "In Schritt 4 halten ein Menü und die Allianztabelle deinen Verkauf je Produkt fest. Sie ändern den Plan nicht. Das Erfassen braucht einen aktuellen Plan und einen Zielmarkt.";
+"In step 4 a menu, “Split” and the alliance table set the sale per stack, also in parts. They do not change the plan. Recording needs a current plan and a target market." = "In Schritt 4 legen ein Menü, „Aufteilen“ und die Allianztabelle den Verkauf je Stapel fest, auch in Teilen. Sie ändern den Plan nicht. Das Erfassen braucht einen aktuellen Plan und einen Zielmarkt.";
 "Produce anyway" = "Trotzdem produzieren";
 "Settings" = "Einstellungen";
 "Adjust" = "Anpassen";
@@ -3347,8 +3347,8 @@
 "Sale of %@" = "Verkauf von %@";
 "Suggestion" = "Vorschlag";
 "Chosen sale" = "Gewählter Verkauf";
-"Step 4 shows one row per product with costs and selected sale. The best final sale is preselected and changeable. A selected sale without a final profit triggers a warning." = "Schritt 4 zeigt je Produkt eine Zeile mit Kosten und gewähltem Verkauf. Der beste endgültige Verkauf ist vorausgewählt und änderbar. Ein gewählter Verkauf ohne endgültigen Gewinn löst eine Warnung aus.";
-"Step 8 only summarizes the choice from step 4 and records it. Production rows take the chosen market and scenario." = "Schritt 8 fasst die Wahl aus Schritt 4 nur zusammen und erfasst sie. Produktionszeilen übernehmen den gewählten Markt und das Szenario.";
+"Step 4 shows one stack per item with costs and the best final sale, which you can change. A selected sale without a final profit triggers a warning." = "Schritt 4 zeigt je Item einen Stapel mit Kosten und dem besten endgültigen Verkauf, den du ändern kannst. Ein gewählter Verkauf ohne endgültigen Gewinn löst eine Warnung aus.";
+"Step 8 only summarizes the choice from step 4 and records it. Each production row takes its unit share of its stack's sale." = "Schritt 8 fasst die Wahl aus Schritt 4 nur zusammen und erfasst sie. Jede Produktionszeile übernimmt ihren Stückanteil am Verkauf ihres Stapels.";
 "Opens the later steps despite the warning, for this calculation and these sales only. With several products you can remove one instead; the plan recalculates." = "Öffnet die späteren Schritte trotz Warnung, nur für diese Berechnung und diese Verkäufe. Bei mehreren Produkten kannst du stattdessen eines entfernen; der Planer rechnet dann neu.";
 "If the built materials or the needed Blueprint runs changed, the Blueprints are resolved again without automation. A reaction without a formula is bought instead." = "Haben sich gebaute Materialien oder nötige Blueprint-Runs geändert, werden die Blueprints ohne Automatik neu aufgelöst. Eine Reaktion ohne Formel wird gekauft.";
 
@@ -4110,3 +4110,16 @@
 "Buy orders: %lld · %@" = "Buy-Orders: %1$lld · %2$@";
 "No open sell orders." = "Keine offenen Sell-Orders.";
 "No open buy orders." = "Keine offenen Buy-Orders.";
+
+/* Planer: Stapel und Teilverkäufe (02.12.2026) */
+"Split" = "Aufteilen";
+"Split sale" = "Aufgeteilt";
+"Split %@" = "%@ aufteilen";
+"Split: %@" = "Aufgeteilt: %@";
+"Main sale" = "Hauptverkauf";
+"Portion" = "Teilverkauf";
+"Returns these units to the main sale." = "Gibt diese Einheiten an den Hauptverkauf zurück.";
+"The rows below show each part of this stack." = "Die Zeilen darunter zeigen jeden Teil dieses Stapels.";
+"A stack of at least two units can be split while its main sale keeps units." = "Ein Stapel ab zwei Einheiten lässt sich aufteilen, solange sein Hauptverkauf Einheiten behält.";
+"Sells part of this stack another way. The main sale keeps the rest." = "Verkauft einen Teil dieses Stapels auf einem anderen Weg. Der Hauptverkauf behält den Rest.";
+"Units and price come from the alliance market table." = "Einheiten und Preis kommen aus der Allianzmarkt-Tabelle.";

@@ -38,6 +38,8 @@ public struct PlannerProfitabilityScenario: Identifiable, Equatable, Sendable {
   public let feeRate: Double?
   /// Units the alliance takes; `nil` means all produced units.
   public let soldQuantity: Int64?
+  /// Transport to the sale within `totalCost`; `nil` when not known apart.
+  public let transportCost: Double?
 
   public init(
     market: PlannerTargetMarket,
@@ -48,7 +50,8 @@ public struct PlannerProfitabilityScenario: Identifiable, Equatable, Sendable {
     roi: Double?,
     isProvisional: Bool,
     feeRate: Double? = nil,
-    soldQuantity: Int64? = nil
+    soldQuantity: Int64? = nil,
+    transportCost: Double? = nil
   ) {
     self.market = market
     self.scenario = scenario
@@ -59,6 +62,17 @@ public struct PlannerProfitabilityScenario: Identifiable, Equatable, Sendable {
     self.isProvisional = isProvisional
     self.feeRate = feeRate
     self.soldQuantity = soldQuantity
+    self.transportCost = transportCost
+  }
+
+  /// Revenue before fees: the net revenue grossed up by the fee rate.
+  public var grossRevenue: Double? {
+    guard let netRevenue else { return nil }
+    guard let feeRate, feeRate.isFinite, feeRate >= 0, feeRate < 1 else {
+      return netRevenue
+    }
+    let gross = netRevenue / (1 - feeRate)
+    return gross.isFinite ? gross : nil
   }
 
   public var finalProfit: Double? {
@@ -78,9 +92,27 @@ public struct PlannerProfitabilityScenario: Identifiable, Equatable, Sendable {
   )
 }
 
+/// One portion of a split stack with its valued sale.
+public struct PlannerSalePart: Identifiable, Equatable, Sendable {
+  public let portion: PlannerSalePortion
+  public let sale: PlannerProfitabilityScenario
+  public var id: UUID { portion.id }
+  public var units: Int64 { portion.units }
+
+  public init(portion: PlannerSalePortion, sale: PlannerProfitabilityScenario) {
+    self.portion = portion
+    self.sale = sale
+  }
+}
+
+/// The sale of one stack: all lines of one end product (owner decision
+/// 02.12.2026). `request` is the stack's first line, which carries its decision.
 public struct PlannerProductProfitability: Identifiable, Equatable, Sendable {
   public var id: UUID { request.id }
   public let request: ProductionRequestLine
+  /// Produced units of the whole stack; `nil` when unknown.
+  public let units: Int64?
+  /// Options of the main sale, valued for the units it keeps.
   public let scenarios: [PlannerProfitabilityScenario]
   /// Option with the highest final profit; a tie keeps the earlier option.
   public let best: PlannerProfitabilityScenario?
@@ -88,15 +120,32 @@ public struct PlannerProductProfitability: Identifiable, Equatable, Sendable {
   public let selected: PlannerProfitabilityScenario?
   /// `true` while `selected` is the suggestion and not the owner's choice.
   public let isSuggestion: Bool
+  /// Portions sold apart from the main sale; empty without a split.
+  public let portions: [PlannerSalePart]
+  /// Units the main sale keeps; all units without a split.
+  public let mainUnits: Int64?
   public let verdict: PlannerProfitabilityVerdict
+  /// Revenue, costs and profit of everything the stack sells: the selected
+  /// sale alone, or the main sale and all portions of a split. A sum exists
+  /// only when every part is known.
+  public let netRevenue: Double?
+  public let totalCost: Double?
+  public let profit: Double?
+  public let isProvisional: Bool
 
   public init(
     request: ProductionRequestLine,
     scenarios: [PlannerProfitabilityScenario],
-    choice: PlannerSaleChoice? = nil
+    choice: PlannerSaleChoice? = nil,
+    units: Int64? = nil,
+    portions: [PlannerSalePart] = [],
+    mainUnits: Int64? = nil
   ) {
     self.request = request
+    self.units = units
     self.scenarios = scenarios
+    self.portions = portions
+    self.mainUnits = portions.isEmpty ? units : mainUnits
     var best: PlannerProfitabilityScenario?
     for scenario in scenarios {
       guard let profit = scenario.finalProfit else { continue }
@@ -105,13 +154,51 @@ public struct PlannerProductProfitability: Identifiable, Equatable, Sendable {
     self.best = best
     // A chosen scenario the new calculation no longer has falls back to the suggestion.
     let chosen = choice.flatMap { Self.match($0, in: scenarios) }
-    selected = chosen ?? best
+    let selected = chosen ?? best
+    self.selected = selected
     isSuggestion = chosen == nil
-    if let profit = selected?.finalProfit {
-      verdict = profit > 0 ? .profitable : .unprofitable
-    } else {
+    let sales: [PlannerProfitabilityScenario?] =
+      portions.isEmpty
+      ? [selected]
+      : (mainUnits == 0 ? [] : [selected]) + portions.map { Optional($0.sale) }
+    let finalProfits = sales.map { $0?.finalProfit }
+    if finalProfits.contains(where: { ($0 ?? 1) <= 0 }) {
+      verdict = .unprofitable
+    } else if finalProfits.contains(where: { $0 == nil }) || sales.isEmpty {
       verdict = .notCheckable
+    } else {
+      verdict = .profitable
     }
+    func sum(_ value: (PlannerProfitabilityScenario) -> Double?) -> Double? {
+      var total = 0.0
+      for sale in sales {
+        guard let part = sale.flatMap(value), part.isFinite else { return nil }
+        total += part
+      }
+      return sales.isEmpty || !total.isFinite ? nil : total
+    }
+    netRevenue = sum(\.netRevenue)
+    totalCost = sum(\.totalCost)
+    profit = sum(\.profit)
+    isProvisional = sales.contains { $0?.isProvisional == true }
+  }
+
+  public var isSplit: Bool { !portions.isEmpty }
+
+  /// `true` while the main sale keeps units but has no sale yet.
+  public var needsMainSale: Bool {
+    selected == nil && mainUnits != 0
+  }
+
+  public var roi: Double? {
+    guard let profit, let totalCost, totalCost > 0 else { return nil }
+    let value = profit / totalCost
+    return value.isFinite ? value : nil
+  }
+
+  /// Every sale of the stack: the main sale while it keeps units, then the portions.
+  public var sales: [PlannerProfitabilityScenario?] {
+    (isSplit && mainUnits == 0 ? [] : [selected]) + portions.map { Optional($0.sale) }
   }
 
   /// Every sale to choose from, highest final profit first and values without a
@@ -171,6 +258,34 @@ public struct PlannerSaleFigures: Equatable, Sendable {
     }
   }
 
+  /// A stack's figures: a split stack sums the costs of all its parts and
+  /// has no single minimum price, since every part pays its own fees.
+  public init(
+    product: PlannerProductProfitability,
+    costs: PlannerProductCosts?
+  ) {
+    guard product.isSplit else {
+      self.init(costs: costs, units: product.units ?? costs?.units, sale: product.selected)
+      return
+    }
+    self.init(
+      cost: product.totalCost,
+      costPerItem: Self.perUnit(product.totalCost, product.units ?? costs?.units),
+      minimumPrice: nil
+    )
+  }
+
+  private init(cost: Double?, costPerItem: Double?, minimumPrice: Double?) {
+    self.cost = cost
+    self.costPerItem = costPerItem
+    self.minimumPrice = minimumPrice
+  }
+
+  /// The figures of one part of a split stack.
+  public init(part sale: PlannerProfitabilityScenario?, units: Int64?) {
+    self.init(costs: nil, units: units, sale: sale)
+  }
+
   private static func perUnit(_ cost: Double?, _ units: Int64?) -> Double? {
     guard let cost, let units, units > 0 else { return nil }
     let value = cost / Double(units)
@@ -194,16 +309,18 @@ public enum PlannerWarningRelevance {
     let products = PlannerProfitability(plan: plan).products
     return warnings.filter { warning in
       if contractCodes.contains(warning.code) {
-        return products.contains {
-          $0.selected == nil || $0.selected?.scenario == .contractSale
+        return products.contains { product in
+          product.needsMainSale
+            || product.sales.contains { $0?.scenario == .contractSale }
         }
       }
       guard courierCodes.contains(warning.code),
         let name = warning.text?.arguments.first
       else { return true }
-      let concerned = products.filter {
-        $0.request.productName == name
-          || plan.topLevelProductNode(for: $0.id)?.name == name
+      let concerned = products.filter { product in
+        plan.saleStack(containing: product.id)?.requests.contains {
+          $0.productName == name || plan.topLevelProductNode(for: $0.id)?.name == name
+        } ?? (product.request.productName == name)
       }
       // An item that is no end product is a material on its way to production.
       return concerned.isEmpty
@@ -215,19 +332,22 @@ public enum PlannerWarningRelevance {
     _ product: PlannerProductProfitability,
     plan: IndustryPlanSnapshot
   ) -> Bool {
-    guard let selected = product.selected else { return true }
+    if product.needsMainSale { return true }
     let results = PlannerTargetMarketSuggestion.scenarios(of: plan)
-    if selected.market == .allianceMarket {
-      guard let hub = plan.allianceSale(for: product.id)?.input.deliveryHub else {
-        return false
+    return product.sales.contains { sale in
+      guard let sale else { return true }
+      if sale.market == .allianceMarket {
+        guard let hub = plan.allianceSale(for: product.id)?.input.deliveryHub else {
+          return false
+        }
+        return results.contains {
+          $0.market == hub && $0.result?.hasPendingManualTransportCost == true
+        }
       }
       return results.contains {
-        $0.market == hub && $0.result?.hasPendingManualTransportCost == true
+        $0.market == sale.market && $0.result?.scenario == sale.scenario
+          && $0.result?.hasPendingManualTransportCost == true
       }
-    }
-    return results.contains {
-      $0.market == selected.market && $0.result?.scenario == selected.scenario
-        && $0.result?.hasPendingManualTransportCost == true
     }
   }
 }
@@ -241,8 +361,26 @@ public struct PlannerProfitability: Equatable, Sendable {
     self.products = products
   }
 
+  /// One product per sale stack: the lines of one end product sell together
+  /// (owner decision 02.12.2026).
   public init(plan: IndustryPlanSnapshot) {
-    products = plan.requests.map { request in
+    products = plan.saleStacks.map { Self.product($0, plan: plan) }
+  }
+
+  private static func product(
+    _ stack: PlannerSaleStack,
+    plan: IndustryPlanSnapshot
+  ) -> PlannerProductProfitability {
+    let request = stack.lead
+    let decision = plan.productDecisions?[request.id]
+    let choice = plan.targetMarket(for: request.id).map {
+      PlannerSaleChoice(market: $0, scenario: decision?.saleScenario)
+    }
+    let portions = PlannerStackSale.portions(decision?.salePortions, units: stack.units)
+    let alliance = plan.allianceSale(for: request.id)
+    guard !portions.isEmpty, let units = stack.units,
+      let mainUnits = PlannerStackSale.mainUnits(portions: portions, units: units)
+    else {
       var scenarios: [PlannerProfitabilityScenario]
       if plan.requests.count == 1 {
         scenarios = PlannerTargetMarketSuggestion.scenarios(of: plan).compactMap {
@@ -250,40 +388,101 @@ public struct PlannerProfitability: Equatable, Sendable {
           result.map { Self.scenario(market: market, result: $0) }
         }
       } else {
-        scenarios = PlannerProductEconomics.outcomes(plan: plan, requestID: request.id)
-          .map {
-            PlannerProfitabilityScenario(
-              market: $0.market,
-              scenario: $0.scenario,
-              netRevenue: $0.netRevenue,
-              totalCost: $0.totalCost,
-              profit: $0.profit,
-              roi: $0.roi,
-              isProvisional: $0.hasPendingCost,
-              feeRate: $0.feeRate
-            )
-          }
+        scenarios = PlannerProductEconomics.outcomes(plan: plan, stack: stack)
+          .map(Self.scenario(outcome:))
       }
-      if let alliance = plan.allianceSale(for: request.id) {
+      if let alliance {
         scenarios.append(Self.scenario(alliance: alliance))
       }
       return PlannerProductProfitability(
         request: request,
         scenarios: scenarios,
-        choice: plan.targetMarket(for: request.id).map {
-          PlannerSaleChoice(
-            market: $0,
-            scenario: plan.productDecisions?[request.id]?.saleScenario
-          )
-        }
+        choice: choice,
+        units: stack.units
       )
     }
+    // The main sale goes first; the portions follow in the owner's order and
+    // share a hub's buy orders with the parts before them.
+    var scenarios: [PlannerProfitabilityScenario] = []
+    if mainUnits > 0 {
+      scenarios = PlannerProductEconomics.outcomes(plan: plan, stack: stack, units: mainUnits)
+        .map(Self.scenario(outcome:))
+      if let alliance {
+        scenarios.append(
+          PlannerStackSale.alliance(
+            plan: plan,
+            stack: stack,
+            result: alliance,
+            units: mainUnits,
+            sold: min(mainUnits, alliance.input.acceptedQuantity ?? mainUnits)
+          )
+        )
+      }
+    }
+    let main = PlannerProductProfitability(request: request, scenarios: scenarios, choice: choice)
+    var immediatelySold: [PlannerTargetMarket: Int64] = [:]
+    if mainUnits > 0, let selected = main.selected, selected.scenario == .immediateSale {
+      immediatelySold[selected.market, default: 0] += mainUnits
+    }
+    var parts: [PlannerSalePart] = []
+    for portion in portions {
+      let sale: PlannerProfitabilityScenario
+      if portion.market == .allianceMarket {
+        sale =
+          alliance.map {
+            PlannerStackSale.alliance(
+              plan: plan,
+              stack: stack,
+              result: $0,
+              units: portion.units,
+              sold: portion.units
+            )
+          } ?? .allianceWithoutInput
+      } else {
+        let scenario = portion.scenario ?? .listedSale
+        sale =
+          PlannerProductEconomics.outcomes(
+            plan: plan,
+            stack: stack,
+            units: portion.units,
+            immediatelySold: immediatelySold
+          )
+          .first { $0.market == portion.market && $0.scenario == scenario }
+          .map(Self.scenario(outcome:))
+          ?? PlannerProfitabilityScenario(
+            market: portion.market,
+            scenario: scenario,
+            netRevenue: nil,
+            totalCost: nil,
+            profit: nil,
+            roi: nil,
+            isProvisional: false
+          )
+        if scenario == .immediateSale {
+          immediatelySold[portion.market, default: 0] += portion.units
+        }
+      }
+      parts.append(PlannerSalePart(portion: portion, sale: sale))
+    }
+    return PlannerProductProfitability(
+      request: request,
+      scenarios: scenarios,
+      choice: choice,
+      units: units,
+      portions: parts,
+      mainUnits: mainUnits
+    )
   }
 
   /// Ties a "produce anyway" to this calculation and the sales the owner saw.
   public func confirmationKey(planID: UUID) -> String {
     let sales = products.map { product in
-      "\(product.id):\(product.selected?.id ?? "none"):\(product.selected?.profit ?? .nan)"
+      let main =
+        "\(product.id):\(product.selected?.id ?? "none"):\(product.selected?.profit ?? .nan)"
+      let portions = product.portions.map {
+        "\($0.id):\($0.sale.id):\($0.units):\($0.sale.profit ?? .nan)"
+      }
+      return ([main] + portions).joined(separator: ",")
     }
     return ([planID.uuidString] + sales.sorted()).joined(separator: "|")
   }
@@ -306,14 +505,28 @@ public struct PlannerProfitability: Equatable, Sendable {
   public var totalProfit: Double? { total(\.profit) }
 
   /// A sum over the selected sales exists only when every product's value is known.
-  private func total(_ value: KeyPath<PlannerProfitabilityScenario, Double?>) -> Double? {
+  private func total(_ value: KeyPath<PlannerProductProfitability, Double?>) -> Double? {
     guard !products.isEmpty else { return nil }
     var sum = 0.0
     for product in products {
-      guard let part = product.selected?[keyPath: value], part.isFinite else { return nil }
+      guard let part = product[keyPath: value], part.isFinite else { return nil }
       sum += part
     }
     return sum.isFinite ? sum : nil
+  }
+
+  private static func scenario(outcome: PlannerProductSaleOutcome) -> PlannerProfitabilityScenario {
+    PlannerProfitabilityScenario(
+      market: outcome.market,
+      scenario: outcome.scenario,
+      netRevenue: outcome.netRevenue,
+      totalCost: outcome.totalCost,
+      profit: outcome.profit,
+      roi: outcome.roi,
+      isProvisional: outcome.hasPendingCost,
+      feeRate: outcome.feeRate,
+      transportCost: outcome.outboundLogisticsCost
+    )
   }
 
   private static func scenario(
@@ -346,7 +559,8 @@ public struct PlannerProfitability: Equatable, Sendable {
       roi: alliance.roi,
       isProvisional: alliance.isProvisional,
       feeRate: alliance.appliedFeeRate,
-      soldQuantity: alliance.soldQuantity
+      soldQuantity: alliance.soldQuantity,
+      transportCost: alliance.deliveryCost
     )
   }
 }
@@ -473,7 +687,7 @@ public enum PlannerRecordBlocker: Equatable, Sendable {
   ) -> PlannerRecordBlocker? {
     guard status == .current || status == .saved else { return .planNotCurrent }
     let missing = PlannerProfitability(plan: plan).products
-      .filter { $0.selected == nil }
+      .filter(\.needsMainSale)
       .map(\.request.productName)
     return missing.isEmpty ? nil : .missingTargetMarket(productNames: missing)
   }

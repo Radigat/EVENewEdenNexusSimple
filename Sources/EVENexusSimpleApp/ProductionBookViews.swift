@@ -551,6 +551,7 @@ private struct ProductionOverviewRowContext {
   let projection: ProductionOverviewRequestProjection?
   let metrics: ProductionOverviewCalculation
   let targetMarket: PlannerTargetMarket?
+  let isSplitSale: Bool
 }
 
 final class ProductionOverviewProjectionCache {
@@ -635,9 +636,16 @@ final class ProductionOverviewProjectionCache {
   func targetMarket(for row: StoredProductionOverviewRow) -> PlannerTargetMarket? {
     _ = storedProjection(for: row)
     guard let plan = entries[row.planID]?.plan else { return nil }
-    // Older snapshots only know the plan-wide label.
+    // Older snapshots only know the plan-wide label; a stack's lines share
+    // the sale of its first line.
     return plan.productEconomics == nil
-      ? plan.targetMarket : plan.targetMarket(for: row.requestID)
+      ? plan.targetMarket : plan.targetMarket(for: plan.saleStackLeadID(for: row.requestID))
+  }
+
+  /// `true` when the row's stack is sold in several parts.
+  func isSplitSale(for row: StoredProductionOverviewRow) -> Bool {
+    _ = storedProjection(for: row)
+    return entries[row.planID]?.plan?.isSplitSale(for: row.requestID) ?? false
   }
 }
 
@@ -653,15 +661,22 @@ enum ProductionOverviewTargetMarketPresentation {
     }
   }
 
-  /// Main, Home, Coalition, Alliance; an unchosen market stays unknown (`nil`).
-  static func rank(_ market: PlannerTargetMarket?) -> Int? {
+  /// Main, Home, Coalition, Alliance, then a split sale; an unchosen market
+  /// stays unknown (`nil`).
+  static func rank(_ market: PlannerTargetMarket?, isSplit: Bool = false) -> Int? {
+    if isSplit { return 4 }
     switch market {
-    case .mainHub: 0
-    case .homeHub: 1
-    case .coalitionHub: 2
-    case .allianceMarket: 3
-    case nil: nil
+    case .mainHub: return 0
+    case .homeHub: return 1
+    case .coalitionHub: return 2
+    case .allianceMarket: return 3
+    case nil: return nil
     }
+  }
+
+  /// "Split sale" for a stack sold in several parts (owner decision 02.12.2026).
+  static func text(_ market: PlannerTargetMarket?, isSplit: Bool) -> String {
+    isSplit ? AppLocalization.text("Split sale") : text(market)
   }
 }
 
@@ -859,7 +874,10 @@ private struct ProductionOverviewGrid: View {
             isProvisional: projection?.hasPendingCost == true
           )
           textCell(
-            ProductionOverviewTargetMarketPresentation.text(context.targetMarket),
+            ProductionOverviewTargetMarketPresentation.text(
+              context.targetMarket,
+              isSplit: context.isSplitSale
+            ),
             column: 23,
             row: offset
           )
@@ -902,7 +920,8 @@ private struct ProductionOverviewGrid: View {
         productTypeID: projectionCache.productTypeID(for: row),
         projection: projection,
         metrics: calculation(for: row, projection: projection),
-        targetMarket: projectionCache.targetMarket(for: row)
+        targetMarket: projectionCache.targetMarket(for: row),
+        isSplitSale: projectionCache.isSplitSale(for: row)
       )
     }
     return contexts.sorted { lhsContext, rhsContext in
@@ -965,8 +984,14 @@ private struct ProductionOverviewGrid: View {
         ordered = compareOptional(lhsMetrics.realProfit, rhsMetrics.realProfit)
       case .targetMarket:
         ordered = compareOptional(
-          ProductionOverviewTargetMarketPresentation.rank(lhsContext.targetMarket),
-          ProductionOverviewTargetMarketPresentation.rank(rhsContext.targetMarket)
+          ProductionOverviewTargetMarketPresentation.rank(
+            lhsContext.targetMarket,
+            isSplit: lhsContext.isSplitSale
+          ),
+          ProductionOverviewTargetMarketPresentation.rank(
+            rhsContext.targetMarket,
+            isSplit: rhsContext.isSplitSale
+          )
         )
       }
       return ordered ?? (lhs.id.uuidString < rhs.id.uuidString)

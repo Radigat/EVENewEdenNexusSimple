@@ -7360,3 +7360,208 @@ struct ReactionFormulaCostTests {
     #expect(allocations[1] == nil)
   }
 }
+
+// MARK: - Sale stacks (owner decision 02.12.2026)
+
+extension IndustryPlannerTests {
+  private func stackPlan() async throws -> IndustryPlanSnapshot {
+    try await twoProductPlan(
+      input: "Small Product 2 0 0\nLarge Product 1 0 0\nSmall Product 2 0 0"
+    )
+  }
+
+  @Test
+  func linesOfOneProductSellAsOneStack() async throws {
+    var plan = try await stackPlan()
+    #expect(plan.stacksSalesByProduct == true)
+    let stacks = plan.saleStacks
+    #expect(stacks.count == 2)
+    let small = try #require(stacks.first)
+    #expect(small.requests.count == 2)
+    #expect(small.units == 4)
+    #expect(small.lead.lineNumber == 1)
+    // The market sees the stack as one sale.
+    let quotes = plan.listedSale.quotes.filter { $0.typeID == 71 }
+    #expect(quotes.map(\.quantity) == [4])
+    #expect(plan.immediateSale.buyOrderDepth?.contains { $0.typeID == 71 } == true)
+
+    let products = PlannerProfitability(plan: plan).products
+    #expect(products.count == 2)
+    let product = try #require(products.first { $0.id == small.id })
+    #expect(product.units == 4)
+    let costs = try #require(plan.stackCosts(small))
+    let lineCosts = small.requests.compactMap { plan.productCosts(for: $0.id)?.totalCost }
+    #expect(abs((costs.totalCost ?? 0) - lineCosts.reduce(0, +)) < 1e-6)
+
+    // Every line takes its unit share of the stack's sale in the overview.
+    plan.productDecisions = [
+      small.id: PlannerProductDecision(targetMarket: .mainHub, saleScenario: .listedSale)
+    ]
+    let stackProfit = try #require(
+      PlannerProfitability(plan: plan).products.first { $0.id == small.id }?.profit
+    )
+    var rowProfits = 0.0
+    for request in small.requests {
+      let row = try #require(ProductionOverviewProjector.projection(for: request.id, in: plan))
+      rowProfits += try #require(overviewCalculation(row, units: 2).projectedProfit)
+    }
+    #expect(abs(rowProfits - stackProfit) < 1e-6)
+    #expect(!plan.isSplitSale(for: small.requests[1].id))
+    // The plan's scenario profit is still the sum of its stacks.
+    let planProfit = try #require(plan.listedSale.profit)
+    let stackProfits = PlannerProfitability(plan: plan).products.compactMap { product in
+      PlannerProductEconomics.outcomes(plan: plan, requestID: product.id)
+        .first { $0.market == .mainHub && $0.scenario == .listedSale }?.profit
+    }
+    #expect(abs(stackProfits.reduce(0, +) - planProfit) < 1e-6)
+  }
+
+  @Test
+  func olderSnapshotsKeepOneSalePerLine() async throws {
+    let plan = try editedPlan(try await stackPlan()) { object in
+      object.removeValue(forKey: "stacksSalesByProduct")
+    }
+    #expect(plan.stacksSalesByProduct == nil)
+    #expect(plan.saleStacks.count == 3)
+    #expect(PlannerProfitability(plan: plan).products.count == 3)
+  }
+
+  @Test
+  func aSplitStackSellsEveryPortionAtItsOwnSale() async throws {
+    var plan = try await stackPlan()
+    let small = try #require(plan.saleStacks.first)
+    let portion = PlannerSalePortion(market: .mainHub, scenario: .immediateSale, units: 1)
+    plan.productDecisions = [
+      small.id: PlannerProductDecision(targetMarket: .mainHub, saleScenario: .listedSale)
+        .addingPortion(portion)
+    ]
+    let product = try #require(
+      PlannerProfitability(plan: plan).products.first { $0.id == small.id }
+    )
+    #expect(product.isSplit)
+    #expect(product.mainUnits == 3)
+    #expect(product.portions.map(\.units) == [1])
+
+    let whole = PlannerProductEconomics.outcomes(plan: plan, stack: small)
+    let listed = try #require(
+      whole.first { $0.market == .mainHub && $0.scenario == .listedSale }
+    )
+    let main = try #require(product.selected)
+    #expect(abs((main.netRevenue ?? 0) - (listed.netRevenue ?? 0) * 3 / 4) < 1e-6)
+    // One unit into the 200 ISK buy order, minus 5 % sales tax.
+    let sold = try #require(product.portions.first?.sale)
+    #expect(abs((sold.netRevenue ?? 0) - 190) < 1e-6)
+    // The parts carry the whole stack's costs exactly once.
+    #expect(abs((product.totalCost ?? 0) - (listed.totalCost ?? 0)) < 1e-6)
+    #expect(
+      abs((product.profit ?? 0) - ((main.profit ?? 0) + (sold.profit ?? 0))) < 1e-6
+    )
+
+    // The overview rows add up to the split stack's profit.
+    #expect(plan.isSplitSale(for: small.requests[1].id))
+    var rowProfits = 0.0
+    for request in small.requests {
+      let row = try #require(ProductionOverviewProjector.projection(for: request.id, in: plan))
+      #expect(!row.brokerFeeIsApplicable)
+      rowProfits += try #require(overviewCalculation(row, units: 2).projectedProfit)
+    }
+    #expect(abs(rowProfits - (product.profit ?? 0)) < 1e-6)
+
+    // A changed calculation ties a "produce anyway" to the split.
+    let key = PlannerProfitability(plan: plan).confirmationKey(planID: plan.id)
+    var moved = portion
+    moved.units = 2
+    let updated = plan.productDecisions?[small.id]?.updatingPortion(moved)
+    plan.productDecisions?[small.id] = updated
+    #expect(PlannerProfitability(plan: plan).confirmationKey(planID: plan.id) != key)
+  }
+
+  @Test
+  func theAllianceTakesItsUnitsAndTheMainSaleKeepsTheRest() async throws {
+    var plan = try await stackPlan()
+    let small = try #require(plan.saleStacks.first)
+    let result = PlannerAllianceSaleCalculator.calculate(
+      plan: plan,
+      input: PlannerAllianceSaleInput(unitPrice: 1000, acceptedQuantity: 1, feeRate: 0.02),
+      requestID: small.id
+    )
+    #expect(result.producedQuantity == 4)
+    let decision = PlannerProductDecision(targetMarket: .mainHub, saleScenario: .listedSale)
+      .applyingAlliance(result, stackUnits: small.units)
+    #expect(decision.targetMarket == .mainHub)
+    #expect(decision.salePortions?.map(\.market) == [.allianceMarket])
+    #expect(decision.salePortions?.map(\.units) == [1])
+    plan.productDecisions = [small.id: decision]
+    let product = try #require(
+      PlannerProfitability(plan: plan).products.first { $0.id == small.id }
+    )
+    #expect(product.mainUnits == 3)
+    let alliance = try #require(product.portions.first?.sale)
+    let costs = try #require(plan.stackCosts(small).flatMap(\.totalCost))
+    #expect(abs((alliance.netRevenue ?? 0) - 980) < 1e-6)
+    #expect(abs((alliance.profit ?? 0) - (980 - costs / 4)) < 1e-6)
+
+    // All units make the alliance the main sale; fewer units from an
+    // alliance main sale hand the rest back to the suggestion.
+    let all = PlannerAllianceSaleCalculator.calculate(
+      plan: plan,
+      input: PlannerAllianceSaleInput(unitPrice: 1000, acceptedQuantity: 4, feeRate: 0.02),
+      requestID: small.id
+    )
+    let whole = decision.applyingAlliance(all, stackUnits: 4)
+    #expect(whole.targetMarket == .allianceMarket)
+    #expect(whole.salePortions == nil)
+    let back = whole.applyingAlliance(result, stackUnits: 4)
+    #expect(back.targetMarket == nil)
+    #expect(back.salePortions?.map(\.units) == [1])
+    // Choosing the alliance as main sale ends the alliance portion.
+    #expect(back.choosingMainSale(market: .allianceMarket, scenario: nil).salePortions == nil)
+  }
+
+  @Test
+  func portionsStayWithinTheStack() {
+    let first = PlannerSalePortion(market: .homeHub, scenario: .listedSale, units: 5)
+    let second = PlannerSalePortion(market: .coalitionHub, scenario: .listedSale, units: 10)
+    let empty = PlannerSalePortion(market: .mainHub, scenario: .immediateSale, units: 0)
+    let fitted = PlannerStackSale.portions([first, empty, second], units: 12)
+    #expect(fitted.map(\.units) == [5, 7])
+    #expect(PlannerStackSale.mainUnits(portions: fitted, units: 12) == 0)
+    #expect(PlannerStackSale.portions([first], units: nil).isEmpty)
+    #expect(PlannerSalePortion(market: .allianceMarket, scenario: .listedSale, units: 1).scenario == nil)
+  }
+
+  @Test
+  func buyOrderDepthValuesEveryPartLikeTheMarketEngine() {
+    let depth = PlannerBuyOrderDepth(
+      typeID: 1,
+      levels: [
+        PlannerBuyOrderLevel(price: 100, volume: 2, minimumVolume: 1),
+        PlannerBuyOrderLevel(price: 90, volume: 5, minimumVolume: 3),
+        PlannerBuyOrderLevel(price: 80, volume: 10, minimumVolume: 1),
+      ]
+    )
+    #expect(depth.grossRevenue(units: 1) == 100)
+    // One unit is left for the 90 ISK order, below its minimum volume.
+    #expect(depth.grossRevenue(units: 3) == 280)
+    #expect(depth.grossRevenue(units: 5) == 470)
+    #expect(depth.grossRevenue(units: 100) == nil)
+
+    let snapshot = MarketOrderSnapshot(
+      id: UUID(),
+      regionID: EVEConstants.theForgeRegionID,
+      locationID: EVEConstants.jitaIV4StationID,
+      capturedAt: .now,
+      state: .fresh,
+      ordersByType: [
+        1: [100.0, 90, 80, 70].map { makeOrder(typeID: 1, side: .buy, price: $0) }
+      ],
+      source: SourceIdentity(provider: "fixture", version: "1")
+    )
+    let book = PreparedMarketOrderBook(snapshot: snapshot)
+    // A million units in the best order already cover the stack.
+    let stored = book.buyOrderDepth(typeID: 1, quantity: 10)
+    #expect(stored.levels.map(\.price) == [100])
+    let quote = book.quote(typeID: 1, quantity: 10, scenario: .immediateSale)
+    #expect(stored.grossRevenue(units: 10) == quote.total)
+  }
+}

@@ -247,12 +247,12 @@ enum PlannerFlowGuide {
     PlannerFlowNode(
       id: .profitability, role: .result, column: .results,
       title: "Profitable?",
-      explanation: "Step 4 shows one row per product with costs and selected sale. The best final sale is preselected and changeable. A selected sale without a final profit triggers a warning."
+      explanation: "Step 4 shows one stack per item with costs and the best final sale, which you can change. A selected sale without a final profit triggers a warning."
     ),
     PlannerFlowNode(
       id: .targetMarket, role: .result, column: .results,
       title: "Target market and sale",
-      explanation: "Step 8 only summarizes the choice from step 4 and records it. Production rows take the chosen market and scenario."
+      explanation: "Step 8 only summarizes the choice from step 4 and records it. Each production row takes its unit share of its stack's sale."
     ),
     PlannerFlowNode(
       id: .shoppingList, role: .result, column: .results,
@@ -295,7 +295,7 @@ enum PlannerFlowGuide {
     PlannerFlowNode(
       id: .saleChoice, role: .intervention, column: .interventions,
       title: "Target market and alliance sale",
-      explanation: "In step 4 a menu and the alliance table record your sale per product. They do not change the plan. Recording needs a current plan and a target market."
+      explanation: "In step 4 a menu, “Split” and the alliance table set the sale per stack, also in parts. They do not change the plan. Recording needs a current plan and a target market."
     ),
     PlannerFlowNode(
       id: .profitabilityDecision, role: .intervention, column: .interventions,

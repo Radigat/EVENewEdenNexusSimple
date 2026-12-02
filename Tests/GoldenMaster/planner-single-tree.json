@@ -591,6 +591,7 @@
       "brokerFee": null,
       "brokerFeeIsApplicable": false,
       "brokerFeeRate": 0,
+      "buyOrderDepth": null,
       "contractFee": null,
       "grossOrNetRevenue": null,
       "grossRevenue": null,
@@ -744,6 +745,7 @@
       "brokerFee": null,
       "brokerFeeIsApplicable": false,
       "brokerFeeRate": 0,
+      "buyOrderDepth": null,
       "contractFee": null,
       "grossOrNetRevenue": null,
       "grossRevenue": null,
@@ -897,6 +899,7 @@
       "brokerFee": null,
       "brokerFeeIsApplicable": true,
       "brokerFeeRate": null,
+      "buyOrderDepth": null,
       "contractFee": null,
       "grossOrNetRevenue": null,
       "grossRevenue": null,
@@ -1051,6 +1054,18 @@
       "brokerFee": 0,
       "brokerFeeIsApplicable": false,
       "brokerFeeRate": 0,
+      "buyOrderDepth": [
+        {
+          "levels": [
+            {
+              "minimumVolume": 1,
+              "price": 2500000,
+              "volume": 10
+            }
+          ],
+          "typeID": 1003
+        }
+      ],
       "contractFee": 0,
       "grossOrNetRevenue": 12050000,
       "grossRevenue": 12500000,
@@ -1380,6 +1395,7 @@
       "brokerFee": 225000,
       "brokerFeeIsApplicable": true,
       "brokerFeeRate": 0.015,
+      "buyOrderDepth": null,
       "contractFee": 0,
       "grossOrNetRevenue": 14235000,
       "grossRevenue": 15000000,
@@ -1625,6 +1641,7 @@
       "brokerFee": null,
       "brokerFeeIsApplicable": false,
       "brokerFeeRate": 0,
+      "buyOrderDepth": null,
       "contractFee": null,
       "grossOrNetRevenue": null,
       "grossRevenue": null,
@@ -2633,6 +2650,7 @@
       "source": "manual",
       "unschedulableActivities": []
     },
+    "stacksSalesByProduct": true,
     "stockAllocations": [],
     "targetMarket": null,
     "totalJobSeconds": 57600,
@@ -3048,6 +3066,7 @@
       "brokerFee": null,
       "brokerFeeIsApplicable": false,
       "brokerFeeRate": 0,
+      "buyOrderDepth": null,
       "contractFee": null,
       "grossOrNetRevenue": null,
       "grossRevenue": null,
@@ -3194,6 +3213,7 @@
       "brokerFee": null,
       "brokerFeeIsApplicable": false,
       "brokerFeeRate": 0,
+      "buyOrderDepth": null,
       "contractFee": null,
       "grossOrNetRevenue": null,
       "grossRevenue": null,
@@ -3340,6 +3360,7 @@
       "brokerFee": null,
       "brokerFeeIsApplicable": true,
       "brokerFeeRate": null,
+      "buyOrderDepth": null,
       "contractFee": null,
       "grossOrNetRevenue": null,
       "grossRevenue": null,
@@ -3487,6 +3508,18 @@
       "brokerFee": 0,
       "brokerFeeIsApplicable": false,
       "brokerFeeRate": 0,
+      "buyOrderDepth": [
+        {
+          "levels": [
+            {
+              "minimumVolume": 1,
+              "price": 2500000,
+              "volume": 10
+            }
+          ],
+          "typeID": 1003
+        }
+      ],
       "contractFee": 0,
       "grossOrNetRevenue": 12050000,
       "grossRevenue": 12500000,
@@ -3817,6 +3850,7 @@
       "brokerFee": 225000,
       "brokerFeeIsApplicable": true,
       "brokerFeeRate": 0.015,
+      "buyOrderDepth": null,
       "contractFee": 0,
       "grossOrNetRevenue": 14235000,
       "grossRevenue": 15000000,
@@ -4055,6 +4089,7 @@
       "brokerFee": null,
       "brokerFeeIsApplicable": false,
       "brokerFeeRate": 0,
+      "buyOrderDepth": null,
       "contractFee": null,
       "grossOrNetRevenue": null,
       "grossRevenue": null,
@@ -5110,6 +5145,7 @@
       "source": "manual",
       "unschedulableActivities": []
     },
+    "stacksSalesByProduct": true,
     "stockAllocations": [
       {
         "id": "uuid-117",

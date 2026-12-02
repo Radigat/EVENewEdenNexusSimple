@@ -349,12 +349,7 @@ public enum ProductionOverviewProjector {
           gross: plan.listedSale.grossRevenue
         )
       : nil
-    let productNode = plan.topLevelProductNode(for: requestID)
-    let quote = productNode.flatMap { node in
-      plan.listedSale.quotes.first {
-        $0.typeID == node.typeID && $0.quantity == node.requiredQuantity
-      }
-    }
+    let quote = plan.saleQuote(in: plan.listedSale, for: requestID)
     let suggestedSalePricePerUnit = grossUnitPrice(
       quote: quote,
       salesTaxRate: salesTaxRate,
@@ -390,7 +385,16 @@ public enum ProductionOverviewProjector {
     requestID: UUID,
     plan: IndustryPlanSnapshot
   ) -> ProductionOverviewRequestProjection {
-    let market = plan.targetMarket(for: requestID)
+    // A stack's sale belongs to its first line (owner decision 02.12.2026).
+    let leadID = plan.saleStackLeadID(for: requestID)
+    let market = plan.targetMarket(for: leadID)
+    let stack = plan.saleStack(containing: requestID)
+    if let stack,
+      plan.isSplitSale(for: requestID)
+        || (!stack.isSingleLine && market == .allianceMarket)
+    {
+      return stackShareProjection(costs: costs, stack: stack, plan: plan)
+    }
     if market == .allianceMarket, let alliance = plan.allianceSale(for: requestID),
       let unitPrice = alliance.input.unitPrice
     {
@@ -421,7 +425,7 @@ public enum ProductionOverviewProjector {
       )
     }
     // A decision without a scenario keeps the listed sale, as rows always did.
-    let scenario = plan.productDecisions?[requestID]?.saleScenario ?? .listedSale
+    let scenario = plan.productDecisions?[leadID]?.saleScenario ?? .listedSale
     let chosen = PlannerTargetMarketSuggestion.scenarios(of: plan).first {
       $0.market == market && $0.result?.scenario == scenario
     }?.result
@@ -440,15 +444,13 @@ public enum ProductionOverviewProjector {
           ? nil : base.suggestedSalePricePerUnit
       )
     }
-    let outcome = PlannerProductEconomics.outcomes(plan: plan, requestID: requestID)
+    let outcome = PlannerProductEconomics.lineOutcomes(plan: plan, requestID: requestID)
       .first { $0.market == market && $0.scenario == scenario }
     // Same rule as the scenario outcome: a pending inbound quote counts as 0
     // and marks the result provisional.
     let inboundPending = chosen.inboundLogisticsAssessment?.status == .manualTransferRequired
     let inbound = costs.inboundLogisticsCost ?? (inboundPending ? 0 : nil)
-    let quote = chosen.quotes.first {
-      $0.typeID == costs.typeID && $0.quantity == costs.units
-    }
+    let quote = plan.saleQuote(in: chosen, for: requestID)
     // An immediate or contract quote is already the gross price and has no
     // broker fee; a contract fee takes the sales-tax column, as an alliance fee does.
     guard scenario == .listedSale else {
@@ -489,6 +491,62 @@ public enum ProductionOverviewProjector {
     guard let lhs, let rhs else { return nil }
     let total = lhs + rhs
     return total.isFinite ? total : nil
+  }
+
+  /// A line of a split stack, or of a stack sold to the alliance, takes its
+  /// unit share of everything the stack sells (owner decision 02.12.2026):
+  /// the gross revenue per produced unit, the stack's effective fee rate in
+  /// the sales-tax column and its share of the transport. Its production
+  /// costs stay its own.
+  private static func stackShareProjection(
+    costs: PlannerProductCosts,
+    stack: PlannerSaleStack,
+    plan: IndustryPlanSnapshot
+  ) -> ProductionOverviewRequestProjection {
+    let product = PlannerProfitability(plan: plan).products.first { $0.id == stack.id }
+    let inboundPending =
+      plan.listedSale.inboundLogisticsAssessment?.status == .manualTransferRequired
+    let inbound = costs.inboundLogisticsCost ?? (inboundPending ? 0 : nil)
+    var gross: Double? = 0
+    var fees: Double? = 0
+    var transport: Double? = 0
+    for sale in product?.sales ?? [nil] {
+      guard let sale, let net = sale.netRevenue, let saleGross = sale.grossRevenue else {
+        gross = nil
+        fees = nil
+        transport = nil
+        break
+      }
+      gross = gross.map { $0 + saleGross }
+      fees = fees.map { $0 + saleGross - net }
+      transport = transport.flatMap { total in sale.transportCost.map { total + $0 } }
+    }
+    let stackUnits = Double(stack.units ?? 0)
+    let share = stackUnits > 0 ? Double(costs.units) / stackUnits : nil
+    let unitPrice: Double? = gross.flatMap { gross in
+      guard stackUnits > 0 else { return nil }
+      let price = gross / stackUnits
+      return price.isFinite ? price : nil
+    }
+    let feeRate: Double? = gross.flatMap { gross in
+      fees.flatMap { fees in
+        guard gross > 0 else { return 0 }
+        let rate = fees / gross
+        return rate.isFinite && rate >= 0 && rate < 1 ? rate : nil
+      }
+    }
+    let transportShare = transport.flatMap { total in share.map { total * $0 } }
+    return ProductionOverviewRequestProjection(
+      materialCost: costs.materialCost,
+      installationCost: costs.installationCost,
+      blueprintCost: costs.blueprintCost,
+      logisticsCost: sum(inbound, transportShare),
+      salesTaxRate: feeRate,
+      brokerFeeRate: nil,
+      brokerFeeIsApplicable: false,
+      suggestedSalePricePerUnit: unitPrice,
+      hasPendingCost: product?.isProvisional ?? false
+    )
   }
 
   /// The production tree records demand per request branch, while the plan

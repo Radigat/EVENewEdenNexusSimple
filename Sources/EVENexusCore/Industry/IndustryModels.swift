@@ -1185,6 +1185,10 @@ public struct SaleScenarioResult: Codable, Sendable {
   public let margin: Double?
   public let roi: Double?
   public let quotes: [PriceQuote]
+  /// Buy orders behind an immediate sale's quotes, so a part of a stack can
+  /// be valued without a new calculation; `nil` for other scenarios and in
+  /// older snapshots.
+  public var buyOrderDepth: [PlannerBuyOrderDepth]? = nil
 
   /// The displayed scenario cost and profitability omit at least one route
   /// that requires a separate manual transport quote. The known subtotal is
@@ -1384,7 +1388,9 @@ public enum PlannerAllianceSaleCalculator {
         "The manual alliance sale needs a plan with exactly one end product, because one unit price applies."
       )
     }
-    let produced = node.requiredQuantity
+    // A stack of several lines sells all their units (owner decision 02.12.2026).
+    let stack = plan.saleStack(containing: request.id)
+    let produced = stack?.units ?? node.requiredQuantity
     guard let price = input.unitPrice, price.isFinite, price > 0 else {
       return unavailable(
         "Enter an alliance price per unit. Without a price the scenario remains unavailable.",
@@ -1426,7 +1432,8 @@ public enum PlannerAllianceSaleCalculator {
         plan.coalitionListedSale?.hasPendingManualTransportCost ?? false
       )
     }
-    let productCosts = plan.requests.count > 1 ? plan.productCosts(for: request.id) : nil
+    let productCosts =
+      plan.requests.count > 1 ? stack.flatMap { plan.stackCosts($0) } : nil
     guard
       let deliveryCost = delivery.cost.map({ $0 * (productCosts?.outboundShare ?? 1) }),
       deliveryCost.isFinite,
@@ -1854,6 +1861,10 @@ public struct IndustryPlanSnapshot: Identifiable, Codable, Sendable {
   public var logisticsChargeMode: LogisticsContractChargeMode? = nil
   /// Owned formulas to send along with the materials. Absent in older plans.
   public var formulaShipments: [PlannerFormulaShipment]? = nil
+  /// `true` when the lines of one end product are sold as one stack and the
+  /// sale quotes cover the stack (owner decision 02.12.2026); `nil` keeps
+  /// one sale per input line in every older snapshot.
+  public var stacksSalesByProduct: Bool? = nil
   public let immediateSale: SaleScenarioResult
   public let listedSale: SaleScenarioResult
   public let mainContractSale: SaleScenarioResult?

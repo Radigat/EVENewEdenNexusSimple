@@ -255,6 +255,7 @@
     "brokerFee": null,
     "brokerFeeIsApplicable": false,
     "brokerFeeRate": 0,
+    "buyOrderDepth": null,
     "contractFee": null,
     "grossOrNetRevenue": null,
     "grossRevenue": null,
@@ -406,6 +407,22 @@
     "brokerFee": null,
     "brokerFeeIsApplicable": false,
     "brokerFeeRate": 0,
+    "buyOrderDepth": [
+      {
+        "levels": [
+          {
+            "minimumVolume": 1,
+            "price": 2600000,
+            "volume": 3
+          }
+        ],
+        "typeID": 1003
+      },
+      {
+        "levels": [],
+        "typeID": 1004
+      }
+    ],
     "contractFee": null,
     "grossOrNetRevenue": null,
     "grossRevenue": null,
@@ -553,6 +570,7 @@
     "brokerFee": 222000,
     "brokerFeeIsApplicable": true,
     "brokerFeeRate": 0.02,
+    "buyOrderDepth": null,
     "contractFee": 0,
     "grossOrNetRevenue": 10378500,
     "grossRevenue": 11100000,
@@ -687,6 +705,28 @@
     "brokerFee": 0,
     "brokerFeeIsApplicable": false,
     "brokerFeeRate": 0,
+    "buyOrderDepth": [
+      {
+        "levels": [
+          {
+            "minimumVolume": 1,
+            "price": 2500000,
+            "volume": 10
+          }
+        ],
+        "typeID": 1003
+      },
+      {
+        "levels": [
+          {
+            "minimumVolume": 1,
+            "price": 55000,
+            "volume": 100
+          }
+        ],
+        "typeID": 1004
+      }
+    ],
     "contractFee": 0,
     "grossOrNetRevenue": 8290400,
     "grossRevenue": 8600000,
@@ -1045,6 +1085,7 @@
     "brokerFee": 156000,
     "brokerFeeIsApplicable": true,
     "brokerFeeRate": 0.015,
+    "buyOrderDepth": null,
     "contractFee": 0,
     "grossOrNetRevenue": 9869600,
     "grossRevenue": 10400000,
@@ -1293,6 +1334,7 @@
     "brokerFee": null,
     "brokerFeeIsApplicable": false,
     "brokerFeeRate": 0,
+    "buyOrderDepth": null,
     "contractFee": null,
     "grossOrNetRevenue": null,
     "grossRevenue": null,
@@ -2527,6 +2569,7 @@
     "source": "manual",
     "unschedulableActivities": []
   },
+  "stacksSalesByProduct": true,
   "stockAllocations": [],
   "targetMarket": null,
   "totalJobSeconds": 70320,

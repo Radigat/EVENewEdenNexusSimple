@@ -3066,6 +3066,7 @@ public struct IndustryPlanner: Sendable {
       )
     )
     snapshot.jobSplitting = context.jobSplitting
+    snapshot.stacksSalesByProduct = true
     let appliedChargeMode = context.productionBasis?.logistics.contractChargeMode
     snapshot.logisticsChargeMode =
       appliedChargeMode == LogisticsContractChargeMode.bundledShare
@@ -3100,20 +3101,39 @@ public struct IndustryPlanner: Sendable {
     var immediateQuotes: [PriceQuote] = []
     var listedQuotes: [PriceQuote] = []
     var contractSaleQuotes: [PriceQuote] = []
+    var buyOrderDepth: [PlannerBuyOrderDepth] = []
+    // The lines of one end product sell as one stack, so the market sees
+    // their units together (owner decision 02.12.2026).
+    var stacks: [(typeID: Int64, quantity: Int64)] = []
+    var stackIndexByType: [Int64: Int] = [:]
     for request in requests {
       guard let node = producedNodeByRequest[request.id] else { continue }
+      if let index = stackIndexByType[node.typeID] {
+        stacks[index].quantity = Self.saturatedAdd(
+          stacks[index].quantity,
+          node.requiredQuantity
+        )
+      } else {
+        stackIndexByType[node.typeID] = stacks.count
+        stacks.append((node.typeID, node.requiredQuantity))
+      }
+    }
+    for stack in stacks {
       if let marketBook {
         immediateQuotes.append(
           marketBook.quote(
-            typeID: node.typeID,
-            quantity: node.requiredQuantity,
+            typeID: stack.typeID,
+            quantity: stack.quantity,
             scenario: .immediateSale
           )
         )
+        buyOrderDepth.append(
+          marketBook.buyOrderDepth(typeID: stack.typeID, quantity: stack.quantity)
+        )
         listedQuotes.append(
           marketBook.quote(
-            typeID: node.typeID,
-            quantity: node.requiredQuantity,
+            typeID: stack.typeID,
+            quantity: stack.quantity,
             scenario: .listedSale,
             salesTaxRate: tax,
             brokerFeeRate: broker
@@ -3122,23 +3142,23 @@ public struct IndustryPlanner: Sendable {
       } else {
         immediateQuotes.append(
           unavailableMarketQuote(
-            typeID: node.typeID,
-            quantity: node.requiredQuantity,
+            typeID: stack.typeID,
+            quantity: stack.quantity,
             scenario: .immediateSale
           )
         )
         listedQuotes.append(
           unavailableMarketQuote(
-            typeID: node.typeID,
-            quantity: node.requiredQuantity,
+            typeID: stack.typeID,
+            quantity: stack.quantity,
             scenario: .listedSale
           )
         )
       }
       contractSaleQuotes.append(
         publicContractQuote(
-          typeID: node.typeID,
-          quantity: node.requiredQuantity,
+          typeID: stack.typeID,
+          quantity: stack.quantity,
           snapshot: contractReferences,
           scenario: .contractSale
         )
@@ -3180,20 +3200,22 @@ public struct IndustryPlanner: Sendable {
         )
       )
     }
+    var immediate = result(
+      scenario: .immediateSale,
+      quotes: immediateQuotes,
+      marketLocation: marketLocation,
+      totalCost: totalCost,
+      salesTaxRate: tax,
+      brokerFeeRate: 0,
+      contractFee: 0,
+      inboundLogisticsAssessment: inboundLogisticsAssessment,
+      outboundLogisticsAssessment: outboundLogisticsAssessment,
+      outboundLogistics: outboundLogistics,
+      outboundLogisticsCost: outboundLogisticsCost
+    )
+    immediate.buyOrderDepth = buyOrderDepth.isEmpty ? nil : buyOrderDepth
     return (
-      result(
-        scenario: .immediateSale,
-        quotes: immediateQuotes,
-        marketLocation: marketLocation,
-        totalCost: totalCost,
-        salesTaxRate: tax,
-        brokerFeeRate: 0,
-        contractFee: 0,
-        inboundLogisticsAssessment: inboundLogisticsAssessment,
-        outboundLogisticsAssessment: outboundLogisticsAssessment,
-        outboundLogistics: outboundLogistics,
-        outboundLogisticsCost: outboundLogisticsCost
-      ),
+      immediate,
       result(
         scenario: .listedSale,
         quotes: listedQuotes,

@@ -810,3 +810,59 @@ struct PlannerProfitabilityTests {
     #expect(moved.removedLineNumbers == [2])
   }
 }
+
+extension PlannerProfitabilityTests {
+  @Test
+  func removingAStackTakesOutEveryLineOfItsJobs() throws {
+    let input = "Gila 1 0 0\nArk 1 0 0\nGila 1 0 0\nGila 2 0 0"
+    let lines = ProductionInputParser.parse(input).requests
+    let stack = lines.filter { $0.productName == "Gila" && $0.wantedQuantity == 1 }
+    let removal = try #require(ProductionInputFormatter.requestsRemoval(stack, from: input))
+    #expect(removal.removedLineNumbers == [1, 3])
+    #expect(removal.input == "Ark 1 0 0\nGila 2 0 0")
+    // A line that is no longer in the input stops the removal.
+    #expect(ProductionInputFormatter.requestsRemoval(stack, from: "Ark 1 0 0") == nil)
+  }
+
+  @Test
+  func aSplitIsProfitableOnlyWhenEveryPartIs() {
+    let main = scenario(.homeHub, profit: 10)
+    let good = PlannerSalePart(
+      portion: PlannerSalePortion(market: .coalitionHub, scenario: .listedSale, units: 1),
+      sale: scenario(.coalitionHub, profit: 5)
+    )
+    let bad = PlannerSalePart(
+      portion: PlannerSalePortion(market: .mainHub, scenario: .listedSale, units: 1),
+      sale: scenario(.mainHub, profit: -1)
+    )
+    let split = PlannerProductProfitability(
+      request: request(),
+      scenarios: [main],
+      units: 3,
+      portions: [good],
+      mainUnits: 2
+    )
+    #expect(split.verdict == .profitable)
+    #expect(split.profit == 15)
+    let losing = PlannerProductProfitability(
+      request: request(),
+      scenarios: [main],
+      units: 3,
+      portions: [good, bad],
+      mainUnits: 1
+    )
+    #expect(losing.verdict == .unprofitable)
+    #expect(losing.profit == 14)
+    // Portions that take every unit leave the main sale out.
+    let allPortions = PlannerProductProfitability(
+      request: request(),
+      scenarios: [],
+      units: 1,
+      portions: [good],
+      mainUnits: 0
+    )
+    #expect(allPortions.verdict == .profitable)
+    #expect(!allPortions.needsMainSale)
+    #expect(allPortions.profit == 5)
+  }
+}

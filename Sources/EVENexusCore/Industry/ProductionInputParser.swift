@@ -419,6 +419,33 @@ public enum ProductionInputFormatter {
     return removingLines([match.lineNumber], from: input)
   }
 
+  /// Removes the lines of several jobs at once, each as `requestRemoval`
+  /// finds it; `nil` when one of them is no longer in the input.
+  public static func requestsRemoval(
+    _ requests: [ProductionRequestLine],
+    from input: String
+  ) -> ProductionInputLineRemoval? {
+    let parsed = ProductionInputParser.parse(input).requests
+    var lineNumbers = Set<Int>()
+    for request in requests {
+      let matches = parsed.filter {
+        !lineNumbers.contains($0.lineNumber)
+          && $0.productName.caseInsensitiveCompare(request.productName) == .orderedSame
+          && $0.wantedQuantity == request.wantedQuantity
+          && $0.materialEfficiency == request.materialEfficiency
+          && $0.timeEfficiency == request.timeEfficiency
+          && $0.blueprintKind == request.blueprintKind
+          && $0.blueprintCostISK == request.blueprintCostISK
+      }
+      guard let match = matches.first(where: { $0.lineNumber == request.lineNumber })
+        ?? matches.first
+      else { return nil }
+      lineNumbers.insert(match.lineNumber)
+    }
+    guard !lineNumbers.isEmpty else { return nil }
+    return removingLines(lineNumbers, from: input)
+  }
+
   /// Removes every line that orders the product under exactly this name, as
   /// the stock step shows one row per name. `nil` when no line does; invalid
   /// lines stay untouched.
