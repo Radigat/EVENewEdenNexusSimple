@@ -10955,3 +10955,12 @@ Nicht geprüft: Hinweis „Mit den Materialien versenden“ in der App; formale 
 - **Prüfung:** neue Tests in `IndustryPlannerTests` (Stapel aus mehreren Zeilen, ältere Snapshots je Zeile, Teilverkäufe je Szenario, Allianz mit Rest im Hauptverkauf, Teilmengen innerhalb des Stapels, Ordertiefe wie die Markt-Engine) und `PlannerProfitabilityTests` (Entfernen eines Stapels, Urteil über alle Teile). Golden Master neu aufgezeichnet, der Diff enthält nur die neuen Felder `buyOrderDepth` und `stacksSalesByProduct`. `swift test` grün (968 Core-Tests in 67 Suites, 220 App-Tests), `swift test --package-path Packages/EVEStaticDataKit` grün (13 Tests), `xcodebuild test` (Debug, unsigniert, eigener DerivedData-Pfad) `TEST SUCCEEDED` mit 968 Tests.
 - **Nicht geprüft:** Ansicht in der laufenden App (Aufteilen, Teilzeilen, Allianzübernahme, Produktionsübersicht mit echten Daten).
 - **Offen:** Sichtprüfung und Abnahme durch den Eigentümer; Commit nur auf Auftrag.
+
+## 03.12.2026: Produktionsübersicht aus ESI-Jobs – Planung
+
+- **Auftrag des Eigentümers (Screenshots Produktionsübersicht und Handelslogbuch):** die Produktionsübersicht umgestalten, sodass sie die Produktion aus der ESI übernimmt; Produkte zum Verkauf von solchen zum Verbrauch oder zur Weiterproduktion unterscheiden, von Hand einstellbar wie im Handelslogbuch.
+- **Befund:** Die Charakter-Industriejobs liegen schon dauerhaft in `industry/industry-job-history.sqlite` (Schema 6) samt eingefrorenen Bewertungen; bisher nutzt sie nur die Produktionsstatistik. Die Übersicht liest nur Planerzeilen (SwiftData). Das Logbuch-FIFO kennt nur Marktverkäufe; die Verkaufsbelege kennen umgekehrt nur Markt-Zuordnungen des Logbuchs. PRODUCT.md nennt für den Allianzverkauf im Planer 2 %, der Code 0 %.
+- **Eigentümerentscheide per Rückfrage (vier Runden):** ESI ersetzt die Planerzeilen (Archiv bleibt), eine Zeile je Job, Verwendungen mit Vorschlag „Weiterproduktion“, Material zu Eigenkosten, Verkäufe automatisch per gemeinsamem FIFO mit dem Logbuch, Startdatum 20.11.2026 nach Jobstart, Jobhistorie Schema 7 mit System, Umsetzung als Prompt-Reihe. Vollständig in `DECISIONS.md` (03.12.2026).
+- **Ergebnis:** neue Prompt-Reihe `Documentation/PRODUKTIONSUEBERSICHT_ESI_PLAN.md` (P1 Kernmodell, P2 Speicher, P3 FIFO, P4 Laufzeit, P5 Oberfläche, P6 Planer aufräumen, P7 Abschluss); Eintrag in `DECISIONS.md`; Punkt unter „Geplant“ in `ROADMAP.md`.
+- **Prüfung:** nur Dokumentation, kein Code geändert; keine Tests ausgeführt.
+- **Offen:** Umsetzung ab P1 auf ausdrücklichen Auftrag; Commit nur auf Auftrag.

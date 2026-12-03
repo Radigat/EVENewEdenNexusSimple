@@ -1672,3 +1672,83 @@ Mindestpreis. **Aufteilen** schlägt die Hälfte des Hauptverkaufs am besten
 anderen Hub-Verkauf vor. Allianz mit weniger als dem Rest neben den
 Hub-Teilen wird Teilverkauf, sonst Hauptverkauf. **Entfernen** in Schritt 4
 nimmt alle Zeilen des Stapels heraus.
+
+## 03.12.2026: Industrie – Produktionsübersicht aus ESI-Jobs
+
+Anlass: Der Eigentümer möchte die Produktionsübersicht umgestalten. Statt der
+Zeilen aus „Produktion erfassen“ im Planer soll sie die Produktion aus der
+ESI zeigen. Für eine richtige Übersicht wird unterschieden, welche Produkte
+zum Verkauf sind und welche verbraucht oder weiterverarbeitet werden, von Hand
+eingestellt wie im Handelslogbuch. Status: geplant, Umsetzung als Prompt-Reihe
+P1–P7 in [PRODUKTIONSUEBERSICHT_ESI_PLAN.md](../PRODUKTIONSUEBERSICHT_ESI_PLAN.md).
+
+Antworten des Eigentümers auf die Rückfragen:
+
+1. ESI ersetzt die Planerzeilen. Die bisherigen Zeilen bleiben unverändert und
+   lesbar in einer umschaltbaren Ansicht „Planer-Archiv“, mit Doppelklick in
+   den historischen Plan. „Produktion erfassen“ entfällt, ebenso die Tafel
+   „Letzte fünf Produktionen“ im Planer.
+2. Eine Zeile je ESI-Job.
+3. Umfang: ausgelieferte Fertigungs- und Reaktionsjobs der Charaktere, dazu
+   laufende, pausierte und fertige, noch nicht ausgelieferte Jobs mit
+   Status-Spalte sowie Erfindung und Kopieren als eigene Zeilen. Keine
+   Corporation-Jobs, keine ME/TE-Forschung.
+4. Verwendungen: Verkauf in Main, Home oder Coalition Hub, Verkauf an Allianz,
+   Weiterproduktion, Verbrauch, Nicht festgelegt. Vorbelegung: „Weiterproduktion“,
+   wenn das Produkt laut SDE Material eines später gestarteten eigenen Jobs oder
+   eines aktiven Plans ist, sonst „Nicht festgelegt“; eine Handwahl wird nie
+   automatisch überschrieben. Ein von Hand gesetztes „Nicht festgelegt“ ist eine
+   feste Handwahl; „Vorschlag wiederherstellen“ löscht sie.
+5. Material = Eigenkosten der Kette (eingefrorene Bewertung „Rohertrag
+   (Kette)“), der Marktwert im Tooltip. Laufende Jobs werden vorläufig zum
+   Starttag-Preis bewertet und mit „~“ gezeigt; eingefroren wird erst bei
+   Auslieferung. Erfindung: Erfindungsinputs zum 30-Tage-Preis am Starttag;
+   Kopieren: nur Jobkosten.
+6. Plan-VK: aktueller bester Sell am Ziel-Hub, überschreibbar; ohne Hub-Scan
+   in der Sitzung der letzte Marktbestand-Punkt. Allianz nur von Hand.
+7. Logistik: Ausgangstransport vom Produktionssystem zum Ziel-Hub aus den
+   Logistik-Einstellungen; ohne Strecke „—“ mit Hinweis; von Hand
+   überschreibbar.
+8. Allianzgebühr 0 % wie die Planer-Annahme, je Zeile änderbar; echte
+   Vertragsgebühren aus dem Journal mindern den realen Erlös, wenn sie dem
+   Vertrag zuordenbar sind.
+9. Verkäufe automatisch aus der Wallet, von Hand korrigierbar. Gemeinsames FIFO
+   mit dem Handelslogbuch: der älteste offene Zugang (Kaufdatum bzw.
+   Fertigstellung) des passenden Ziel-Hubs zuerst. Gespeicherte Zuordnungen
+   bleiben unverändert. Verträge mit genau einer Item-Sorte gehen automatisch
+   nur an Zeilen „Verkauf an Allianz“. Eine gelöste Zuordnung wird von der
+   Automatik ausgeschlossen und wartet auf Handzuordnung.
+10. Real Gewinn = Erlös der verkauften Units minus volle Prod.-kosten, wie in
+    der heutigen Übersicht.
+11. Startdatum einstellbar wie der Logbuch-Importbeginn, Vorgabe 20.11.2026
+    (Tag nach der letzten Planerzeile), bezogen auf den Jobstart.
+12. System: Die Jobhistorie wird erweitert (Schema 7) und speichert ab jetzt
+    System und Anlagenname aus dem Sync.
+13. Ansicht wie die Produktionsstatistik: Filter Charakter, Zeitraum und
+    „Anzeigen“ (Alle, Verkauf, Weiterproduktion, Verbrauch, Nicht festgelegt,
+    Laufend; Vorgabe Alle), alle Zeilen auf einer Seite. Die Summenkarten
+    zählen nur ausgelieferte Verkaufszeilen in Charakter und Zeitraum, mit dem
+    Zusatz „+ n laufend“.
+14. Umsetzung als nummerierte Prompt-Reihe.
+
+Von Claude festgelegt (zur Abnahme):
+- Benutzerdaten (Verwendung, Plan-VK, Logistik, Allianzgebühr,
+  Produktionsverkäufe, Ausschlüsse, Startdatum) liegen in
+  `trade/trade-logbook.sqlite` (Schema 5), nicht in der Jobhistorie: Das
+  gemeinsame FIFO muss Logbuch- und Produktionsverkäufe in einer Transaktion
+  schreiben, und beide Dateien laufen im WAL-Modus. Die Jobhistorie bleibt bei
+  ESI-Fakten und eingefrorenen Bewertungen.
+- Der Vorschlag wird live berechnet, gespeichert wird nur die Handwahl.
+- Bei gleichem Zugangsdatum geht ein Logbuch-Eintrag vor einer Produktion;
+  ohne Produktionszeilen bleibt die bisherige Logbuch-Reihenfolge exakt.
+- Die Broker-Gebühr eines zugeordneten Marktverkaufs wird bei der Zuordnung
+  eingefroren.
+- Eigenes Raster wie im Handelslogbuch statt nativer Tabelle
+  (Kontrollkästchen mit Umschalt-Bereichsauswahl, etwa 27 Spalten).
+- Statusrang Läuft, Pausiert, Fertig, Ausgeliefert; Verwendungsrang Main,
+  Home, Coalition, Allianz, Weiterproduktion, Verbrauch, Nicht festgelegt.
+
+Befund bei der Planung: PRODUCT.md nennt für den Allianzverkauf im Planer eine
+vorausgefüllte Gebühr von 2 %. Der Code verwendet ohne Handrate und ohne
+bestätigten Vertragsgebührensatz 0 % (`PlannerAllianceSaleInput.feeRate`).
+Die Doku wird in P7 an den Code angepasst.
