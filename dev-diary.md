@@ -11051,3 +11051,26 @@ Nicht geprüft: Hinweis „Mit den Materialien versenden“ in der App; formale 
 - **PRODUCT.md:** Logbuch-Abgleich als gemeinsames FIFO samt Warten bei unlesbarer Jobhistorie; geteilte Bewertungskette mit Erfindungen in der Produktionsstatistik. ARCHITECTURE.md beschreibt die Laufzeit.
 - **Stand:** implementiert und automatisch geprüft. Ohne Ansicht (P5) setzt niemand eine Verkaufsverwendung, Produktionszeilen nehmen daher noch keine Verkäufe. Nicht live geprüft.
 - **Offen:** P5 (Oberfläche) auf Auftrag, dort die Startsortierung der Tabelle klären; Commit nur auf Auftrag.
+
+## 04.12.2026: Produktionsübersicht aus ESI-Jobs – P5 Oberfläche
+
+- **Auftrag des Eigentümers:** P4 committen (`6315152`) und P5 der Prompt-Reihe umsetzen (Ansicht nach Abschnitt E).
+- **Eigentümerentscheide 04.12.2026 (Rückfrage):** Startsortierung Datum, neueste zuerst; Allianzgebühr per Klick in die Steuerspalte der Allianzzeilen (Prozent, Anzeige in ISK). Festgehalten in `Documentation/Consolidation/DECISIONS.md`.
+- **Umsetzung:**
+  - Neue `Sources/EVENexusSimpleApp/ProductionJobOverviewView.swift`: Kopf mit Hinweisen, Filter (Charakter mit eigenem Kopierziel, Zeitraum, Anzeigen, „Jobs ab“ mit Zurücksetzen), vier Karten, Panel „Nicht zugeordnete Verkäufe“ (Zuordnen-Popover mit Produktion und Menge, „Keine Produktion“, ausgeschlossene aufklappbar), Raster mit `SortableTableHeader` über alle 25 Spalten und eigener Zeilen-View, Klick-Feldern (`ClickToEditNumberField`) für Verkauf/Einheit, Logistik und Allianzgebühr sowie „Verkauft“-Popover mit Lösen und manuellem Verkauf. Sortieren und Filtern laufen einmal je Änderung, nicht je `body`.
+  - `ProductionBookViews.swift`: `ProductionBookView` schaltet per Toolbar-Umschalter (`@AppStorage` `production-book.mode`, Vorgabe ESI-Jobs) zwischen neuer Ansicht und dem unveränderten `ProductionPlannerArchiveView`. „Verkaufsbelege“ steht nur im Archiv und öffnet weiter das Konsolidierungs-Sheet von `ContentView`.
+  - `CheckboxRangeSelection.swift` (generisch, `TradeLogbookSelection` als Alias); `RuntimeState.addManualProductionSale`; 104 neue Texte in beiden `Localizable.strings`.
+- **Von Claude festgelegt (zur Abnahme):**
+  - Der Umschalter sitzt mittig in der Toolbar, damit die Archiv-Ansicht unverändert bleibt.
+  - Karten ohne einen einzigen bekannten Wert zeigen „–“ statt „0 ISK“.
+  - Beträge in der Tabelle haben höchstens zwei Nachkommastellen (Tooltip mit dem genauen Wert).
+  - Das „?“ für „System nicht zugeordnet“ steht nur bei unbekanntem System. Bekannte Systeme ohne Namen in der Konfiguration (auch Hub-Stationen) werden einmal je Sitzung über ESI benannt.
+  - Ein Startdatum aus dem Datumsfeld gilt als 00:00 UTC des gewählten Tages.
+  - Das Panel-Thema heißt „Industriejobs“, weil „Jobs“ bereits als „Aufträge“ übersetzt ist.
+- **Prüfung:**
+  - Neue `Tests/EVENexusSimpleAppTests/ProductionJobOverviewViewTests.swift` mit 6 Tests: Auswahl mit Job-IDs, verborgene Zeilen bei Sammelzuordnung, Vorgaben von Umschalter und Sortierung, Startdatum in UTC, bearbeitbare Werte je Verwendung, alle Texte der Ansicht in beiden Sprachen (Quelltext-Scan). `TradeLogbookBulkUsageTests`, `MarketStockHistoryLinkTests` und `PlannerBuildLinkTests` grün.
+  - `swift test` grün (1026 Core-Tests in 70 Suites, 231 App-Tests in 36 Suites, 62 XCTest-Fälle). `swift test --package-path Packages/EVEStaticDataKit` grün (13 Tests). `xcodebuild build test` (Debug) `BUILD SUCCEEDED` und `TEST SUCCEEDED` mit 1026 Tests, nach den Korrekturen der Sichtprüfung wiederholt.
+  - **Sichtprüfung:** eigene Debug-Instanz mit eigenem Datenordner und eigener UserDefaults-Suite, ohne Hintergrunddienste, nur öffentliche SDE und erfundene Testjobs (keine Charaktere, keine Nutzerdaten). Bedienung nur über die PID per Bedienungshilfen-API, Aufnahmen nur des eigenen Fensters, danach per PID beendet und die Test-Suite gelöscht; die parallel laufende App des Eigentümers blieb unberührt. Geprüft: Umschalter und Archiv mit „Verkaufsbelege“, Filter, Karten, Panel, beide Tabellenhälften, „Verkauft“-Popover mit automatisch zugeordnetem Marktverkauf. Gefundene Mängel („0 ISK“ ohne Wert, „?“ trotz Hub-Station, vier Nachkommastellen) sind behoben und erneut sichtgeprüft.
+- **PRODUCT.md:** neuer Abschnitt „Produktionsübersicht aus ESI-Jobs“; Verkaufsbelege als Teil des Planer-Archivs; Logbuch-Hinweis nachgeführt. ARCHITECTURE.md beschreibt die Ansicht.
+- **Stand:** implementiert, automatisch geprüft und mit Testdaten sichtgeprüft; nicht live mit echten Daten geprüft, Eigentümerabnahme offen. „Produktion erfassen“ im Planer bleibt bis P6.
+- **Offen:** P6 (Planer aufräumen) auf Auftrag; Commit nur auf Auftrag.

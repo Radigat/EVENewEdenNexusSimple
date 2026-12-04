@@ -1775,3 +1775,13 @@ Antworten des Eigentümers:
 
 Folge: Das Handelslogbuch bekommt Schema 6 mit der Markierung
 `production_job_sales.contract_fee_unknown`.
+
+## 04.12.2026: Industrie – Produktionsübersicht aus ESI-Jobs, P5
+
+Antworten des Eigentümers vor dem Bau der Ansicht:
+
+1. **Startsortierung:** Datum, neueste zuerst (Fertigstellung absteigend,
+   laufende Jobs nach ihrem erwarteten Ende), wie das Handelslogbuch.
+2. **Allianzgebühr:** Bei Zeilen „Verkauf an Allianz“ öffnet ein Klick in die
+   Steuerspalte das Feld für den Satz in Prozent; angezeigt wird der
+   ISK-Betrag, der Satz steht im Tooltip. Keine eigene Spalte.

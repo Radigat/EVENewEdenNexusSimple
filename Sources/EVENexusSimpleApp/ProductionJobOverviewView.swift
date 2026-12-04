@@ -1,0 +1,1529 @@
+import AppKit
+import EVENexusCore
+import SwiftData
+import SwiftUI
+
+// Production overview from ESI jobs (PRODUKTIONSUEBERSICHT_ESI_PLAN E, P5):
+// one row per ESI industry job with usage, costs, planned and real sales.
+// Rows are computed in the core and only shown here; sorting and filtering
+// run once per change, never per `body` (GESCHWINDIGKEIT T26).
+
+/// Mode of the production overview page: the ESI jobs or the unchanged
+/// planner archive (owner decision 03.12.2026, default ESI).
+enum ProductionBookMode: String, CaseIterable, Identifiable {
+  case esiJobs
+  case plannerArchive
+
+  var id: Self { self }
+
+  static let storageKey = "production-book.mode"
+  static let defaultMode: Self = .esiJobs
+
+  static func resolve(_ rawValue: String) -> Self {
+    Self(rawValue: rawValue) ?? defaultMode
+  }
+
+  var title: String {
+    switch self {
+    case .esiJobs: AppLocalization.text("ESI jobs")
+    case .plannerArchive: AppLocalization.text("Planner archive")
+    }
+  }
+}
+
+enum ProductionJobOverviewText {
+  static func status(_ status: ProductionJobStatus) -> String {
+    switch status {
+    case .running: AppLocalization.text("Running")
+    case .paused: AppLocalization.text("Paused")
+    case .ready: AppLocalization.text("Ready")
+    case .delivered: AppLocalization.text("Delivered")
+    }
+  }
+
+  static func usage(_ usage: ProductionJobUsage) -> String {
+    switch usage {
+    case .sale(.hub(let role)): AppLocalization.format("Sale at %@", TradeHubText.roleName(role))
+    case .sale(.alliance): AppLocalization.text("Sale to alliance")
+    case .furtherProduction: AppLocalization.text("Further production")
+    case .consumption: AppLocalization.text("Consumption")
+    case .unassigned: AppLocalization.text("Not set")
+    }
+  }
+
+  static func filter(_ filter: ProductionJobOverviewFilter) -> String {
+    switch filter {
+    case .all: AppLocalization.text("All")
+    case .sale: AppLocalization.text("Sale")
+    case .furtherProduction: AppLocalization.text("Further production")
+    case .consumption: AppLocalization.text("Consumption")
+    case .unassigned: AppLocalization.text("Not set")
+    case .running: AppLocalization.text("Running")
+    }
+  }
+
+  static func period(_ period: ProductionStatisticsPeriod) -> String {
+    switch period {
+    case .allTime: AppLocalization.text("All time")
+    case .last30Days: AppLocalization.text("Last 30 days")
+    case .last90Days: AppLocalization.text("Last 90 days")
+    case .last365Days: AppLocalization.text("Last 365 days")
+    }
+  }
+
+  static func source(_ source: ProductionJobSaleSource) -> String {
+    switch source {
+    case .market: AppLocalization.text("Market")
+    case .contract: AppLocalization.text("Contract")
+    case .transfer: AppLocalization.text("ISK transfer")
+    case .manual: AppLocalization.text("Entered by hand")
+    }
+  }
+
+  static func issue(_ issue: ProductionSaleItemIssue) -> String {
+    switch issue {
+    case .contractItemsUnavailable: AppLocalization.text("Contract items not stored")
+    case .contractHasSeveralItems: AppLocalization.text("Contract with several items")
+    case .transferHasNoItem: AppLocalization.text("ISK transfer without item")
+    }
+  }
+
+  static func logisticsIssue(_ issue: ProductionJobLogisticsIssue) -> String {
+    switch issue {
+    case .productionSystemUnknown:
+      AppLocalization.text("The system of the facility is not known.")
+    case .routeMissing:
+      AppLocalization.text("No logistics route from the production system to the target hub.")
+    case .quoteUnavailable:
+      AppLocalization.text("The route lacks a volume, price or rate for this item.")
+    }
+  }
+
+  /// Rounded ISK; `~` marks a provisional value of a job not delivered yet.
+  static func money(_ value: Double, provisional: Bool = false) -> String {
+    (provisional ? "~" : "") + compactISK(value, maximumFractionDigits: 2)
+  }
+
+  /// Sum of a card: without any known value it stays unknown, never 0.
+  static func sum(_ value: Double, rows: Int, rowsWithoutValue: Int) -> String {
+    rows > 0 && rowsWithoutValue >= rows
+      ? "–" : compactISK(value, includesCurrency: true, maximumFractionDigits: 2)
+  }
+
+  static func exactMoney(_ value: Double) -> String {
+    guard value.isFinite else { return "—" }
+    return value.formatted(
+      .currency(code: "ISK")
+        .locale(AppLocalization.currentLanguage.locale)
+        .precision(.fractionLength(0...2)))
+  }
+
+  static func count(_ value: Int64) -> String {
+    value.formatted(.number.locale(AppLocalization.currentLanguage.locale))
+  }
+
+  static func percent(_ fraction: Double) -> String {
+    fraction.formatted(
+      .percent.precision(.fractionLength(0...2)).locale(AppLocalization.currentLanguage.locale))
+  }
+}
+
+/// Start date of the overview: a day in the user's calendar stored as
+/// 00:00 UTC of that day (the default 20.11.2026 is 00:00 UTC).
+enum ProductionJobOverviewDates {
+  static func utcDay(fromLocal date: Date) -> Date {
+    let local = Calendar.current.dateComponents([.year, .month, .day], from: date)
+    var utc = Calendar(identifier: .gregorian)
+    utc.timeZone = TimeZone(identifier: "UTC") ?? .gmt
+    return utc.date(from: local) ?? date
+  }
+
+  static func localDate(forUTCDay date: Date) -> Date {
+    var utc = Calendar(identifier: .gregorian)
+    utc.timeZone = TimeZone(identifier: "UTC") ?? .gmt
+    var components = utc.dateComponents([.year, .month, .day], from: date)
+    components.hour = 12
+    return Calendar.current.date(from: components) ?? date
+  }
+}
+
+/// Rows a bulk action changes: selected and visible, in table order
+/// (plan C2: a hidden row never changes).
+enum ProductionJobOverviewBulk {
+  static func targetIDs(selection: Set<Int64>, visibleRowIDs: [Int64]) -> [Int64] {
+    visibleRowIDs.filter(selection.contains)
+  }
+}
+
+/// A click-to-edit value of a row.
+struct ProductionJobEditField: Hashable {
+  enum Kind: CaseIterable, Hashable {
+    case plannedPrice
+    case logistics
+    case allianceFee
+  }
+
+  let jobID: Int64
+  let kind: Kind
+}
+
+struct ProductionJobOverviewView: View {
+  /// Owner decision 04.12.2026: date, newest first.
+  static let defaultSort = AppTableSortDescriptor(
+    column: ProductionJobOverviewColumn.date, direction: .descending)
+
+  @Environment(RuntimeState.self) private var runtime
+  @Environment(\.modelContext) private var modelContext
+  @State private var characterID: Int64?
+  @State private var period: ProductionStatisticsPeriod = .allTime
+  @State private var filter: ProductionJobOverviewFilter = .all
+  /// Kept while the view lives, also when filters or data change.
+  @State private var sort = Self.defaultSort
+  @State private var displayedRows: [ProductionJobOverviewRow] = []
+  @State private var summary: ProductionJobOverviewSummary?
+  @State private var characters: [CharacterOption] = []
+  @State private var selection = Set<Int64>()
+  @State private var selectionAnchor: Int64?
+  @State private var isApplying = false
+  @State private var message: String?
+  @State private var editing: ProductionJobEditField?
+  @State private var editText = ""
+  @State private var editInitialText = ""
+  @State private var salesPopoverJobID: Int64?
+  @State private var assigningSaleID: String?
+  @State private var didTakeOverStoredSnapshots = false
+  @State private var isRefreshing = false
+  @State private var context: ProductionJobOverviewContext?
+
+  struct CharacterOption: Identifiable, Hashable {
+    let id: Int64
+    let name: String
+  }
+
+  var body: some View {
+    ScrollView(.vertical) {
+      VStack(alignment: .leading, spacing: DesignTokens.spacingLG) {
+        header
+        notices
+        controls
+        cards
+        unassignedPanel
+        content
+        footnotes
+      }
+      .padding(DesignTokens.spacingLG)
+      .frame(maxWidth: .infinity, alignment: .leading)
+    }
+    .navigationTitle(AppLocalization.text("Production Overview"))
+    .task { await refresh() }
+    .onChange(of: runtime.productionJobOverviewRevision) { _, _ in rebuild() }
+    .onChange(of: runtime.productionJobDataRevision) { _, _ in
+      Task { await reload() }
+    }
+    .onChange(of: runtime.industryJobHistoryRevision) { _, _ in
+      Task { await refresh() }
+    }
+    .onChange(of: characterID) { _, _ in filterChanged() }
+    .onChange(of: period) { _, _ in filterChanged() }
+    .onChange(of: filter) { _, _ in filterChanged() }
+    .onChange(of: sort) { _, _ in rebuild() }
+  }
+
+  // MARK: Header and notices
+
+  private var header: some View {
+    VStack(alignment: .leading, spacing: DesignTokens.spacingXS) {
+      Text("Production Overview")
+        .appFont(.largeTitle.bold())
+        .foregroundStyle(DesignTokens.textPrimary)
+        .nexusPageTitle()
+      Text(
+        "One row per industry job of your characters according to ESI. Choose for every product whether it is for sale, further production or consumption; sales are taken over from the wallet."
+      )
+      .foregroundStyle(DesignTokens.textSecondary)
+    }
+  }
+
+  @ViewBuilder
+  private var notices: some View {
+    VStack(alignment: .leading, spacing: DesignTokens.spacingXS) {
+      if let error = runtime.productionJobOverviewError {
+        Label(error.localizedUI, systemImage: "exclamationmark.triangle.fill")
+          .foregroundStyle(DesignTokens.negative)
+      }
+      if let error = runtime.productionJobOverviewChangeError {
+        Label(error.localizedUI, systemImage: "exclamationmark.triangle.fill")
+          .foregroundStyle(DesignTokens.negative)
+      }
+      if let issue = runtime.productionSalesPassIssue {
+        Label(issue.localizedUI, systemImage: "pause.circle")
+          .foregroundStyle(DesignTokens.textSecondary)
+      }
+      if let issue = runtime.productionStatisticsValuationIssue {
+        Label(issue.localizedUI, systemImage: "info.circle")
+          .foregroundStyle(DesignTokens.textSecondary)
+      }
+      if let issue = runtime.productionStatisticsBlueprintCopyIssue {
+        Label(issue.localizedUI, systemImage: "info.circle")
+          .foregroundStyle(DesignTokens.textSecondary)
+      }
+      if isRefreshing || runtime.isValuingProductionStatistics {
+        HStack(spacing: DesignTokens.spacingXS) {
+          ProgressView().controlSize(.small)
+          Text("Updating valuations…")
+            .foregroundStyle(DesignTokens.textSecondary)
+        }
+      }
+    }
+    .appFont(.callout)
+  }
+
+  // MARK: Filters
+
+  private var controls: some View {
+    HStack(spacing: DesignTokens.spacingMD) {
+      Picker("Character", selection: $characterID) {
+        Text("All characters").tag(Int64?.none)
+        ForEach(characters) { character in
+          Text(verbatim: character.name).tag(Int64?.some(character.id))
+        }
+      }
+      .fixedSize()
+      .accessibilityIdentifier("production-jobs.character")
+      // The picker owns the click, so the selected name gets its own copy
+      // target.
+      if let selected = characters.first(where: { $0.id == characterID }) {
+        EVEEntityText(value: selected.name, font: .callout, lineLimit: 1)
+      }
+      Picker("Period", selection: $period) {
+        ForEach(ProductionStatisticsPeriod.allCases) { period in
+          Text(verbatim: ProductionJobOverviewText.period(period)).tag(period)
+        }
+      }
+      .pickerStyle(.segmented)
+      .fixedSize()
+      .accessibilityIdentifier("production-jobs.period")
+      Picker("Show", selection: $filter) {
+        ForEach(ProductionJobOverviewFilter.allCases) { filter in
+          Text(verbatim: ProductionJobOverviewText.filter(filter)).tag(filter)
+        }
+      }
+      .fixedSize()
+      .accessibilityIdentifier("production-jobs.filter")
+      DatePicker(
+        "Jobs from",
+        selection: Binding(
+          get: {
+            ProductionJobOverviewDates.localDate(forUTCDay: runtime.productionJobOverviewStartDate)
+          },
+          set: { date in
+            setStartDate(ProductionJobOverviewDates.utcDay(fromLocal: date))
+          }
+        ),
+        displayedComponents: .date
+      )
+      .fixedSize()
+      .help(
+        AppLocalization.text(
+          "Jobs started before this day stay stored but are not shown and take no sales.")
+      )
+      .accessibilityIdentifier("production-jobs.start-date")
+      Button("Default start") { setStartDate(nil) }
+        .disabled(runtime.productionJobOverviewStartDate == ProductionJobOverview.defaultStartDate)
+    }
+  }
+
+  // MARK: Cards
+
+  private var cards: some View {
+    LazyVGrid(
+      columns: [GridItem(.adaptive(minimum: 170), spacing: DesignTokens.spacingMD, alignment: .top)],
+      spacing: DesignTokens.spacingMD
+    ) {
+      card(
+        "Productions",
+        value: summary.map { ProductionJobOverviewText.count(Int64($0.productionCount)) } ?? "…",
+        note: summary.flatMap {
+          $0.runningSaleRows > 0
+            ? AppLocalization.format("+ %lld running", Int64($0.runningSaleRows)) : nil
+        })
+      card(
+        "Units",
+        value: summary.map { ProductionJobOverviewText.count($0.units) } ?? "…",
+        note: summary.flatMap { withoutValue($0.rowsWithoutUnits) })
+      card(
+        "Projected profit",
+        value: summary.map {
+          ProductionJobOverviewText.sum(
+            $0.projectedProfit, rows: $0.productionCount,
+            rowsWithoutValue: $0.rowsWithoutProjectedProfit)
+        } ?? "…",
+        exact: summary?.projectedProfit,
+        note: summary.flatMap { withoutValue($0.rowsWithoutProjectedProfit) })
+      card(
+        "Real profit",
+        value: summary.map {
+          ProductionJobOverviewText.sum(
+            $0.realProfit, rows: $0.productionCount, rowsWithoutValue: $0.rowsWithoutRealProfit)
+        } ?? "…",
+        exact: summary?.realProfit,
+        note: summary.flatMap { withoutValue($0.rowsWithoutRealProfit) })
+    }
+    .help(
+      AppLocalization.text(
+        "Delivered rows with a sale usage in the chosen character and period, independent of “Show”."
+      ))
+  }
+
+  private func withoutValue(_ count: Int) -> String? {
+    count > 0 ? AppLocalization.format("%lld without value", Int64(count)) : nil
+  }
+
+  private func card(
+    _ title: LocalizedStringKey, value: String, exact: Double? = nil, note: String?
+  ) -> some View {
+    Panel(title: title) {
+      VStack(alignment: .trailing, spacing: 2) {
+        Text(verbatim: value)
+          .appFont(.title3.monospacedDigit())
+          .foregroundStyle(DesignTokens.highlight)
+          .help(exact.map(ProductionJobOverviewText.exactMoney) ?? value)
+        if let note {
+          Text(verbatim: note)
+            .appFont(.caption)
+            .foregroundStyle(DesignTokens.textSecondary)
+        }
+      }
+      .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+  }
+
+  // MARK: Unassigned sales
+
+  @ViewBuilder
+  private var unassignedPanel: some View {
+    let sales = runtime.productionUnassignedSales
+    if !sales.isEmpty {
+      let open = sales.filter { !$0.isExcluded }
+      let excluded = sales.filter(\.isExcluded)
+      Panel(title: "Unassigned sales") {
+        VStack(alignment: .leading, spacing: DesignTokens.spacingSM) {
+          Text(
+            "Wallet sales of produced items that no production row took automatically. Assign them by hand, or mark them as no production."
+          )
+          .appFont(.callout)
+          .foregroundStyle(DesignTokens.textSecondary)
+          ForEach(open) { sale in unassignedRow(sale) }
+          if !excluded.isEmpty {
+            DisclosureGroup(
+              AppLocalization.format(
+                "Excluded from the automatic assignment: %lld", Int64(excluded.count))
+            ) {
+              VStack(alignment: .leading, spacing: DesignTokens.spacingSM) {
+                ForEach(excluded) { sale in unassignedRow(sale) }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  private func unassignedRow(_ sale: ProductionUnassignedSale) -> some View {
+    let candidates = assignmentCandidates(for: sale)
+    return HStack(spacing: DesignTokens.spacingMD) {
+      Text(sale.date.formatted(date: .abbreviated, time: .shortened))
+        .frame(width: 130, alignment: .leading)
+      Group {
+        if let typeID = sale.typeID, let name = runtime.productionStatisticsNames[typeID] {
+          EVEItemText(value: name, typeID: typeID, font: .callout, lineLimit: 1, iconSize: 18)
+        } else if let issue = sale.issue {
+          Text(verbatim: ProductionJobOverviewText.issue(issue))
+            .foregroundStyle(DesignTokens.textSecondary)
+        } else {
+          Text("Unresolved item").foregroundStyle(DesignTokens.textSecondary)
+        }
+      }
+      .frame(width: 220, alignment: .leading)
+      Text(verbatim: amountText(sale))
+        .monospacedDigit()
+        .frame(width: 220, alignment: .leading)
+      Text(verbatim: sourceText(sale))
+        .foregroundStyle(DesignTokens.textSecondary)
+        .frame(width: 200, alignment: .leading)
+      Group {
+        if let name = characterName(sale.reference.characterID) {
+          EVEEntityText(value: name, font: .callout, lineLimit: 1)
+        } else {
+          Text(verbatim: "–").foregroundStyle(DesignTokens.textSecondary)
+        }
+      }
+      .frame(width: 160, alignment: .leading)
+      Spacer()
+      Button("Assign…") { assigningSaleID = sale.id }
+        .disabled(candidates.isEmpty || isApplying)
+        .help(
+          candidates.isEmpty
+            ? AppLocalization.text("No delivered row with a sale usage and open units fits this sale.")
+            : AppLocalization.text("Assign this sale to a production row by hand.")
+        )
+        .popover(
+          isPresented: Binding(
+            get: { assigningSaleID == sale.id },
+            set: { if !$0 { assigningSaleID = nil } }
+          )
+        ) {
+          ProductionSaleAssignPopover(
+            sale: sale,
+            candidates: candidates,
+            names: runtime.productionStatisticsNames
+          ) { jobID, quantity in
+            assigningSaleID = nil
+            perform { context in
+              await runtime.assignProductionSale(
+                sale, toJobID: jobID, quantity: quantity, context: context)
+            }
+          }
+        }
+      if !sale.isExcluded {
+        Button("No production") {
+          perform { context in
+            await runtime.excludeProductionSale(sale.reference, context: context)
+          }
+        }
+        .disabled(isApplying)
+        .help(
+          AppLocalization.text(
+            "This sale does not belong to a production; it takes part in no automatic assignment."
+          ))
+      }
+    }
+    .appFont(.callout)
+  }
+
+  private func assignmentCandidates(for sale: ProductionUnassignedSale) -> [ProductionJobOverviewRow] {
+    runtime.productionJobOverviewRows.filter { row in
+      row.status.isDelivered && row.usage.usage.isSale && (row.openUnits ?? 0) > 0
+        && (sale.typeID.map { $0 == row.typeID } ?? true)
+    }.sorted { $0.date != $1.date ? $0.date < $1.date : $0.jobID < $1.jobID }
+  }
+
+  private func amountText(_ sale: ProductionUnassignedSale) -> String {
+    if let remaining = sale.remainingQuantity, let total = sale.totalQuantity {
+      let price = sale.unitPrice.map { compactISK($0) }
+        ?? sale.totalAmount.map { compactISK($0 / Double(max(total, 1))) } ?? "—"
+      return AppLocalization.format(
+        "%@ of %@ × %@ ISK",
+        ProductionJobOverviewText.count(remaining), ProductionJobOverviewText.count(total), price)
+    }
+    return sale.totalAmount.map { compactISK($0, includesCurrency: true) } ?? "—"
+  }
+
+  private func sourceText(_ sale: ProductionUnassignedSale) -> String {
+    var text = ProductionJobOverviewText.source(sale.reference.source)
+    if let role = sale.hubRoles.first {
+      text = AppLocalization.format("%@ · %@", text, TradeHubText.roleName(role))
+    }
+    if !sale.senderKnown {
+      text = AppLocalization.format("%@ · %@", text, AppLocalization.text("Sender unknown"))
+    }
+    return text
+  }
+
+  private func characterName(_ id: Int64) -> String? {
+    runtime.tradeWalletStatuses.first { $0.characterID == id }?.characterName
+      ?? characters.first { $0.id == id }?.name
+  }
+
+  // MARK: Table
+
+  @ViewBuilder
+  private var content: some View {
+    let isEmpty = runtime.productionJobOverviewRows.isEmpty
+    switch runtime.productionJobOverviewState {
+    case .notLoaded, .loading where isEmpty:
+      ProgressView("Loading production overview…")
+        .frame(maxWidth: .infinity, minHeight: 160)
+    case .failed where isEmpty:
+      AppUnavailableView(
+        "Production overview unavailable",
+        systemImage: "books.vertical",
+        description: Text("The industry jobs or the trade logbook could not be read.")
+      )
+    default:
+      if displayedRows.isEmpty {
+        AppUnavailableView(
+          "No industry jobs in this selection",
+          systemImage: "books.vertical",
+          description: Text(
+            "Jobs are recorded with every character sync. Only jobs started on or after the start date are shown."
+          )
+        )
+        .frame(maxWidth: .infinity, minHeight: 200)
+      } else {
+        Panel(title: "Industry jobs") {
+          let orderedIDs = displayedRows.map(\.jobID)
+          VStack(alignment: .leading, spacing: DesignTokens.spacingSM) {
+            selectionBar(orderedIDs)
+            ScrollView(.horizontal) {
+              VStack(alignment: .leading, spacing: 0) {
+                tableHeader(orderedIDs)
+                Divider()
+                LazyVStack(alignment: .leading, spacing: 0) {
+                  ForEach(displayedRows) { row in
+                    ProductionJobOverviewRowView(
+                      row: row,
+                      isSelected: selection.contains(row.jobID),
+                      isApplying: isApplying,
+                      selection: selectionBinding(row.jobID, orderedIDs: orderedIDs),
+                      editing: editing,
+                      editText: $editText,
+                      showsSales: Binding(
+                        get: { salesPopoverJobID == row.jobID },
+                        set: { salesPopoverJobID = $0 ? row.jobID : nil }
+                      ),
+                      beginEditing: beginEditing,
+                      endEditing: endEditing,
+                      moveFocus: moveFocus,
+                      onRelease: { sale in
+                        perform { context in
+                          await runtime.releaseProductionSale(id: sale.id, context: context)
+                        }
+                      },
+                      onAddManualSale: { date, quantity, unitPrice in
+                        perform { context in
+                          await runtime.addManualProductionSale(
+                            jobID: row.jobID, soldAt: date, quantity: quantity,
+                            unitPrice: unitPrice, context: context)
+                        }
+                      }
+                    )
+                    Divider().opacity(0.4)
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  private func tableHeader(_ orderedIDs: [Int64]) -> some View {
+    HStack(spacing: DesignTokens.spacingSM) {
+      selectAllToggle(orderedIDs)
+        .frame(width: ProductionJobOverviewLayout.selection)
+      ForEach(ProductionJobOverviewColumn.allCases, id: \.self) { column in
+        let alignment = ProductionJobOverviewLayout.alignment(column)
+        SortableTableHeader(
+          title: ProductionJobOverviewLayout.title(column),
+          column: column,
+          sort: $sort,
+          defaultDirection: ProductionJobOverviewLayout.isTextual(column) ? .ascending : .descending,
+          alignment: alignment
+        )
+        .frame(width: ProductionJobOverviewLayout.width(column), alignment: alignment)
+      }
+    }
+    .appFont(.caption.weight(.semibold))
+    .padding(.vertical, DesignTokens.spacingXS)
+  }
+
+  private var footnotes: some View {
+    VStack(alignment: .leading, spacing: DesignTokens.spacingXS) {
+      Text(
+        "~ marks values of jobs not delivered yet: valued at the start-day prices and frozen only at delivery."
+      )
+      Text(
+        "Material counts at the own costs of the chain; the market value is in the tooltip. Invention counts its inputs without a decryptor, because ESI does not name it."
+      )
+      Text("TE shows the current state of the blueprint, not the state at the job start.")
+      Text(
+        "Click Sale/unit, Logistics or the tax of an alliance row to enter a value; an empty field returns to the market price, the route estimate or 0 %."
+      )
+      Text(
+        "Sales are assigned first-in-first-out together with the trade logbook: market sales to rows with “Sale at” the sale's hub, contracts with one item type to rows with “Sale to alliance”."
+      )
+    }
+    .appFont(.caption)
+    .foregroundStyle(DesignTokens.textSecondary)
+  }
+
+  // MARK: Selection and bulk usage
+
+  private func selectedVisibleIDs(_ orderedIDs: [Int64]) -> [Int64] {
+    ProductionJobOverviewBulk.targetIDs(selection: selection, visibleRowIDs: orderedIDs)
+  }
+
+  private func selectionBar(_ orderedIDs: [Int64]) -> some View {
+    let selected = selectedVisibleIDs(orderedIDs)
+    let isDisabled = selected.isEmpty || isApplying
+    return HStack(spacing: DesignTokens.spacingSM) {
+      Group {
+        if selected.isEmpty {
+          Text("Select rows with the checkboxes; Shift-click selects a range.")
+            .foregroundStyle(DesignTokens.textSecondary)
+        } else {
+          Text(AppLocalization.format("%lld selected", Int64(selected.count)))
+            .monospacedDigit()
+        }
+      }
+      .appFont(.callout)
+      Text("Set usage:")
+        .appFont(.callout)
+        .foregroundStyle(DesignTokens.textSecondary)
+      Button(ProductionJobOverviewText.usage(.furtherProduction)) {
+        applyUsage(.furtherProduction, to: selected)
+      }
+      .disabled(isDisabled)
+      .accessibilityIdentifier("production-jobs.bulk.further-production")
+      Button(ProductionJobOverviewText.usage(.consumption)) {
+        applyUsage(.consumption, to: selected)
+      }
+      .disabled(isDisabled)
+      .accessibilityIdentifier("production-jobs.bulk.consumption")
+      Menu(AppLocalization.text("Sale at…")) {
+        ForEach(OpportunityHubRole.allCases, id: \.self) { role in
+          Button(ProductionJobOverviewText.usage(.sale(.hub(role)))) {
+            applyUsage(.sale(.hub(role)), to: selected)
+          }
+        }
+        Button(ProductionJobOverviewText.usage(.sale(.alliance))) {
+          applyUsage(.sale(.alliance), to: selected)
+        }
+      }
+      .fixedSize()
+      .disabled(isDisabled)
+      .accessibilityIdentifier("production-jobs.bulk.sale")
+      Button(ProductionJobOverviewText.usage(.unassigned)) {
+        applyUsage(.unassigned, to: selected)
+      }
+      .disabled(isDisabled)
+      Button("Restore suggestion") { applyUsage(nil, to: selected) }
+        .disabled(isDisabled)
+        .help(
+          AppLocalization.text(
+            "Deletes the manual usage; the row follows the suggestion again (further production when a later own job or an active plan uses the product)."
+          ))
+      Button("Clear selection") { clearSelection() }
+        .disabled(selected.isEmpty || isApplying)
+      if isApplying {
+        ProgressView().controlSize(.small)
+      } else if let message {
+        Text(verbatim: message)
+          .appFont(.callout)
+          .foregroundStyle(DesignTokens.textSecondary)
+      }
+    }
+  }
+
+  private func selectionBinding(_ id: Int64, orderedIDs: [Int64]) -> Binding<Bool> {
+    Binding(
+      get: { selection.contains(id) },
+      set: { isOn in
+        selection = CheckboxRangeSelection.toggled(
+          id,
+          isOn: isOn,
+          extendingRange: NSEvent.modifierFlags.contains(.shift),
+          anchor: selectionAnchor,
+          orderedIDs: orderedIDs,
+          selection: selection
+        )
+        selectionAnchor = id
+        message = nil
+      }
+    )
+  }
+
+  /// Header checkbox: selects or clears every visible row.
+  private func selectAllToggle(_ orderedIDs: [Int64]) -> some View {
+    let sources = orderedIDs.map { id in
+      Binding(
+        get: { selection.contains(id) },
+        set: { isOn in
+          if isOn { selection.insert(id) } else { selection.remove(id) }
+          selectionAnchor = nil
+          message = nil
+        }
+      )
+    }
+    return Toggle(sources: sources, isOn: \.self) {
+      Text("Select all visible rows")
+    }
+    .toggleStyle(.checkbox)
+    .labelsHidden()
+    .disabled(orderedIDs.isEmpty || isApplying)
+    .help(AppLocalization.text("Select all visible rows"))
+  }
+
+  private func clearSelection() {
+    selection = []
+    selectionAnchor = nil
+    message = nil
+  }
+
+  private func applyUsage(_ usage: ProductionJobUsage?, to ids: [Int64]) {
+    guard !ids.isEmpty else { return }
+    let title =
+      usage.map(ProductionJobOverviewText.usage) ?? AppLocalization.text("Restore suggestion")
+    perform { context in
+      await runtime.setProductionJobUsage(usage, jobIDs: ids, context: context)
+      guard runtime.productionJobOverviewChangeError == nil else { return }
+      clearSelection()
+      message = AppLocalization.format("%@ · %lld rows", title, Int64(ids.count))
+    }
+  }
+
+  // MARK: Editing
+
+  private func beginEditing(_ field: ProductionJobEditField, initialText: String) {
+    if let editing, editing != field { commit(editing) }
+    editInitialText = initialText
+    editText = initialText
+    editing = field
+  }
+
+  private func endEditing(_ field: ProductionJobEditField) {
+    guard editing == field else { return }
+    commit(field)
+  }
+
+  private func moveFocus(_ field: ProductionJobEditField, forward: Bool) {
+    let fields = displayedRows.flatMap { row in
+      ProductionJobOverviewRowView.editableKinds(of: row).map {
+        ProductionJobEditField(jobID: row.jobID, kind: $0)
+      }
+    }
+    commit(field)
+    guard let index = fields.firstIndex(of: field) else { return }
+    let next = forward ? index + 1 : index - 1
+    guard fields.indices.contains(next),
+      let row = displayedRows.first(where: { $0.jobID == fields[next].jobID })
+    else { return }
+    beginEditing(
+      fields[next],
+      initialText: ProductionJobOverviewRowView.initialEditText(
+        fields[next].kind, row: row, settings: runtime.productionJobSettings[row.jobID]))
+  }
+
+  /// Stores the edited value; an empty field returns to the default, an
+  /// unchanged one changes nothing.
+  private func commit(_ field: ProductionJobEditField) {
+    let text = editText.trimmingCharacters(in: .whitespaces)
+    let initial = editInitialText
+    editing = nil
+    guard text != initial.trimmingCharacters(in: .whitespaces) else { return }
+    let value = text.isEmpty ? nil : TradeNumberText.parse(text)
+    guard text.isEmpty || (value.map { $0.isFinite && $0 >= 0 } ?? false) else {
+      message = AppLocalization.text("Enter a number of 0 or more, or leave the field empty.")
+      return
+    }
+    perform { context in
+      switch field.kind {
+      case .plannedPrice:
+        await runtime.setProductionJobPlannedUnitPrice(value, jobID: field.jobID, context: context)
+      case .logistics:
+        await runtime.setProductionJobLogisticsCost(value, jobID: field.jobID, context: context)
+      case .allianceFee:
+        await runtime.setProductionJobAllianceFeeRate(
+          value.map { $0 / 100 }, jobID: field.jobID, context: context)
+      }
+    }
+  }
+
+  // MARK: Loading
+
+  private func perform(_ change: @escaping (ProductionJobOverviewContext) async -> Void) {
+    guard !isApplying else { return }
+    let context = self.context ?? ProductionJobOverviewContext.load(from: modelContext)
+    self.context = context
+    isApplying = true
+    message = nil
+    Task {
+      defer { isApplying = false }
+      await change(context)
+    }
+  }
+
+  private func setStartDate(_ date: Date?) {
+    perform { context in
+      await runtime.setProductionOverviewStartDate(date, context: context)
+    }
+  }
+
+  /// Rows from the stored data first, then the shared valuation chain.
+  private func refresh() async {
+    guard !isRefreshing else { return }
+    isRefreshing = true
+    defer { isRefreshing = false }
+    let context = ProductionJobOverviewContext.load(from: modelContext)
+    self.context = context
+    rebuild()
+    await runtime.reconcileTradeLogbook(inputs: context.reconciliation)
+    await runtime.loadProductionJobOverview(context: context)
+    let takeOver = !didTakeOverStoredSnapshots
+    didTakeOverStoredSnapshots = true
+    await ProductionJobDataRefresh(runtime: runtime, modelContext: modelContext)
+      .refreshOverview(takeOverStoredSnapshots: takeOver)
+  }
+
+  private func reload() async {
+    guard let context else { return }
+    await runtime.loadProductionJobOverview(context: context)
+  }
+
+  /// A hidden row must never be changed by a bulk action.
+  private func filterChanged() {
+    clearSelection()
+    rebuild()
+  }
+
+  private func rebuild() {
+    let rows = runtime.productionJobOverviewRows
+    var names: [Int64: String] = [:]
+    for row in rows where names[row.characterID] == nil {
+      names[row.characterID] = row.characterName
+    }
+    characters = names.map { CharacterOption(id: $0.key, name: $0.value) }.sorted {
+      let order = $0.name.localizedCaseInsensitiveCompare($1.name)
+      return order == .orderedSame ? $0.id < $1.id : order == .orderedAscending
+    }
+    let since = period.startDate(now: Date())
+    displayedRows = ProductionJobOverviewSorter.sorted(
+      ProductionJobOverview.filtered(
+        rows, characterID: characterID, since: since, filter: filter),
+      by: ProductionJobOverviewComparator(
+        column: sort.column, order: sort.direction == .ascending ? .forward : .reverse))
+    summary = ProductionJobOverview.summary(rows, characterID: characterID, since: since)
+  }
+}
+
+// MARK: - Layout
+
+enum ProductionJobOverviewLayout {
+  static let selection: CGFloat = 20
+
+  static func width(_ column: ProductionJobOverviewColumn) -> CGFloat {
+    switch column {
+    case .date: 120
+    case .status: 90
+    case .character: 140
+    case .product: 220
+    case .runs: 56
+    case .materialEfficiency, .timeEfficiency: 40
+    case .system: 150
+    case .units: 80
+    case .plannedPrice, .projectedProfit, .realProfit: 110
+    case .margin: 70
+    case .soldUnits: 80
+    case .usage: 170
+    default: 96
+    }
+  }
+
+  static func alignment(_ column: ProductionJobOverviewColumn) -> Alignment {
+    switch column {
+    case .date, .status, .character, .product, .system, .usage: .leading
+    default: .trailing
+    }
+  }
+
+  static func isTextual(_ column: ProductionJobOverviewColumn) -> Bool {
+    switch column {
+    case .character, .product, .system: true
+    default: false
+    }
+  }
+
+  static func title(_ column: ProductionJobOverviewColumn) -> LocalizedStringKey {
+    switch column {
+    case .date: "Date"
+    case .status: "Status"
+    case .character: "Character"
+    case .product: "Product"
+    case .runs: "Runs"
+    case .materialEfficiency: "ME"
+    case .timeEfficiency: "TE"
+    case .system: "System"
+    case .units: "Units"
+    case .materialCost: "Material"
+    case .installationCost: "Install."
+    case .logistics: "Logistics"
+    case .blueprintCost: "BPO/BPC"
+    case .salesTax: "Tax"
+    case .brokerFee: "Broker"
+    case .productionCost: "Prod. cost"
+    case .saleTotal: "Sale total"
+    case .costPerUnit: "Cost/unit"
+    case .minimumSalePrice: "Min. +10 %"
+    case .plannedPrice: "Sale/unit"
+    case .projectedProfit: "Proj. profit"
+    case .margin: "Margin"
+    case .soldUnits: "Sold"
+    case .realProfit: "Real profit"
+    case .usage: "Usage"
+    }
+  }
+}
+
+// MARK: - Row
+
+/// One table row as its own view (GESCHWINDIGKEIT T19): values only shown,
+/// fields only while one is edited.
+struct ProductionJobOverviewRowView: View {
+  let row: ProductionJobOverviewRow
+  let isSelected: Bool
+  let isApplying: Bool
+  @Binding var selection: Bool
+  let editing: ProductionJobEditField?
+  @Binding var editText: String
+  @Binding var showsSales: Bool
+  let beginEditing: (ProductionJobEditField, String) -> Void
+  let endEditing: (ProductionJobEditField) -> Void
+  let moveFocus: (ProductionJobEditField, Bool) -> Void
+  let onRelease: (ProductionJobSale) -> Void
+  let onAddManualSale: (Date, Int64, Double) -> Void
+  @Environment(RuntimeState.self) private var runtime
+
+  /// Values of a row that are edited by a click: sale rows their planned
+  /// price and logistics, alliance rows also their fee (in the tax column,
+  /// owner decision 04.12.2026).
+  static func editableKinds(for usage: ProductionJobUsage) -> [ProductionJobEditField.Kind] {
+    switch usage.saleTarget {
+    case .hub: [.plannedPrice, .logistics]
+    case .alliance: [.plannedPrice, .logistics, .allianceFee]
+    case nil: []
+    }
+  }
+
+  static func editableKinds(of row: ProductionJobOverviewRow) -> [ProductionJobEditField.Kind] {
+    editableKinds(for: row.usage.usage)
+  }
+
+  /// The stored manual value, or empty for the default.
+  static func initialEditText(
+    _ kind: ProductionJobEditField.Kind,
+    row: ProductionJobOverviewRow,
+    settings: ProductionJobSettings?
+  ) -> String {
+    switch kind {
+    case .plannedPrice: TradeNumberText.format(settings?.plannedUnitPrice)
+    case .logistics: TradeNumberText.format(settings?.logisticsCostTotal)
+    case .allianceFee: TradeNumberText.percentText(settings?.allianceFeeRate)
+    }
+  }
+
+  var body: some View {
+    HStack(spacing: DesignTokens.spacingSM) {
+      Toggle(isOn: $selection) { Text(verbatim: row.productName ?? "") }
+        .toggleStyle(.checkbox)
+        .labelsHidden()
+        .disabled(isApplying)
+        .help(
+          AppLocalization.text("Select this row; Shift-click selects the range from the last clicked row.")
+        )
+        .frame(width: ProductionJobOverviewLayout.selection)
+      dateCell
+      cell(.status) { Text(verbatim: ProductionJobOverviewText.status(row.status)) }
+      cell(.character) {
+        EVEEntityText(value: row.characterName, font: .callout, lineLimit: 1)
+      }
+      cell(.product) { productCell }
+      cell(.runs) { Text(verbatim: ProductionJobOverviewText.count(row.runs)) }
+      cell(.materialEfficiency) {
+        efficiency(row.materialEfficiency, help: "")
+      }
+      cell(.timeEfficiency) {
+        efficiency(
+          row.timeEfficiency,
+          help: AppLocalization.text(
+            "Current state of the blueprint, not the state at the job start."))
+      }
+      cell(.system) { systemCell }
+      cell(.units) {
+        Text(verbatim: row.units.map(ProductionJobOverviewText.count) ?? "–")
+          .help(row.units == nil ? AppLocalization.text("Unknown: no SDE output or the invention is not finished.") : "")
+      }
+      cell(.materialCost) {
+        amount(
+          row.materialCost,
+          help: row.materialMarketValue.map {
+            AppLocalization.format("Market value of the material: %@", ProductionJobOverviewText.exactMoney($0))
+          })
+      }
+      cell(.installationCost) { amount(row.installationCost) }
+      cell(.logistics) { logisticsCell }
+      cell(.blueprintCost) {
+        HStack(spacing: 2) {
+          if row.blueprintCostLacksOffers {
+            Image(systemName: "exclamationmark.triangle")
+              .foregroundStyle(DesignTokens.caution)
+              .help(
+                AppLocalization.text(
+                  "Copy without any public contract offer, counted with 0 ISK."))
+          }
+          amount(row.blueprintCost)
+        }
+      }
+      cell(.salesTax) { taxCell }
+      cell(.brokerFee) {
+        amount(
+          row.brokerFee,
+          help: row.brokerFeeRate.map {
+            AppLocalization.format("Broker fee rate %@", ProductionJobOverviewText.percent($0))
+          })
+      }
+      cell(.productionCost) { amount(row.productionCost) }
+      cell(.saleTotal) { amount(row.saleTotal) }
+      cell(.costPerUnit) { amount(row.costPerUnit) }
+      cell(.minimumSalePrice) { amount(row.minimumSalePricePerUnit) }
+      cell(.plannedPrice) { plannedPriceCell }
+      cell(.projectedProfit) { amount(row.projectedProfit, signed: true) }
+      cell(.margin) {
+        switch row.margin {
+        case .known(let value):
+          Text(verbatim: ProductionJobOverviewText.percent(value))
+            .foregroundStyle(value < 0 ? DesignTokens.negative : DesignTokens.textPrimary)
+        case .unknown: Text(verbatim: "–").foregroundStyle(DesignTokens.textSecondary)
+        case .notApplicable: Text(verbatim: "—").foregroundStyle(DesignTokens.textSecondary)
+        }
+      }
+      cell(.soldUnits) { soldCell }
+      cell(.realProfit) { amount(row.realProfit, signed: true) }
+      cell(.usage) { usageCell }
+    }
+    .appFont(.callout)
+    .padding(.vertical, DesignTokens.spacingXS)
+    .background(isSelected ? DesignTokens.accentSoft : Color.clear)
+  }
+
+  private func cell<Content: View>(
+    _ column: ProductionJobOverviewColumn, @ViewBuilder _ content: () -> Content
+  ) -> some View {
+    content()
+      .lineLimit(1)
+      .monospacedDigit()
+      .frame(
+        width: ProductionJobOverviewLayout.width(column),
+        alignment: ProductionJobOverviewLayout.alignment(column))
+  }
+
+  private var dateCell: some View {
+    Text(row.date.formatted(date: .abbreviated, time: .shortened))
+      .italic(!row.status.isDelivered)
+      .help(
+        row.status.isDelivered
+          ? AppLocalization.text("Completion of the job.")
+          : AppLocalization.text("Expected end of the job; values are provisional (~).")
+      )
+      .frame(width: ProductionJobOverviewLayout.width(.date), alignment: .leading)
+  }
+
+  @ViewBuilder
+  private var productCell: some View {
+    if let name = row.productName {
+      EVEItemText(value: name, typeID: row.typeID, font: .callout, lineLimit: 1, iconSize: 18)
+    } else {
+      Text("Unresolved item").foregroundStyle(DesignTokens.textSecondary)
+    }
+  }
+
+  @ViewBuilder
+  private var systemCell: some View {
+    if let system = row.place.systemName {
+      EVEEntityText(value: system, font: .callout, lineLimit: 1)
+        .help(row.place.facilityName ?? "")
+    } else if let facility = row.place.facilityName {
+      HStack(spacing: 2) {
+        // Only an unknown system is „not assigned“; a known system whose
+        // name ESI did not resolve shows the facility.
+        if !row.place.isSystemKnown {
+          Image(systemName: "questionmark.circle")
+            .foregroundStyle(DesignTokens.caution)
+            .help(AppLocalization.text("System not assigned"))
+        }
+        EVEEntityText(value: facility, font: .callout, lineLimit: 1)
+      }
+    } else {
+      Text(verbatim: "–").foregroundStyle(DesignTokens.textSecondary)
+    }
+  }
+
+  private func efficiency(_ value: ProductionJobEfficiency, help: String) -> some View {
+    Group {
+      switch value {
+      case .known(let level):
+        Text(verbatim: "\(level)").help(help)
+      case .preset(let level):
+        Text(verbatim: "\(level)")
+          .italic()
+          .help(AppLocalization.text("Default of the planner hammer; the blueprint was not found."))
+      case .unknown:
+        Text(verbatim: "–").foregroundStyle(DesignTokens.textSecondary)
+      case .notApplicable:
+        Text(verbatim: "—").foregroundStyle(DesignTokens.textSecondary)
+      }
+    }
+  }
+
+  private func amount(
+    _ value: ProductionJobAmount, help: String? = nil, signed: Bool = false
+  ) -> some View {
+    Group {
+      switch value {
+      case .known(let money):
+        Text(verbatim: ProductionJobOverviewText.money(money, provisional: row.isProvisional))
+          .foregroundStyle(
+            signed
+              ? (money < 0 ? DesignTokens.negative : DesignTokens.positive)
+              : DesignTokens.textPrimary
+          )
+          .help(
+            [ProductionJobOverviewText.exactMoney(money), help].compactMap { $0 }
+              .joined(separator: "\n"))
+      case .unknown:
+        Text(verbatim: "–")
+          .foregroundStyle(DesignTokens.textSecondary)
+          .help(help ?? AppLocalization.text("Unknown: a part of the value is missing."))
+      case .notApplicable:
+        Text(verbatim: "—").foregroundStyle(DesignTokens.textSecondary)
+      }
+    }
+  }
+
+  // MARK: Editable cells
+
+  private func editable(
+    _ kind: ProductionJobEditField.Kind, display: String, help: String
+  ) -> some View {
+    let field = ProductionJobEditField(jobID: row.jobID, kind: kind)
+    let isEditing = editing == field
+    return ClickToEditNumberField(
+      title: "Value",
+      text: isEditing ? $editText : .constant(display),
+      isEditing: isEditing,
+      beginEditing: {
+        beginEditing(
+          field,
+          Self.initialEditText(kind, row: row, settings: runtime.productionJobSettings[row.jobID]))
+      },
+      endEditing: { endEditing(field) },
+      moveFocus: { forward in moveFocus(field, forward) }
+    )
+    .help(help)
+  }
+
+  private var logisticsPresentation: (display: String, help: String) {
+    switch row.logistics {
+    case .manual(let value):
+      return (
+        ProductionJobOverviewText.money(value),
+        AppLocalization.text("Entered by hand; an empty field returns to the route estimate.")
+      )
+    case .estimated(let value):
+      return (
+        ProductionJobOverviewText.money(value),
+        AppLocalization.text(
+          "Route estimate from the logistics settings by volume; click to enter the actual cost.")
+      )
+    case .allianceHandover:
+      return ("0", AppLocalization.text("Hand-over at the production location."))
+    case .unavailable(let issue):
+      return ("—", ProductionJobOverviewText.logisticsIssue(issue))
+    case .notApplicable:
+      return ("—", "")
+    }
+  }
+
+  @ViewBuilder
+  private var logisticsCell: some View {
+    let presentation = logisticsPresentation
+    if row.usage.usage.isSale {
+      editable(.logistics, display: presentation.display, help: presentation.help)
+    } else {
+      Text(verbatim: presentation.display)
+        .foregroundStyle(DesignTokens.textSecondary)
+        .help(presentation.help)
+    }
+  }
+
+  @ViewBuilder
+  private var taxCell: some View {
+    let rateHelp = row.salesTaxRate.map {
+      AppLocalization.format("Sales tax rate %@", ProductionJobOverviewText.percent($0))
+    }
+    if row.usage.usage == .sale(.alliance) {
+      let display = row.salesTax.amount.map { ProductionJobOverviewText.money($0) } ?? "—"
+      editable(
+        .allianceFee,
+        display: display,
+        help: [
+          rateHelp,
+          AppLocalization.text("Click to enter the alliance fee in percent; empty means 0 %."),
+        ].compactMap { $0 }.joined(separator: "\n"))
+    } else {
+      amount(row.salesTax, help: rateHelp)
+    }
+  }
+
+  @ViewBuilder
+  private var plannedPriceCell: some View {
+    switch row.plannedPrice {
+    case .notApplicable:
+      Text(verbatim: "—").foregroundStyle(DesignTokens.textSecondary)
+    case .manual(let price):
+      editable(
+        .plannedPrice, display: ProductionJobOverviewText.money(price),
+        help: AppLocalization.text("Entered by hand; an empty field returns to the market price."))
+    case .market(let price):
+      editable(
+        .plannedPrice,
+        display: ProductionJobOverviewText.money(price.unitPrice),
+        help: marketPriceHelp(price))
+    case .unavailable:
+      editable(
+        .plannedPrice, display: "—",
+        help: row.usage.usage == .sale(.alliance)
+          ? AppLocalization.text("Alliance sales only use a price entered by hand.")
+          : AppLocalization.text("No price known at the target hub; click to enter one."))
+    }
+  }
+
+  private func marketPriceHelp(_ price: ProductionJobMarketPrice) -> String {
+    let time = price.observedAt?.formatted(date: .abbreviated, time: .shortened) ?? "—"
+    switch price.source {
+    case .hubScan:
+      return AppLocalization.format("Best sell at the target hub, hub scan %@.", time)
+    case .marketStockPoint:
+      return AppLocalization.format(
+        "Best sell at the latest market stock point %@; no hub scan in this session.", time)
+    }
+  }
+
+  @ViewBuilder
+  private var soldCell: some View {
+    if row.usage.usage.isSale || !row.sales.isEmpty {
+      Button {
+        showsSales = true
+      } label: {
+        Text(
+          verbatim: row.units.map {
+            "\(ProductionJobOverviewText.count(row.soldUnits)) / \(ProductionJobOverviewText.count($0))"
+          } ?? ProductionJobOverviewText.count(row.soldUnits))
+      }
+      .buttonStyle(.link)
+      .help(AppLocalization.text("Show, release or add the sales of this row."))
+      .popover(isPresented: $showsSales) {
+        ProductionJobSalesPopover(
+          row: row, isApplying: isApplying, onRelease: onRelease, onAddManualSale: onAddManualSale)
+      }
+    } else {
+      Text(verbatim: "—").foregroundStyle(DesignTokens.textSecondary)
+    }
+  }
+
+  private var usageCell: some View {
+    let text = ProductionJobOverviewText.usage(row.usage.usage)
+    return Text(
+      verbatim: row.usage.isManual ? text : AppLocalization.format("%@ (suggestion)", text)
+    )
+    .foregroundStyle(row.usage.isManual ? DesignTokens.textPrimary : DesignTokens.textSecondary)
+    .help(
+      row.usage.isManual
+        ? AppLocalization.text("Chosen by hand.")
+        : AppLocalization.text(
+          "Suggestion: further production when a later own job or an active plan uses the product.")
+    )
+  }
+}
+
+// MARK: - Popovers
+
+/// „Verkauft“: the assigned sales of a row with „Lösen“ and a sale entered
+/// by hand.
+struct ProductionJobSalesPopover: View {
+  let row: ProductionJobOverviewRow
+  let isApplying: Bool
+  let onRelease: (ProductionJobSale) -> Void
+  let onAddManualSale: (Date, Int64, Double) -> Void
+  @State private var date = Date()
+  @State private var quantityText = ""
+  @State private var priceText = ""
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: DesignTokens.spacingSM) {
+      Text("Sales of this production")
+        .appFont(.headline)
+      if row.sales.isEmpty {
+        Text("No sales assigned yet.")
+          .foregroundStyle(DesignTokens.textSecondary)
+      } else {
+        Grid(alignment: .leading, horizontalSpacing: DesignTokens.spacingSM, verticalSpacing: 4) {
+          GridRow {
+            Text("Date")
+            Text("Source")
+            Text("Quantity")
+            Text("Gross")
+            Text("Tax")
+            Text("Broker")
+            Text("Net")
+            Text(verbatim: "")
+          }
+          .appFont(.caption.weight(.semibold))
+          ForEach(row.sales) { sale in
+            GridRow {
+              Text(sale.soldAt.formatted(date: .abbreviated, time: .shortened))
+              Text(verbatim: sourceText(sale))
+              Text(verbatim: ProductionJobOverviewText.count(sale.quantity))
+              Text(verbatim: compactISK(sale.grossAmount))
+                .help(ProductionJobOverviewText.exactMoney(sale.grossAmount))
+              Text(verbatim: taxText(sale))
+              Text(verbatim: sale.brokerFee.map { compactISK($0) } ?? (sale.source == .market ? "–" : "—"))
+              netText(sale)
+              Button("Release") { onRelease(sale) }
+                .disabled(isApplying)
+                .help(
+                  AppLocalization.text(
+                    "Removes the assignment; a wallet sale then takes part in no automatic assignment and stays assignable by hand."
+                  ))
+            }
+            .appFont(.callout.monospacedDigit())
+          }
+        }
+      }
+      Divider()
+      Text("Sale entered by hand")
+        .appFont(.subheadline.weight(.semibold))
+      HStack(spacing: DesignTokens.spacingSM) {
+        DatePicker("Sold", selection: $date)
+          .fixedSize()
+        TextField("Quantity", text: $quantityText)
+          .groupedNumberInput($quantityText, allowsFraction: false)
+          .frame(width: 80)
+        TextField("Price per unit (ISK)", text: $priceText)
+          .groupedNumberInput($priceText)
+          .frame(width: 140)
+        Button("Add sale") {
+          guard let quantity = parsedQuantity, let price = TradeNumberText.parse(priceText)
+          else { return }
+          onAddManualSale(date, quantity, price)
+          quantityText = ""
+          priceText = ""
+        }
+        .disabled(
+          isApplying || parsedQuantity == nil
+            || (TradeNumberText.parse(priceText).map { !$0.isFinite || $0 < 0 } ?? true))
+      }
+    }
+    .padding(DesignTokens.spacingMD)
+    .frame(minWidth: 560)
+  }
+
+  private var parsedQuantity: Int64? {
+    guard let value = TradeNumberText.parse(quantityText), value >= 1, value.isFinite,
+      value < Double(Int64.max)
+    else { return nil }
+    return Int64(value)
+  }
+
+  private func sourceText(_ sale: ProductionJobSale) -> String {
+    let source = ProductionJobOverviewText.source(sale.source)
+    return sale.assignment == .fifo
+      ? AppLocalization.format("%@ (automatic)", source)
+      : source
+  }
+
+  private func taxText(_ sale: ProductionJobSale) -> String {
+    switch sale.source {
+    case .market:
+      if let paid = sale.salesTaxPaid { return compactISK(paid) }
+      return row.salesTaxRate.map { compactISK(sale.grossAmount * $0) } ?? "–"
+    case .contract:
+      if sale.contractFeeUnknown { return "–" }
+      return compactISK(sale.contractFee ?? 0)
+    case .transfer, .manual:
+      return "—"
+    }
+  }
+
+  private func netText(_ sale: ProductionJobSale) -> some View {
+    let net = sale.netAmount(salesTaxRate: row.salesTaxRate)
+    return Text(verbatim: net.map { compactISK($0) } ?? "–")
+      .help(
+        net.map(ProductionJobOverviewText.exactMoney)
+          ?? (sale.contractFeeUnknown
+            ? AppLocalization.text(
+              "The contract fee is unknown: a combined deposit and sales tax booking hides it.")
+            : AppLocalization.text("Unknown: a part of the value is missing.")))
+  }
+}
+
+/// Manual assignment of an unassigned sale: the row and, for bookings
+/// without item units, the units the booking pays for.
+struct ProductionSaleAssignPopover: View {
+  let sale: ProductionUnassignedSale
+  let candidates: [ProductionJobOverviewRow]
+  let names: [Int64: String]
+  let onAssign: (Int64, Int64?) -> Void
+  @State private var jobID: Int64?
+  @State private var quantityText = ""
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: DesignTokens.spacingSM) {
+      Text("Assign sale")
+        .appFont(.headline)
+      Picker("Production", selection: $jobID) {
+        Text("Choose a production").tag(Int64?.none)
+        ForEach(candidates) { row in
+          Text(verbatim: label(row)).tag(Int64?.some(row.jobID))
+        }
+      }
+      .fixedSize()
+      TextField("Quantity", text: $quantityText)
+        .groupedNumberInput($quantityText, allowsFraction: false)
+        .frame(width: 120)
+      Text(
+        verbatim: sale.typeID == nil
+          ? AppLocalization.text(
+            "The booking names no item units: it goes to the chosen production as a whole with the units you enter."
+          )
+          : AppLocalization.text(
+            "Takes as many units as the sale has left and the production has open; a quantity limits it."
+          )
+      )
+      .appFont(.caption)
+      .foregroundStyle(DesignTokens.textSecondary)
+      .frame(maxWidth: 420, alignment: .leading)
+      HStack {
+        Spacer()
+        Button("Assign") {
+          guard let jobID else { return }
+          onAssign(jobID, quantity)
+        }
+        .keyboardShortcut(.defaultAction)
+        .disabled(jobID == nil || (sale.typeID == nil && quantity == nil))
+      }
+    }
+    .padding(DesignTokens.spacingMD)
+    .onAppear {
+      jobID = candidates.first?.jobID
+      quantityText = sale.remainingQuantity.map { TradeNumberText.format(Double($0), fractionDigits: 0) } ?? ""
+    }
+  }
+
+  private var quantity: Int64? {
+    guard let value = TradeNumberText.parse(quantityText), value >= 1, value.isFinite,
+      value < Double(Int64.max)
+    else { return nil }
+    return Int64(value)
+  }
+
+  private func label(_ row: ProductionJobOverviewRow) -> String {
+    AppLocalization.format(
+      "%@ · %@ · %@ open · %@",
+      row.date.formatted(date: .abbreviated, time: .omitted),
+      row.productName ?? names[row.typeID] ?? "–",
+      ProductionJobOverviewText.count(row.openUnits ?? 0),
+      ProductionJobOverviewText.usage(row.usage.usage))
+  }
+}

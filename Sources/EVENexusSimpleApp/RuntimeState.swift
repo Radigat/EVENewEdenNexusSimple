@@ -8462,27 +8462,36 @@ extension RuntimeState {
           solarSystemName: structure.solarSystemName)
       }
     }
-    // Names of stored systems outside the configured structures, once per
-    // session; an unresolved name stays unknown.
-    let unnamedSystems = Set(visible.compactMap(\.solarSystemID))
-      .subtracting(productionSystemNames.keys)
-      .subtracting(structures.map(\.solarSystemID))
+    var places: [Int64: ProductionFacilityPlace] = [:]
+    for record in visible {
+      places[record.jobID] = ProductionFacilityResolver.resolve(
+        facilityID: record.facilityID,
+        storedSolarSystemID: record.solarSystemID,
+        facilityName: record.facilityName,
+        structures: structures,
+        hubs: hubs)
+    }
+    // Names of known systems the configuration does not name (stored with
+    // the job or of a hub station), once per session; an unresolved name
+    // stays unknown.
+    let unnamedSystems = Set(
+      places.values.compactMap { $0.systemName == nil ? $0.solarSystemID : nil }
+    ).subtracting(productionSystemNames.keys)
     if !unnamedSystems.isEmpty,
       let resolved = await UniverseNameService(esi: esi).names(for: unnamedSystems).value
     {
       productionSystemNames.merge(resolved) { _, new in new }
     }
-    var places: [Int64: ProductionFacilityPlace] = [:]
+    for (jobID, place) in places where place.systemName == nil {
+      guard let systemID = place.solarSystemID, let name = productionSystemNames[systemID]
+      else { continue }
+      places[jobID] = ProductionFacilityPlace(
+        solarSystemID: systemID, systemName: name, facilityName: place.facilityName,
+        hubRoles: place.hubRoles, source: place.source)
+    }
     var productTypes: [Int64: Int64] = [:]
     var units: [Int64: Int64] = [:]
     for record in visible {
-      places[record.jobID] = ProductionFacilityResolver.resolve(
-        facilityID: record.facilityID,
-        storedSolarSystemID: record.solarSystemID,
-        storedSystemName: record.solarSystemID.flatMap { productionSystemNames[$0] },
-        facilityName: record.facilityName,
-        structures: structures,
-        hubs: hubs)
       guard let kind = ProductionJobKind(esiActivityID: record.activityID),
         let typeID = ProductionJobOverview.productTypeID(of: record, kind: kind)
       else { continue }
@@ -8796,6 +8805,32 @@ extension RuntimeState {
       journal: context.reconciliation.archiveJournalQuantities)
     await changeProductionJobOverview(context: context) { store in
       try await store.saveManualProductionSale(assigned, archiveUsage: archive)
+    }
+  }
+
+  /// „Manueller Verkauf“: a sale without a wallet booking, entered by hand
+  /// for one row (quantity and price per unit).
+  func addManualProductionSale(
+    jobID: Int64,
+    soldAt: Date,
+    quantity: Int64,
+    unitPrice: Double,
+    context: ProductionJobOverviewContext
+  ) async {
+    let sale = ProductionJobSale(
+      jobID: jobID,
+      source: .manual,
+      soldAt: soldAt,
+      quantity: quantity,
+      grossAmount: unitPrice * Double(quantity),
+      assignment: .manual)
+    guard quantity > 0, unitPrice.isFinite, unitPrice >= 0, sale.isValid else {
+      productionJobOverviewChangeError =
+        "This sale cannot be assigned to the chosen production. Nothing was changed."
+      return
+    }
+    await changeProductionJobOverview(context: context) { store in
+      try await store.saveManualProductionSale(sale, archiveUsage: ProductionSaleArchiveUsage())
     }
   }
 

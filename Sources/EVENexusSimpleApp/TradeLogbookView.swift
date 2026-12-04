@@ -56,35 +56,6 @@ enum TradePlannerMaterials {
   }
 }
 
-/// Checkbox selection of the logbook table: a click toggles one entry, a
-/// Shift click gives the visible range from the last clicked entry the same
-/// new state.
-enum TradeLogbookSelection {
-  static func toggled(
-    _ id: UUID,
-    isOn: Bool,
-    extendingRange: Bool,
-    anchor: UUID?,
-    orderedIDs: [UUID],
-    selection: Set<UUID>
-  ) -> Set<UUID> {
-    var ids = [id]
-    if extendingRange, let anchor,
-      let from = orderedIDs.firstIndex(of: anchor),
-      let to = orderedIDs.firstIndex(of: id)
-    {
-      ids = Array(orderedIDs[min(from, to)...max(from, to)])
-    }
-    var result = selection
-    if isOn {
-      result.formUnion(ids)
-    } else {
-      result.subtract(ids)
-    }
-    return result
-  }
-}
-
 /// Locale-aware number input: empty text means unknown (`nil`), never zero.
 enum TradeNumberText {
   static var locale: Locale { AppLocalization.currentLanguage.locale }

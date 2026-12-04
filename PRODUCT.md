@@ -12,8 +12,8 @@ Der Planner rechnet direkt: Produkt und Menge eintragen, berechnen. Grundlage si
 der bestehenden Schutzmengenberechnung und die Planner-Handeingabe. Eingabe, Handbestand und aktiver Plan
 werden im Planner-Entwurf gespeichert und beim Start wiederhergestellt. Fertigungsprojekte, Projektreservierungen
 sowie Einkaufsbudget und -fortschritt gibt es nicht. Manuelle Lager samt CSV-Import gibt es nicht; das Lager
-zeigt ausschließlich synchronisierte Bestände. Blueprints öffnet **Wissenschaftsaufträge** und die
-Produktionsübersicht **Verkaufsbelege**. Die früheren gemeinsamen Einstiege **Projekte & Einkauf**
+zeigt ausschließlich synchronisierte Bestände. Blueprints öffnet **Wissenschaftsaufträge** und das
+Planer-Archiv der Produktionsübersicht **Verkaufsbelege**. Die früheren gemeinsamen Einstiege **Projekte & Einkauf**
 und **Preisprofile & Sicherung** samt Projektverwaltungsdialog sind entfernt; Sicherung,
 Wiederherstellung und Diagnose liegen in **Daten & Einstellungen → Allgemein**. Manuelle
 Preisprofile gibt es nicht mehr. Alle Arbeitsbereiche verwenden denselben lokalen
@@ -24,7 +24,7 @@ als nicht mehr verwendete Altdaten unverändert erhalten ([Entscheidung](Documen
 Copying, ME-/TE-Forschung und Invention sind global gespeicherte Wissenschaftsaufträge; jeder nicht
 archivierte Auftrag liefert konkrete Versorgung und übernimmt deren Effizienzen, Kosten und
 vorgeschaltete Zeiten in die aktuelle Fertigung.
-Verkaufsbelege (Produktionsübersicht) erkennt Verkäufe in den gespeicherten Wallet-Daten aller
+Verkaufsbelege (Planer-Archiv der Produktionsübersicht) erkennt Verkäufe in den gespeicherten Wallet-Daten aller
 Charaktere und ordnet sie mit einem Klick einer Produktion zu; ohne Bestätigung ändert sich nichts.
 
 - **Erkannte Verkäufe:** Marktverkäufe (Wallet-Transaktionen) und Vertragsverkäufe (Journalzeile
@@ -1206,8 +1206,9 @@ SwiftData-Datenbank bleibt unberührt.
   läuft als gemeinsames FIFO mit der Produktionsübersicht aus ESI-Jobs; Regeln
   im [Plan](Documentation/PRODUKTIONSUEBERSICHT_ESI_PLAN.md), Abschnitt C5.
   - Eine Produktionszeile nimmt erst Verkäufe, wenn ihre Verwendung von Hand
-    auf einen Verkauf gesetzt ist. Die Ansicht dafür fehlt noch (P5); bis
-    dahin ordnet das Logbuch wie unten beschrieben zu.
+    auf einen Verkauf gesetzt ist (Abschnitt „Produktionsübersicht aus
+    ESI-Jobs“). Ohne solche Zeilen ordnet das Logbuch wie unten beschrieben
+    zu.
   - Ist die Jobhistorie nicht lesbar, übernimmt der Abgleich die Einkäufe,
     ordnet aber keine Verkäufe zu. Das Logbuch zeigt dann einen Hinweis, und
     „Nicht zugeordnete Verkäufe“ bleibt auf dem letzten Stand.
@@ -3201,6 +3202,63 @@ Preisschritt; Handel, Logbuch-Vorbefüllung und Lagerverkauf liegen dagegen eine
 Preisschritt darunter. Der Unterschied ist gewollt
 ([Entscheidung vom 02.11.2026](Documentation/Consolidation/DECISIONS.md)).
 
+### Produktionsübersicht aus ESI-Jobs
+
+Stand 04.12.2026: implementiert und automatisch geprüft (Prompt-Reihe P1–P5).
+Sichtgeprüft nur mit isolierten Testdaten; Live- und Eigentümerabnahme offen.
+Regeln und Entscheide stehen im
+[Plan](Documentation/PRODUKTIONSUEBERSICHT_ESI_PLAN.md).
+
+- **Umschalter:** Die Toolbar der Produktionsübersicht schaltet zwischen
+  **ESI-Jobs** (Vorgabe) und **Planer-Archiv**. Das Archiv ist die bisherige
+  Übersicht der vom Planer erfassten Zeilen; **Verkaufsbelege** steht nur
+  dort. „Produktion erfassen“ im Planer schreibt weiter ins Archiv, bis P6 es
+  entfernt.
+- **Zeilen:** eine je ESI-Industriejob der Charaktere: Fertigung, Reaktion,
+  Erfindung und Kopieren, laufend, pausiert, fertig oder ausgeliefert. Es
+  zählen Jobs, die ab **Jobs ab** gestartet sind (Vorgabe 20.11.2026,
+  „Startdatum zurücksetzen“). Ältere Jobs bleiben gespeichert.
+  - Laufende Jobs zeigen das erwartete Ende kursiv und ihre Werte mit „~“:
+    bewertet zu den Preisen des Starttags, eingefroren erst bei Auslieferung.
+  - Spalten: Datum, Status, Charakter, Produkt (mit Bestandsverlauf und
+    Hammer), Runs, ME, TE, System, Einheiten, Material, Install., Logistik,
+    BPO/BPC, Steuer, Broker, Prod.-kosten, Verkauf ges., Kosten/Einheit,
+    Min. +10 %, Verkauf/Einheit, Prog. Gewinn, Marge, Verkauft, Real Gewinn
+    und Verwendung. Jede Spalte sortiert nach ihrem Wert. Beim Öffnen gilt
+    Datum, neueste zuerst (Eigentümerentscheid 04.12.2026).
+  - Unbekannte Werte stehen als „–“, nicht anwendbare als „—“. Ein System,
+    das weder gespeichert noch über eine Struktur oder einen Hub bekannt ist,
+    zeigt den Anlagennamen mit „System nicht zugeordnet“.
+- **Filter und Karten:** Charakter, Zeitraum und **Anzeigen** (Alle, Verkauf,
+  Weiterproduktion, Verbrauch, Nicht festgelegt, Laufend). Die Karten
+  Produktionen, Einheiten, Prog. Gewinn und Real Gewinn zählen ausgelieferte
+  Zeilen mit Verkaufsverwendung in Charakter und Zeitraum, unabhängig von
+  „Anzeigen“. Dazu kommen „n ohne Wert“ und „+ n laufend“; ohne einen
+  bekannten Wert zeigt eine Karte „–“.
+- **Verwendung:** Über die Kästchen (Umschalt-Klick für einen Bereich) erhält
+  eine Auswahl Weiterproduktion, Verbrauch, „Verkauf in“ Main, Home oder
+  Coalition Hub, „Verkauf an Allianz“ oder „Nicht festgelegt“.
+  - „Vorschlag wiederherstellen“ löscht die Handwahl. Ohne Handwahl steht
+    der Vorschlag mit „(Vorschlag)“ da.
+  - Es ändern sich nur sichtbare Zeilen; ein Filterwechsel leert die
+    Auswahl.
+- **Klick-Felder:** Verkauf/Einheit und Logistik jeder Verkaufszeile. Bei
+  Allianzzeilen ein Klick auf die Steuer für die Allianzgebühr in Prozent
+  (Eigentümerentscheid 04.12.2026). Ein leeres Feld kehrt zum Marktpreis,
+  zur Streckenschätzung oder zu 0 % zurück.
+- **Verkauft:** Das Popover listet die zugeordneten Verkäufe (Datum, Bezug,
+  Menge, Brutto, Steuer, Broker, Netto). „Lösen“ entfernt eine Zuordnung, und
+  die Wallet-Buchung nimmt danach an keiner automatischen Zuordnung mehr
+  teil. „Manueller Verkauf“ erfasst einen Verkauf ohne Wallet-Buchung.
+- **Nicht zugeordnete Verkäufe:** Wallet-Verkäufe produzierter Items, Verträge
+  ohne eindeutige Sorte und fremde Überweisungen, die keine Zeile automatisch
+  übernommen hat. „Zuordnen …“ wählt Produktion und Menge; „Keine Produktion“
+  schließt eine Buchung von der Automatik aus. Ausgeschlossene stehen
+  aufklappbar darunter und bleiben zuordenbar.
+- **Hinweise:** Fehler beim Lesen oder Speichern, der wartende
+  Verkaufsdurchlauf sowie wartende Bewertungen und BPC-Kosten stehen über den
+  Filtern.
+
 ### Produktionsstatistik
 
 Stand 28.11.2026: implementiert und automatisch geprüft; weder live gegen ESI
@@ -3225,7 +3283,7 @@ noch vom Eigentümer abgenommen. Die Eigentümerentscheide stehen in
     durch einen fehlenden ersetzt; ein neu aufgelöster Name ersetzt den
     alten. Ältere Jobs bekommen beide Werte beim nächsten Sync, solange ESI
     sie noch liefert, sonst bleiben sie unbekannt.
-  - Statistik und künftige Produktionsübersicht teilen dieselbe
+  - Statistik und Produktionsübersicht aus ESI-Jobs teilen dieselbe
     Bewertungskette: erst BPC-Kosten, dann die Bewertungen ausgelieferter
     Fertigungs- und Reaktionsjobs, zuletzt der Materialwert ausgelieferter
     Erfindungsjobs ab dem Startdatum der Übersicht. Dieser umfasst die

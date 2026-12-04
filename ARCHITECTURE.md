@@ -616,6 +616,18 @@ refused untouched.
   rule (`contractContent`), skips journal units the overview took
   (`journalAssigned`) and reports the archive's journal units
   (`walletJournalSaleQuantities`).
+- View of the production overview (P5): `ProductionBookView` switches
+  between `ProductionJobOverviewView` (default, `@AppStorage`
+  `production-book.mode`) and the unchanged `ProductionPlannerArchiveView`;
+  the sale receipts toolbar button lives only in the archive and opens the
+  consolidation sheet of `ContentView` through a callback.
+  `ProductionJobOverviewView` filters and sorts the runtime rows once per
+  change (core comparator, default date descending) and renders a custom
+  grid with `SortableTableHeader`, one `ProductionJobOverviewRowView` per
+  row and `ClickToEditNumberField` cells. Popovers handle sales and manual
+  assignment. Bulk usage uses the generic `CheckboxRangeSelection`
+  (`TradeLogbookSelection` is an alias) and only visible rows
+  (`ProductionJobOverviewBulk`).
 - Runtime of the production overview (P4): `RuntimeState.reconcileTradeLogbook(inputs:)`
   takes a `TradeReconciliationInputs` bundle from SwiftData (active plan
   materials, archive receipt units for market and journal), builds

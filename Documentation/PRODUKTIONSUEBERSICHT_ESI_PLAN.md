@@ -1,10 +1,10 @@
 # Plan: Produktionsübersicht aus ESI-Industriejobs
 
-Stand: 04.12.2026 · Status: **P1 bis P4 implementiert und automatisch
-geprüft** (Rechenkern, Speicher, gemeinsames FIFO und Laufzeit; die Ansicht
-fehlt noch, Produktionszeilen nehmen deshalb noch keine Verkäufe). P5–P7
-geplant; umgesetzt wird nur über die Prompts in Abschnitt H, einzeln und in
-der Reihenfolge aus Abschnitt G.
+Stand: 04.12.2026 · Status: **P1 bis P5 implementiert und automatisch
+geprüft** (Rechenkern, Speicher, gemeinsames FIFO, Laufzeit und Ansicht;
+Sichtprüfung nur mit isolierten Testdaten). P6 und P7 geplant; umgesetzt wird
+nur über die Prompts in Abschnitt H, einzeln und in der Reihenfolge aus
+Abschnitt G.
 
 Die Produktionsübersicht zeigt heute nur Zeilen, die „Produktion erfassen“ im
 Planer schreibt. Der Eigentümer möchte dort stattdessen die echten
@@ -289,7 +289,9 @@ Vertragsverkäufe mit unbekannter Gebühr.
 - Auswahlleiste: „n ausgewählt · Verwendung festlegen:“ Weiterproduktion,
   Verbrauch, Menü „Verkauf in …“ (Main, Home, Coalition, Allianz), Nicht
   festgelegt, Vorschlag wiederherstellen, Auswahl leeren.
-- Bearbeitbar per Klick: Plan-VK, Logistik, Allianzgebühr.
+- Bearbeitbar per Klick: Plan-VK, Logistik, Allianzgebühr (in der
+  Steuerspalte der Allianzzeilen, Eigentümerentscheid 04.12.2026).
+- Startsortierung: Datum, neueste zuerst (Eigentümerentscheid 04.12.2026).
 - „Verkauft“-Popover: Zuordnungen (Datum, Quelle, Charakter, Menge, Brutto,
   Steuer, Broker, Netto, fifo/manuell), „Lösen“, „Manueller Verkauf“.
 - Panel „Nicht zugeordnete Verkäufe“ mit „Zuordnen“ und „Keine Produktion“.
@@ -302,7 +304,7 @@ Vertragsverkäufe mit unbekannter Gebühr.
 - [x] P2 Speicher (04.12.2026, Logbuch Schema 5, Jobhistorie Schema 7, 17 Tests)
 - [x] P3 Gemeinsames FIFO und Verkaufsbelege (04.12.2026, `ProductionSaleReconciliation.swift`, Logbuch Schema 6, 16 Tests)
 - [x] P4 Laufzeit (04.12.2026, `RuntimeState`, `ProductionJobDataRefresh.swift`, 8 Tests)
-- [ ] P5 Oberfläche
+- [x] P5 Oberfläche (04.12.2026, `ProductionJobOverviewView.swift`, `CheckboxRangeSelection.swift`, 6 Tests, Sichtprüfung isoliert)
 - [ ] P6 Planer aufräumen
 - [ ] P7 Dokumentation und Abschluss
 

@@ -147,7 +147,51 @@ struct RecentProductionsView: View {
   }
 }
 
+/// Page „Produktionsübersicht“ (PRODUKTIONSUEBERSICHT_ESI_PLAN E): the ESI
+/// jobs and the unchanged planner archive behind one switch (default ESI).
+/// The sale receipts belong to the archive only.
 struct ProductionBookView: View {
+  let onOpenHistoricalPlan: (StoredProductionOverviewRow) -> Void
+  let onOpenSaleReceipts: () -> Void
+  @AppStorage(ProductionBookMode.storageKey, store: AppDefaults.store)
+  private var modeRawValue = ProductionBookMode.defaultMode.rawValue
+
+  private var mode: ProductionBookMode { ProductionBookMode.resolve(modeRawValue) }
+
+  var body: some View {
+    Group {
+      switch mode {
+      case .esiJobs:
+        ProductionJobOverviewView()
+      case .plannerArchive:
+        ProductionPlannerArchiveView(onOpenHistoricalPlan: onOpenHistoricalPlan)
+      }
+    }
+    .toolbar {
+      ToolbarItem(placement: .principal) {
+        Picker("Production Overview", selection: $modeRawValue) {
+          ForEach(ProductionBookMode.allCases) { mode in
+            Text(verbatim: mode.title).tag(mode.rawValue)
+          }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .fixedSize()
+        .help(AppLocalization.text("ESI jobs, or the rows recorded in the planner"))
+        .accessibilityIdentifier("production-book.mode")
+      }
+      if mode == .plannerArchive {
+        ToolbarItem {
+          SaleReceiptsToolbarButton(action: onOpenSaleReceipts)
+        }
+      }
+    }
+  }
+}
+
+/// The former production overview: rows recorded by the planner, with
+/// editing, sale receipts and the historical plan (unchanged).
+struct ProductionPlannerArchiveView: View {
   @Environment(\.modelContext) private var modelContext
   @Environment(RuntimeState.self) private var runtime
   let onOpenHistoricalPlan: (StoredProductionOverviewRow) -> Void

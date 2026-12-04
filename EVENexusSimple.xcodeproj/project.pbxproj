@@ -21,6 +21,8 @@
 		01A0F70000000000000000B4 /* ProductionSaleReconciliation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0F70000000000000000A4 /* ProductionSaleReconciliation.swift */; };
 		01A0F5500000000000000013 /* ProductionStatisticsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0F5500000000000000003 /* ProductionStatisticsView.swift */; };
 		01A0F70000000000000000B6 /* ProductionJobDataRefresh.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0F70000000000000000A6 /* ProductionJobDataRefresh.swift */; };
+		01A0F70000000000000000B8 /* CheckboxRangeSelection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0F70000000000000000A8 /* CheckboxRangeSelection.swift */; };
+		01A0F70000000000000000B7 /* ProductionJobOverviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0F70000000000000000A7 /* ProductionJobOverviewView.swift */; };
 		01A0F5500000000000000014 /* IndustryJobHistoryStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0F5500000000000000004 /* IndustryJobHistoryStoreTests.swift */; };
 		01A0F5500000000000000015 /* ProductionStatisticsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0F5500000000000000005 /* ProductionStatisticsTests.swift */; };
 		01A0F70000000000000000B2 /* ProductionJobOverviewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0F70000000000000000A2 /* ProductionJobOverviewTests.swift */; };
@@ -307,6 +309,8 @@
 		01A0F70000000000000000A4 /* ProductionSaleReconciliation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProductionSaleReconciliation.swift; sourceTree = "<group>"; };
 		01A0F5500000000000000003 /* ProductionStatisticsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProductionStatisticsView.swift; sourceTree = "<group>"; };
 		01A0F70000000000000000A6 /* ProductionJobDataRefresh.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProductionJobDataRefresh.swift; sourceTree = "<group>"; };
+		01A0F70000000000000000A8 /* CheckboxRangeSelection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CheckboxRangeSelection.swift; sourceTree = "<group>"; };
+		01A0F70000000000000000A7 /* ProductionJobOverviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProductionJobOverviewView.swift; sourceTree = "<group>"; };
 		01A0F5500000000000000004 /* IndustryJobHistoryStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IndustryJobHistoryStoreTests.swift; sourceTree = "<group>"; };
 		01A0F5500000000000000005 /* ProductionStatisticsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProductionStatisticsTests.swift; sourceTree = "<group>"; };
 		01A0F70000000000000000A2 /* ProductionJobOverviewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProductionJobOverviewTests.swift; sourceTree = "<group>"; };
@@ -827,6 +831,8 @@
 				01A0E4400000000000000005 /* DoctrineStockView.swift */,
 				01A0F5500000000000000003 /* ProductionStatisticsView.swift */,
 				01A0F70000000000000000A6 /* ProductionJobDataRefresh.swift */,
+				01A0F70000000000000000A8 /* CheckboxRangeSelection.swift */,
+				01A0F70000000000000000A7 /* ProductionJobOverviewView.swift */,
 				01A0E4400000000000000006 /* DoctrineWikiSession.swift */,
 				01A0E4400000000000000009 /* DoctrineAllumisSession.swift */,
 				312D142B1E16A8C378F71587 /* RuntimeState.swift */,
@@ -1200,6 +1206,8 @@
 				01A0E4400000000000000015 /* DoctrineStockView.swift in Sources */,
 				01A0F5500000000000000013 /* ProductionStatisticsView.swift in Sources */,
 				01A0F70000000000000000B6 /* ProductionJobDataRefresh.swift in Sources */,
+				01A0F70000000000000000B8 /* CheckboxRangeSelection.swift in Sources */,
+				01A0F70000000000000000B7 /* ProductionJobOverviewView.swift in Sources */,
 				01A0E4400000000000000016 /* DoctrineWikiSession.swift in Sources */,
 				01A0E4400000000000000019 /* DoctrineAllumisSession.swift in Sources */,
 				42BA88660D950E4031482CB1 /* RuntimeState.swift in Sources */,

@@ -588,7 +588,8 @@ struct ContentView: View {
             BlueprintsView()
           case .productionBook:
             ProductionBookView(
-              onOpenHistoricalPlan: openHistoricalPlan
+              onOpenHistoricalPlan: openHistoricalPlan,
+              onOpenSaleReceipts: { consolidationArea = .sales }
             )
           case .productionStatistics:
             ProductionStatisticsView()
@@ -611,9 +612,6 @@ struct ContentView: View {
       if selection != .planner {
         if selection == .blueprints {
           Button("Wissenschaftsaufträge") { consolidationArea = .science }
-        }
-        if selection == .productionBook {
-          SaleReceiptsToolbarButton { consolidationArea = .sales }
         }
       }
     }
