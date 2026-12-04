@@ -3148,6 +3148,10 @@
 "Manufacturing and reactions only" = "Manufacturing and reactions only";
 "Shown categories" = "Shown categories";
 "Choose at least one category." = "Choose at least one category.";
+/* Production overview: job kind filter (04.12.2026) */
+"Manufacturing" = "Manufacturing";
+"Reaction" = "Reaction";
+"Invention" = "Invention";
 "Value (approx.)" = "Value (approx.)";
 "Total value ≈ %@ ISK" = "Total value ≈ %@ ISK";
 "Rows without a price: %lld" = "Rows without a price: %lld";

@@ -51,6 +51,23 @@ enum ProductionJobOverviewText {
     }
   }
 
+  static func kind(_ kind: ProductionJobKind) -> String {
+    switch kind {
+    case .manufacturing: AppLocalization.text("Manufacturing")
+    case .reaction: AppLocalization.text("Reaction")
+    case .invention: AppLocalization.text("Invention")
+    case .copying: AppLocalization.text("Copying")
+    }
+  }
+
+  /// Title of the job kind menu: all, none or the chosen kinds in rank order.
+  static func kinds(_ kinds: Set<ProductionJobKind>) -> String {
+    let all = ProductionJobKind.allCases
+    if kinds.count == all.count { return AppLocalization.text("All categories") }
+    if kinds.isEmpty { return AppLocalization.text("No category") }
+    return all.filter(kinds.contains).map(kind).joined(separator: ", ")
+  }
+
   static func filter(_ filter: ProductionJobOverviewFilter) -> String {
     switch filter {
     case .all: AppLocalization.text("All")
@@ -177,6 +194,8 @@ struct ProductionJobOverviewView: View {
   @State private var characterID: Int64?
   @State private var period: ProductionStatisticsPeriod = .allTime
   @State private var filter: ProductionJobOverviewFilter = .all
+  /// Shown job kinds; all at the start, like the production statistics.
+  @State private var kinds = Set(ProductionJobKind.allCases)
   /// Kept while the view lives, also when filters or data change.
   @State private var sort = Self.defaultSort
   @State private var displayedRows: [ProductionJobOverviewRow] = []
@@ -226,6 +245,7 @@ struct ProductionJobOverviewView: View {
     .onChange(of: characterID) { _, _ in filterChanged() }
     .onChange(of: period) { _, _ in filterChanged() }
     .onChange(of: filter) { _, _ in filterChanged() }
+    .onChange(of: kinds) { _, _ in filterChanged() }
     .onChange(of: sort) { _, _ in rebuild() }
   }
 
@@ -280,57 +300,105 @@ struct ProductionJobOverviewView: View {
 
   // MARK: Filters
 
+  /// One row while it fits; otherwise the start date moves to a second row,
+  /// so a long category title never cuts off a control.
   private var controls: some View {
-    HStack(spacing: DesignTokens.spacingMD) {
-      Picker("Character", selection: $characterID) {
-        Text("All characters").tag(Int64?.none)
-        ForEach(characters) { character in
-          Text(verbatim: character.name).tag(Int64?.some(character.id))
-        }
+    ViewThatFits(in: .horizontal) {
+      HStack(spacing: DesignTokens.spacingMD) {
+        filterControls
+        startDateControls
       }
-      .fixedSize()
-      .accessibilityIdentifier("production-jobs.character")
-      // The picker owns the click, so the selected name gets its own copy
-      // target.
-      if let selected = characters.first(where: { $0.id == characterID }) {
-        EVEEntityText(value: selected.name, font: .callout, lineLimit: 1)
+      VStack(alignment: .leading, spacing: DesignTokens.spacingSM) {
+        HStack(spacing: DesignTokens.spacingMD) { filterControls }
+        HStack(spacing: DesignTokens.spacingMD) { startDateControls }
       }
-      Picker("Period", selection: $period) {
-        ForEach(ProductionStatisticsPeriod.allCases) { period in
-          Text(verbatim: ProductionJobOverviewText.period(period)).tag(period)
-        }
-      }
-      .pickerStyle(.segmented)
-      .fixedSize()
-      .accessibilityIdentifier("production-jobs.period")
-      Picker("Show", selection: $filter) {
-        ForEach(ProductionJobOverviewFilter.allCases) { filter in
-          Text(verbatim: ProductionJobOverviewText.filter(filter)).tag(filter)
-        }
-      }
-      .fixedSize()
-      .accessibilityIdentifier("production-jobs.filter")
-      DatePicker(
-        "Jobs from",
-        selection: Binding(
-          get: {
-            ProductionJobOverviewDates.localDate(forUTCDay: runtime.productionJobOverviewStartDate)
-          },
-          set: { date in
-            setStartDate(ProductionJobOverviewDates.utcDay(fromLocal: date))
-          }
-        ),
-        displayedComponents: .date
-      )
-      .fixedSize()
-      .help(
-        AppLocalization.text(
-          "Jobs started before this day stay stored but are not shown and take no sales.")
-      )
-      .accessibilityIdentifier("production-jobs.start-date")
-      Button("Default start") { setStartDate(nil) }
-        .disabled(runtime.productionJobOverviewStartDate == ProductionJobOverview.defaultStartDate)
     }
+  }
+
+  @ViewBuilder
+  private var filterControls: some View {
+    Picker("Character", selection: $characterID) {
+      Text("All characters").tag(Int64?.none)
+      ForEach(characters) { character in
+        Text(verbatim: character.name).tag(Int64?.some(character.id))
+      }
+    }
+    .fixedSize()
+    .accessibilityIdentifier("production-jobs.character")
+    // The picker owns the click, so the selected name gets its own copy
+    // target.
+    if let selected = characters.first(where: { $0.id == characterID }) {
+      EVEEntityText(value: selected.name, font: .callout, lineLimit: 1)
+    }
+    Picker("Period", selection: $period) {
+      ForEach(ProductionStatisticsPeriod.allCases) { period in
+        Text(verbatim: ProductionJobOverviewText.period(period)).tag(period)
+      }
+    }
+    .pickerStyle(.segmented)
+    .fixedSize()
+    .accessibilityIdentifier("production-jobs.period")
+    kindMenu
+    Picker("Show", selection: $filter) {
+      ForEach(ProductionJobOverviewFilter.allCases) { filter in
+        Text(verbatim: ProductionJobOverviewText.filter(filter)).tag(filter)
+      }
+    }
+    .fixedSize()
+    .accessibilityIdentifier("production-jobs.filter")
+  }
+
+  @ViewBuilder
+  private var startDateControls: some View {
+    DatePicker(
+      "Jobs from",
+      selection: Binding(
+        get: {
+          ProductionJobOverviewDates.localDate(forUTCDay: runtime.productionJobOverviewStartDate)
+        },
+        set: { date in
+          setStartDate(ProductionJobOverviewDates.utcDay(fromLocal: date))
+        }
+      ),
+      displayedComponents: .date
+    )
+    .fixedSize()
+    .help(
+      AppLocalization.text(
+        "Jobs started before this day stay stored but are not shown and take no sales.")
+    )
+    .accessibilityIdentifier("production-jobs.start-date")
+    Button("Default start") { setStartDate(nil) }
+      .disabled(runtime.productionJobOverviewStartDate == ProductionJobOverview.defaultStartDate)
+      .fixedSize()
+  }
+
+  /// Several job kinds at once, like the categories of the production
+  /// statistics; the kinds narrow the table and the cards.
+  private var kindMenu: some View {
+    Menu {
+      ForEach(ProductionJobKind.allCases) { kind in
+        Toggle(ProductionJobOverviewText.kind(kind), isOn: kindBinding(kind))
+      }
+      Divider()
+      Button("Show all categories") { kinds = Set(ProductionJobKind.allCases) }
+        .disabled(kinds.count == ProductionJobKind.allCases.count)
+      Button("Manufacturing and reactions only") { kinds = [.manufacturing, .reaction] }
+    } label: {
+      Text(verbatim: ProductionJobOverviewText.kinds(kinds))
+    }
+    .fixedSize()
+    .help(AppLocalization.text("Shown categories"))
+    .accessibilityIdentifier("production-jobs.kinds")
+  }
+
+  private func kindBinding(_ kind: ProductionJobKind) -> Binding<Bool> {
+    Binding(
+      get: { kinds.contains(kind) },
+      set: { isOn in
+        if isOn { kinds.insert(kind) } else { kinds.remove(kind) }
+      }
+    )
   }
 
   // MARK: Cards
@@ -551,7 +619,10 @@ struct ProductionJobOverviewView: View {
         description: Text("The industry jobs or the trade logbook could not be read.")
       )
     default:
-      if displayedRows.isEmpty {
+      if kinds.isEmpty {
+        Label("Choose at least one category.", systemImage: "line.3.horizontal.decrease.circle")
+          .foregroundStyle(DesignTokens.textSecondary)
+      } else if displayedRows.isEmpty {
         AppUnavailableView(
           "No industry jobs in this selection",
           systemImage: "books.vertical",
@@ -891,10 +962,11 @@ struct ProductionJobOverviewView: View {
     let since = period.startDate(now: Date())
     displayedRows = ProductionJobOverviewSorter.sorted(
       ProductionJobOverview.filtered(
-        rows, characterID: characterID, since: since, filter: filter),
+        rows, characterID: characterID, since: since, kinds: kinds, filter: filter),
       by: ProductionJobOverviewComparator(
         column: sort.column, order: sort.direction == .ascending ? .forward : .reverse))
-    summary = ProductionJobOverview.summary(rows, characterID: characterID, since: since)
+    summary = ProductionJobOverview.summary(
+      rows, characterID: characterID, since: since, kinds: kinds)
   }
 }
 

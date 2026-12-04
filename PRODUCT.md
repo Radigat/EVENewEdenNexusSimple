@@ -3308,12 +3308,17 @@ Abschnitt J). Entscheide in
   übernommen hat. „Zuordnen …“ wählt Produktion und Menge; „Keine Produktion“
   schließt eine Buchung von der Automatik aus. Ausgeschlossene stehen
   aufklappbar darunter und bleiben zuordenbar.
-- **Filter und Karten:** Charakter, Zeitraum und **Anzeigen** (Alle, Verkauf,
-  Weiterproduktion, Verbrauch, Nicht festgelegt, Laufend). Die Karten
-  Produktionen, Einheiten, Prog. Gewinn und Real Gewinn zählen ausgelieferte
-  Zeilen mit Verkaufsverwendung in Charakter und Zeitraum, unabhängig von
-  „Anzeigen“, mit „n ohne Wert“ und „+ n laufend“. Ohne einen bekannten Wert
-  zeigt eine Karte „–“.
+- **Filter und Karten:** Charakter, Zeitraum, **Kategorie** und **Anzeigen**
+  (Alle, Verkauf, Weiterproduktion, Verbrauch, Nicht festgelegt, Laufend).
+  Das Kategorie-Menü wählt wie in der Produktionsstatistik mehrere Jobarten
+  zugleich (Fertigung, Reaktion, Erfindung, Kopieren). Dazu gibt es „Alle
+  Kategorien zeigen“ und „Nur Fertigung und Reaktion“. Vorgabe sind alle; ohne
+  gewählte Kategorie steht „Mindestens eine Kategorie wählen.“ statt der
+  Tabelle. Passt die Filterzeile nicht in die Fensterbreite, rücken „Jobs ab“
+  und „Startdatum zurücksetzen“ in eine zweite Zeile. Die Karten Produktionen, Einheiten, Prog. Gewinn und Real Gewinn
+  zählen ausgelieferte Zeilen mit Verkaufsverwendung in Charakter, Zeitraum und
+  Kategorie, unabhängig von „Anzeigen“, mit „n ohne Wert“ und „+ n laufend“.
+  Ohne einen bekannten Wert zeigt eine Karte „–“.
 - **Speicher:** Verwendungen, Handwerte, Zuordnungen, Ausschlüsse und das
   Startdatum liegen im Handelslogbuch (Schema 5 und 6), System und
   Anlagenname der Jobs in der Jobhistorie (Schema 7).

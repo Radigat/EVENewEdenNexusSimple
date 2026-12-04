@@ -77,6 +77,24 @@ struct ProductionJobOverviewViewTests {
   }
 
   @Test
+  func theKindMenuNamesAllNoneOrTheChosenKindsInRankOrder() {
+    #expect(
+      ProductionJobOverviewText.kinds(Set(ProductionJobKind.allCases))
+        == AppLocalization.text("All categories"))
+    #expect(ProductionJobOverviewText.kinds([]) == AppLocalization.text("No category"))
+    #expect(
+      ProductionJobOverviewText.kinds([.reaction, .manufacturing])
+        == AppLocalization.text("Manufacturing") + ", " + AppLocalization.text("Reaction"))
+    #expect(
+      ProductionJobOverviewText.kinds([.copying, .invention])
+        == AppLocalization.text("Invention") + ", " + AppLocalization.text("Copying"))
+    #expect(AppLanguage.german.localized("Manufacturing") == "Fertigung")
+    #expect(AppLanguage.german.localized("Reaction") == "Reaktion")
+    #expect(AppLanguage.german.localized("Invention") == "Erfindung")
+    #expect(AppLanguage.german.localized("Copying") == "Kopieren")
+  }
+
+  @Test
   func everyTextOfTheViewIsTranslatedInBothLanguages() throws {
     let source = try String(
       contentsOf: URL(fileURLWithPath: #filePath)

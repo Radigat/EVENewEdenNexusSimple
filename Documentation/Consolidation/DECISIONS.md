@@ -1797,3 +1797,16 @@ bestätigten öffentlichen Vertragssatz des Lieferhubs oder die 0 %-Annahme
 genau so; die Rechenregel bleibt unverändert. Die Produktionsübersicht aus
 ESI-Jobs rechnet Allianzverkäufe ohne eingetragene Gebühr mit 0 %
 (Eigentümerentscheid 03.12.2026).
+
+## 04.12.2026: Industrie – Produktionsübersicht, Filter nach Jobart
+
+Auftrag des Eigentümers: Die Industriejobs der Produktionsübersicht aus
+ESI-Jobs brauchen einen Filter für die Gruppen Fertigung, Reaktion und so
+weiter. Entscheide nach Rückfrage:
+
+- **Form:** Mehrfachauswahl in einem Kategorie-Menü wie in der
+  Produktionsstatistik (Fertigung, Reaktion, Erfindung, Kopieren), mit „Alle
+  Kategorien zeigen“ und „Nur Fertigung und Reaktion“. Vorgabe sind alle
+  Kategorien; die Wahl gilt für die Lebensdauer der Ansicht.
+- **Karten:** Die Kategorien grenzen wie Charakter und Zeitraum auch die
+  Karten ein. Nur „Anzeigen“ wirkt weiter allein auf die Tabelle.

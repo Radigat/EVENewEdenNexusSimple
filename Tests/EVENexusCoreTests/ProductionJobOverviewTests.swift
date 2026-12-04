@@ -532,6 +532,59 @@ struct ProductionJobOverviewTests {
     #expect(character.runningSaleRows == 0)
   }
 
+  /// Owner decision 04.12.2026: the job kinds narrow the table and the cards.
+  @Test
+  func theJobKindsNarrowTheTableAndTheCardsAlike() {
+    let records = [
+      Self.record(id: 1, blueprintTypeID: 1_000, productTypeID: 2_000),
+      Self.record(
+        id: 2, characterID: 2, characterName: "Bravo", activityID: 9, blueprintTypeID: 4_000,
+        productTypeID: 4_001),
+      Self.record(
+        id: 3, activityID: 8, blueprintTypeID: 5_000, productTypeID: 6_000, runs: 2,
+        successfulRuns: 1),
+      Self.record(id: 4, activityID: 5, blueprintTypeID: 5_000, productTypeID: 5_000, runs: 3),
+    ]
+    let rows = ProductionJobOverview.rows(
+      Self.input(
+        records: records,
+        settings: [
+          1: ProductionJobSettings(jobID: 1, usage: .sale(.hub(.home))),
+          2: ProductionJobSettings(jobID: 2, usage: .sale(.hub(.main))),
+          3: ProductionJobSettings(jobID: 3, usage: .sale(.alliance)),
+        ]))
+    #expect(
+      rows.sorted { $0.jobID < $1.jobID }.map(\.kind)
+        == [.manufacturing, .reaction, .invention, .copying])
+    func ids(
+      _ kinds: Set<ProductionJobKind>, filter: ProductionJobOverviewFilter = .all,
+      character: Int64? = nil
+    ) -> [Int64] {
+      ProductionJobOverview.filtered(
+        rows, characterID: character, since: nil, kinds: kinds, filter: filter
+      ).map(\.jobID).sorted()
+    }
+    #expect(ids(Set(ProductionJobKind.allCases)) == [1, 2, 3, 4])
+    #expect(ids([.manufacturing, .reaction]) == [1, 2])
+    #expect(ids([.invention]) == [3])
+    #expect(ids([.copying], filter: .sale).isEmpty)
+    #expect(ids([.reaction], character: 1).isEmpty)
+    #expect(ids([]).isEmpty)
+    // Without kinds every kind is shown.
+    #expect(
+      ProductionJobOverview.filtered(rows, characterID: nil, since: nil, filter: .all).count == 4)
+
+    func summary(_ kinds: Set<ProductionJobKind>) -> ProductionJobOverviewSummary {
+      ProductionJobOverview.summary(rows, characterID: nil, since: nil, kinds: kinds)
+    }
+    #expect(ProductionJobOverview.summary(rows, characterID: nil, since: nil).productionCount == 3)
+    #expect(summary([.manufacturing, .reaction]).productionCount == 2)
+    #expect(summary([.manufacturing, .reaction]).units == 300)
+    #expect(summary([.reaction]).productionCount == 1)
+    #expect(summary([.reaction]).units == 200)
+    #expect(summary([]) == .empty)
+  }
+
   @Test
   func sortingUsesTypedValuesKeepsMissingValuesLastAndTheJobIDAsTieBreaker() {
     let rows = Self.filterRows()

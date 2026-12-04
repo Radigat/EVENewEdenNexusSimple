@@ -81,11 +81,13 @@ public struct ProductionJobUsageChoice: Hashable, Sendable {
 // MARK: - Job kind and status
 
 /// Activities shown as rows, in their display rank.
-public enum ProductionJobKind: Int, CaseIterable, Hashable, Sendable {
+public enum ProductionJobKind: Int, CaseIterable, Identifiable, Hashable, Sendable {
   case manufacturing = 0
   case reaction = 1
   case invention = 2
   case copying = 3
+
+  public var id: Self { self }
 
   /// `nil` for ME/TE research and activities the app does not know.
   public init?(esiActivityID: Int) {
@@ -1209,9 +1211,9 @@ public enum ProductionJobOverviewFilter: String, CaseIterable, Identifiable,
   }
 }
 
-/// Sums of the summary cards: delivered sale rows of the chosen character
-/// and period, independent of the "show" filter; known values are summed and
-/// rows without a value are counted.
+/// Sums of the summary cards: delivered sale rows of the chosen character,
+/// period and job kinds, independent of the "show" filter; known values are
+/// summed and rows without a value are counted.
 public struct ProductionJobOverviewSummary: Equatable, Sendable {
   public let productionCount: Int
   public let units: Int64
@@ -1250,33 +1252,38 @@ public struct ProductionJobOverviewSummary: Equatable, Sendable {
 }
 
 extension ProductionJobOverview {
-  /// Character and period filter; the period counts back on the row date.
+  /// Character, period and job kind filter; the period counts back on the
+  /// row date. No chosen kind shows no row (owner decision 04.12.2026: the
+  /// kinds narrow the table and the cards alike).
   public static func rows(
     _ rows: [ProductionJobOverviewRow],
     characterID: Int64?,
-    since: Date?
+    since: Date?,
+    kinds: Set<ProductionJobKind> = Set(ProductionJobKind.allCases)
   ) -> [ProductionJobOverviewRow] {
     rows.filter { row in
       if let characterID, row.characterID != characterID { return false }
       if let since, row.date < since { return false }
-      return true
+      return kinds.contains(row.kind)
     }
   }
 
-  /// Rows shown in the table: character, period and "show" filter.
+  /// Rows shown in the table: character, period, job kind and "show" filter.
   public static func filtered(
     _ rows: [ProductionJobOverviewRow],
     characterID: Int64?,
     since: Date?,
+    kinds: Set<ProductionJobKind> = Set(ProductionJobKind.allCases),
     filter: ProductionJobOverviewFilter
   ) -> [ProductionJobOverviewRow] {
-    Self.rows(rows, characterID: characterID, since: since).filter(filter.matches)
+    Self.rows(rows, characterID: characterID, since: since, kinds: kinds).filter(filter.matches)
   }
 
   public static func summary(
     _ rows: [ProductionJobOverviewRow],
     characterID: Int64?,
-    since: Date?
+    since: Date?,
+    kinds: Set<ProductionJobKind> = Set(ProductionJobKind.allCases)
   ) -> ProductionJobOverviewSummary {
     var productionCount = 0
     var units: Int64 = 0
@@ -1286,7 +1293,7 @@ extension ProductionJobOverview {
     var realProfit = 0.0
     var rowsWithoutRealProfit = 0
     var runningSaleRows = 0
-    for row in Self.rows(rows, characterID: characterID, since: since)
+    for row in Self.rows(rows, characterID: characterID, since: since, kinds: kinds)
     where row.usage.usage.isSale {
       guard row.status.isDelivered else {
         runningSaleRows += 1

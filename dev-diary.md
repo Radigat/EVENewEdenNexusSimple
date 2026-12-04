@@ -11118,3 +11118,24 @@ Nicht geprüft: Hinweis „Mit den Materialien versenden“ in der App; formale 
   - Live- und Eigentümerabnahme nach Abschnitt J des Plans, einschließlich der von Claude festgelegten Punkte aus P1–P7.
   - Entscheid zu `applyingSuggestedSales()`.
   - Commit nur auf Auftrag.
+
+## 04.12.2026: Produktionsübersicht – Filter nach Jobart
+
+- **Auftrag des Eigentümers:** Die acht Commits der Reihe P1–P7 nach `origin` pushen (erledigt, `2e9dedb..51e213d`). Danach: Die Industriejobs der Produktionsübersicht brauchen Filter für die Gruppen Reaktion, Fertigung und so weiter.
+- **Eigentümerentscheide 04.12.2026 (Rückfrage):** Mehrfachauswahl wie in der Produktionsstatistik; die Karten folgen der Kategorie. Festgehalten in `Documentation/Consolidation/DECISIONS.md`.
+- **Umsetzung:**
+  - Kern (`ProductionJobOverview.swift`): `rows`, `filtered` und `summary` nehmen eine Menge `kinds` von `ProductionJobKind`. Vorgabe sind alle Jobarten, bestehende Aufrufer bleiben unverändert. Eine leere Menge ergibt keine Zeile. `ProductionJobKind` ist jetzt `Identifiable`.
+  - Ansicht (`ProductionJobOverviewView.swift`): Kategorie-Menü (Tooltip „Angezeigte Kategorien“) zwischen Zeitraum und „Anzeigen“ mit vier Schaltern, „Alle Kategorien zeigen“ und „Nur Fertigung und Reaktion“. Der Titel nennt alle, keine oder die gewählten Jobarten in Rangfolge. Ein Wechsel leert die Auswahl wie die übrigen Filter. Ohne Kategorie steht „Mindestens eine Kategorie wählen.“ statt der Tabelle.
+  - Filterzeile: Mit einem langen Menütitel („Fertigung, Reaktion“) schnitt die Zeile bei 1800 pt Fensterbreite „Startdatum zurücksetzen“ ab. Die Zeile nutzt jetzt `ViewThatFits`: eine Zeile, solange sie passt, sonst „Jobs ab“ und „Startdatum zurücksetzen“ in einer zweiten Zeile.
+  - Texte: Die Schlüssel der Produktionsstatistik werden wiederverwendet. `en.lproj` bekommt „Manufacturing“, „Reaction“ und „Invention“, die dort bisher nur über den Rückfall auf den Schlüssel erschienen.
+- **Von Claude festgelegt (zur Abnahme):**
+  - Das Menü sitzt zwischen Zeitraum und „Anzeigen“.
+  - Die Wahl wird wie in der Produktionsstatistik nicht gespeichert und startet bei jedem Öffnen mit allen Kategorien.
+  - Der Umbruch der Filterzeile in zwei Zeilen bei Platzmangel.
+  - Ohne Kategorie zeigen die Karten wie bei jeder leeren Auswahl 0 und 0 ISK (Summe über keine Zeile), nicht „–“.
+- **Prüfung:**
+  - Neuer Kerntest `theJobKindsNarrowTheTableAndTheCardsAlike` (Tabelle und Karten je Jobart, leere Menge, Vorgabe) und App-Test `theKindMenuNamesAllNoneOrTheChosenKindsInRankOrder`. Der Quelltext-Scan der Ansicht findet alle Texte in beiden Sprachen.
+  - `swift test` grün (1026 Core-Tests in 70 Suites, 232 App-Tests in 36 Suites, 62 XCTest-Fälle), nach der Layout-Korrektur wiederholt. `swift test --package-path Packages/EVEStaticDataKit` grün (13 Tests). `xcodebuild build test` (Debug) `BUILD SUCCEEDED` und `TEST SUCCEEDED` mit 1026 Tests, nach der Layout-Korrektur wiederholt.
+  - **Sichtprüfung:** eigene Debug-Instanz mit dem isolierten Datenordner aus P5 (erfundene Testjobs: Fertigung, Erfindung, Kopieren; keine Charaktere, keine Nutzerdaten), eigener UserDefaults-Suite und ohne Hintergrunddienste. Bedienung nur über die PID, Aufnahmen nur des eigenen Fensters, danach per PID beendet und die Suite gelöscht; die parallel laufende App des Eigentümers blieb unberührt. Geprüft: Menüeinträge, „Nur Fertigung und Reaktion“ (Erfindung und Kopieren verschwinden, Titel „Fertigung, Reaktion“), Umbruch der Filterzeile, Leerzustand „Keine Kategorie“. Reaktionsjobs enthält der Testdatensatz nicht.
+- **Stand:** implementiert, automatisch geprüft und mit Testdaten sichtgeprüft; nicht live geprüft, Eigentümerabnahme offen.
+- **Offen:** Commit nur auf Auftrag.
