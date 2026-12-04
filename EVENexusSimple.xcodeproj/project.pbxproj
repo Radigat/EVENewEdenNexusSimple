@@ -22,6 +22,7 @@
 		01A0F5500000000000000014 /* IndustryJobHistoryStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0F5500000000000000004 /* IndustryJobHistoryStoreTests.swift */; };
 		01A0F5500000000000000015 /* ProductionStatisticsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0F5500000000000000005 /* ProductionStatisticsTests.swift */; };
 		01A0F70000000000000000B2 /* ProductionJobOverviewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0F70000000000000000A2 /* ProductionJobOverviewTests.swift */; };
+		01A0F70000000000000000B3 /* ProductionJobOverviewStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0F70000000000000000A3 /* ProductionJobOverviewStoreTests.swift */; };
 		01A0F60000000000000000B4 /* CharacterMarketOrdersTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0F60000000000000000A4 /* CharacterMarketOrdersTests.swift */; };
 		01A0C0030000000000000015 /* MarketStockSchedule.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0C0030000000000000005 /* MarketStockSchedule.swift */; };
 		01A0C0030000000000000016 /* MarketStockScheduleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0C0030000000000000006 /* MarketStockScheduleTests.swift */; };
@@ -304,6 +305,7 @@
 		01A0F5500000000000000004 /* IndustryJobHistoryStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IndustryJobHistoryStoreTests.swift; sourceTree = "<group>"; };
 		01A0F5500000000000000005 /* ProductionStatisticsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProductionStatisticsTests.swift; sourceTree = "<group>"; };
 		01A0F70000000000000000A2 /* ProductionJobOverviewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProductionJobOverviewTests.swift; sourceTree = "<group>"; };
+		01A0F70000000000000000A3 /* ProductionJobOverviewStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProductionJobOverviewStoreTests.swift; sourceTree = "<group>"; };
 		01A0F60000000000000000A4 /* CharacterMarketOrdersTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CharacterMarketOrdersTests.swift; sourceTree = "<group>"; };
 		01A0C0030000000000000005 /* MarketStockSchedule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketStockSchedule.swift; sourceTree = "<group>"; };
 		01A0C0030000000000000006 /* MarketStockScheduleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketStockScheduleTests.swift; sourceTree = "<group>"; };
@@ -852,6 +854,7 @@
 				01A0F5500000000000000004 /* IndustryJobHistoryStoreTests.swift */,
 				01A0F5500000000000000005 /* ProductionStatisticsTests.swift */,
 				01A0F70000000000000000A2 /* ProductionJobOverviewTests.swift */,
+				01A0F70000000000000000A3 /* ProductionJobOverviewStoreTests.swift */,
 				01A0F60000000000000000A4 /* CharacterMarketOrdersTests.swift */,
 				01A0C0030000000000000006 /* MarketStockScheduleTests.swift */,
 				BBBDCD301666D06C8735887C /* MarketPricingTests.swift */,
@@ -1099,6 +1102,7 @@
 				01A0F5500000000000000014 /* IndustryJobHistoryStoreTests.swift in Sources */,
 				01A0F5500000000000000015 /* ProductionStatisticsTests.swift in Sources */,
 				01A0F70000000000000000B2 /* ProductionJobOverviewTests.swift in Sources */,
+				01A0F70000000000000000B3 /* ProductionJobOverviewStoreTests.swift in Sources */,
 				01A0F60000000000000000B4 /* CharacterMarketOrdersTests.swift in Sources */,
 				01A0C0030000000000000016 /* MarketStockScheduleTests.swift in Sources */,
 				356CA43B1852389B5D0DE060 /* MarketPricingTests.swift in Sources */,

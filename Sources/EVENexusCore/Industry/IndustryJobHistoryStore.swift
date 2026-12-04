@@ -14,7 +14,11 @@ import Foundation
 // decision 28.11.2026), one of the current rule never. Schema 5 adds the
 // material value at own production costs (chain view). Schema 6 adds the
 // facility of a job, the structure and rig material multiplier of a
-// valuation and the source and rule version of a blueprint copy cost.
+// valuation and the source and rule version of a blueprint copy cost. Schema 7
+// (PRODUKTIONSUEBERSICHT_ESI_PLAN D2) adds the solar system and the name of a
+// job's facility as resolved by the character sync; a known value is never
+// replaced by a missing one. Valuations may also belong to invention jobs
+// (material value only).
 
 public enum IndustryJobHistoryStoreError: Error, Equatable, Sendable {
   case database(String)
@@ -49,6 +53,12 @@ public struct IndustryJobHistoryRecord: Identifiable, Equatable, Sendable {
   /// Station or structure of the job; `nil` for jobs stored before schema 6
   /// and not seen again.
   public let facilityID: Int64?
+  /// Solar system of the facility as resolved by the sync; `nil` for jobs
+  /// stored before schema 7 and not seen again, or when unresolved.
+  public let solarSystemID: Int64?
+  /// Name of the station or structure as resolved by the sync; `nil` when
+  /// unknown.
+  public let facilityName: String?
 
   public init(
     jobID: Int64,
@@ -67,7 +77,9 @@ public struct IndustryJobHistoryRecord: Identifiable, Equatable, Sendable {
     lastSeenAt: Date,
     blueprintID: Int64? = nil,
     cost: Double? = nil,
-    facilityID: Int64? = nil
+    facilityID: Int64? = nil,
+    solarSystemID: Int64? = nil,
+    facilityName: String? = nil
   ) {
     self.jobID = jobID
     self.characterID = characterID
@@ -86,6 +98,8 @@ public struct IndustryJobHistoryRecord: Identifiable, Equatable, Sendable {
     self.blueprintID = blueprintID
     self.cost = cost
     self.facilityID = facilityID
+    self.solarSystemID = solarSystemID
+    self.facilityName = facilityName
   }
 }
 
@@ -97,6 +111,8 @@ public enum IndustryJobMaterialEfficiencySource: String, Hashable, Sendable {
   case preset
   /// Reactions use no ME.
   case reaction
+  /// Invention inputs use no ME (schema 7: material value only).
+  case invention
 }
 
 /// Where the material multiplier of a valuation comes from (owner decision
@@ -236,7 +252,7 @@ public struct IndustryJobBlueprintCopyCost: Equatable, Sendable {
 }
 
 public actor IndustryJobHistoryStore {
-  public static let schemaVersion = 6
+  public static let schemaVersion = 7
   /// ESI states after which a job never changes again. A later, older
   /// snapshot with a running state never overwrites them.
   public static let terminalStatuses: Set<String> = [
@@ -296,8 +312,8 @@ public actor IndustryJobHistoryStore {
         job_id, character_id, character_name, activity_id, blueprint_type_id,
         product_type_id, runs, successful_runs, status, start_date, end_date,
         completed_date, first_seen_at, last_seen_at, blueprint_id, cost,
-        facility_id
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        facility_id, solar_system_id, facility_name
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(job_id) DO UPDATE SET
         character_id = excluded.character_id,
         character_name = COALESCE(
@@ -317,7 +333,11 @@ public actor IndustryJobHistoryStore {
         last_seen_at = MAX(industry_jobs.last_seen_at, excluded.last_seen_at),
         blueprint_id = COALESCE(excluded.blueprint_id, industry_jobs.blueprint_id),
         cost = COALESCE(excluded.cost, industry_jobs.cost),
-        facility_id = COALESCE(excluded.facility_id, industry_jobs.facility_id)
+        facility_id = COALESCE(excluded.facility_id, industry_jobs.facility_id),
+        solar_system_id = COALESCE(
+          excluded.solar_system_id, industry_jobs.solar_system_id),
+        facility_name = COALESCE(
+          NULLIF(excluded.facility_name, ''), industry_jobs.facility_name)
       WHERE NOT (
         industry_jobs.status IN (\(terminal))
         AND excluded.status NOT IN (\(terminal))
@@ -351,6 +371,11 @@ public actor IndustryJobHistoryStore {
               .integer(job.blueprintID),
               .optional(job.cost.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil }),
               .integer(job.facilityID),
+              job.solarSystemID.flatMap { $0 > 0 ? .integer($0) : nil } ?? .null,
+              .optionalText(
+                job.facilityName.flatMap {
+                  $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0
+                }),
             ]
           )
         }
@@ -394,7 +419,9 @@ public actor IndustryJobHistoryStore {
         lastSeenAt: Date(timeIntervalSince1970: lastSeenAt),
         blueprintID: row.int64("blueprint_id"),
         cost: row.double("cost"),
-        facilityID: row.int64("facility_id")
+        facilityID: row.int64("facility_id"),
+        solarSystemID: row.int64("solar_system_id"),
+        facilityName: row.string("facility_name")
       )
     }
   }
@@ -658,6 +685,19 @@ public actor IndustryJobHistoryStore {
             UPDATE job_blueprint_copy_costs SET cost_source = 'original'
               WHERE blueprint_kind = 'original';
             PRAGMA user_version = 6;
+            """
+          )
+        }
+      }
+    }
+    if version < 7 {
+      try mapped {
+        try database.transaction {
+          try database.execute(
+            """
+            ALTER TABLE industry_jobs ADD COLUMN solar_system_id INTEGER;
+            ALTER TABLE industry_jobs ADD COLUMN facility_name TEXT;
+            PRAGMA user_version = 7;
             """
           )
         }

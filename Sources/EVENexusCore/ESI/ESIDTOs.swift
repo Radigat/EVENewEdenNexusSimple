@@ -122,6 +122,10 @@ public struct ESIIndustryJobDTO: Codable, Identifiable, Sendable {
   /// Installation fee plus facility tax of the job (ESI `cost`); `nil` in
   /// snapshots stored before 28.11.2026 or when ESI omits it.
   public let cost: Double?
+  /// Solar system of the facility, resolved by the character sync and not
+  /// part of the ESI job schema; `nil` when unresolved or in snapshots
+  /// stored before 03.12.2026.
+  public let solarSystemID: Int64?
 
   enum CodingKeys: String, CodingKey {
     case activityID = "activity_id"
@@ -143,6 +147,7 @@ public struct ESIIndustryJobDTO: Codable, Identifiable, Sendable {
     case status
     case successfulRuns = "successful_runs"
     case cost
+    case solarSystemID = "solar_system_id"
   }
 
   public init(
@@ -164,7 +169,8 @@ public struct ESIIndustryJobDTO: Codable, Identifiable, Sendable {
     stationID: Int64? = nil,
     status: String,
     successfulRuns: Int? = nil,
-    cost: Double? = nil
+    cost: Double? = nil,
+    solarSystemID: Int64? = nil
   ) {
     self.activityID = activityID
     self.blueprintID = blueprintID
@@ -185,9 +191,20 @@ public struct ESIIndustryJobDTO: Codable, Identifiable, Sendable {
     self.status = status
     self.successfulRuns = successfulRuns
     self.cost = cost
+    self.solarSystemID = solarSystemID
+  }
+
+  /// The job with the resolved station or structure and its solar system;
+  /// `nil` keeps both unknown.
+  public func withPlace(_ place: MarketOrderPlace?) -> Self {
+    with(facilityName: place?.name, solarSystemID: place?.solarSystemID)
   }
 
   public func withFacilityName(_ facilityName: String?) -> Self {
+    with(facilityName: facilityName, solarSystemID: solarSystemID)
+  }
+
+  private func with(facilityName: String?, solarSystemID: Int64?) -> Self {
     Self(
       activityID: activityID,
       blueprintID: blueprintID,
@@ -207,7 +224,8 @@ public struct ESIIndustryJobDTO: Codable, Identifiable, Sendable {
       stationID: stationID,
       status: status,
       successfulRuns: successfulRuns,
-      cost: cost
+      cost: cost,
+      solarSystemID: solarSystemID
     )
   }
 }

@@ -543,6 +543,10 @@ public struct CharacterSyncService: Sendable {
     )
   }
 
+  /// Adds the station or structure name and its solar system to every job
+  /// (PRODUKTIONSUEBERSICHT_ESI_PLAN P2) through the same resolution as the
+  /// market order overview. An unresolved facility stays `nil` on the job
+  /// and is counted in the diagnostics; it is never guessed.
   private func resolvedIndustryJobs(
     _ result: CapturedESI<[ESIIndustryJobDTO]>,
     lease: AccessTokenLease,
@@ -551,48 +555,37 @@ public struct CharacterSyncService: Sendable {
     guard let response = result.value else {
       return sourceValue(result, transform: { $0 }, fallbackSource: fallbackSource)
     }
-    let structureIDs = Set(
-      response.value.compactMap { job in
-        job.facilityID >= AssetLocationKind.minimumPlayerStructureID
-          ? job.facilityID : nil
-      }
+    let places = await MarketOrderLocationService(esi: esi).places(
+      for: Self.facilityLocationIDs(of: response.value),
+      lease: lease
     )
-    let stationIDs = Set(
-      response.value.compactMap { job in
-        if let stationID = job.stationID,
-          stationID < AssetLocationKind.minimumPlayerStructureID
-        {
-          return stationID
-        }
-        return job.facilityID < AssetLocationKind.minimumPlayerStructureID
-          ? job.facilityID : nil
-      }
-    )
-    async let structures = PlayerStructureSearchService(esi: esi)
-      .resolveKnownStructures(structureIDs: structureIDs, lease: lease)
-    async let stations = UniverseNameService(esi: esi).names(for: stationIDs)
-    let (structureSnapshot, stationSnapshot) = await (structures, stations)
-    var names = stationSnapshot.value ?? [:]
-    for structure in structureSnapshot.value ?? [] {
-      names[structure.id] = structure.name
-    }
-    let jobs = response.value.map { job in
-      job.withFacilityName(
-        names[job.facilityID]
-          ?? job.stationID.flatMap { names[$0] }
-      )
-    }
+    let jobs = Self.jobs(response.value, withPlaces: places)
     let unresolved = jobs.filter { $0.facilityName == nil }.count
-    var diagnostics = structureSnapshot.diagnostics + stationSnapshot.diagnostics
-    if unresolved > 0 {
-      diagnostics.append("esi.character-industry-jobs.unresolved-facilities:\(unresolved)")
-    }
+    let diagnostics =
+      unresolved > 0
+      ? ["esi.character-industry-jobs.unresolved-facilities:\(unresolved)"] : []
     return Sourced(
       state: diagnostics.isEmpty ? .fresh : .partial,
       value: jobs,
       source: response.source,
       diagnostics: diagnostics
     )
+  }
+
+  /// Facility and station of every job; the resolution sorts out stations
+  /// and player structures by ID.
+  static func facilityLocationIDs(of jobs: [ESIIndustryJobDTO]) -> Set<Int64> {
+    Set(jobs.flatMap { job in [job.facilityID] + (job.stationID.map { [$0] } ?? []) })
+  }
+
+  /// The facility's place first, then the job's station.
+  static func jobs(
+    _ jobs: [ESIIndustryJobDTO],
+    withPlaces places: [Int64: MarketOrderPlace]
+  ) -> [ESIIndustryJobDTO] {
+    jobs.map { job in
+      job.withPlace(places[job.facilityID] ?? job.stationID.flatMap { places[$0] })
+    }
   }
 
   private func walletTransactions(

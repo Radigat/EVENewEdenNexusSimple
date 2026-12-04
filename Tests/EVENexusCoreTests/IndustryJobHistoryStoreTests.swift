@@ -312,6 +312,165 @@ struct IndustryJobHistoryStoreTests {
     }
   }
 
+  // MARK: Schema 7 (PRODUKTIONSUEBERSICHT_ESI_PLAN P2)
+
+  @Test
+  func aSchemaSixFileMigratesToSevenWithoutLoss() async throws {
+    let folder = temporaryFolder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let url = folder.appendingPathComponent("industry/industry-job-history.sqlite")
+    let valuation = Self.valuation(jobID: 1, productUnitPrice: 1_000, materialValue: 600)
+    let copyCost = IndustryJobBlueprintCopyCost(
+      jobID: 1, valuedAt: Self.start, kind: .copy, averagePricePerRun: 50, offerCount: 3,
+      cost: 250)
+    let before: [IndustryJobHistoryRecord]
+    do {
+      let store = try await IndustryJobHistoryStore.open(url: url)
+      try await store.record(
+        characterID: 9, characterName: "Pilot",
+        jobs: [
+          Self.job(id: 1, status: "delivered", completedDate: Self.start, cost: 12),
+          Self.job(id: 2, status: "active"),
+        ],
+        seenAt: Self.start)
+      try await store.recordValuations([valuation])
+      try await store.recordBlueprintCopyCosts([copyCost])
+      before = try await store.jobs()
+      await store.close()
+    }
+    var handle: OpaquePointer?
+    #expect(sqlite3_open(url.path, &handle) == SQLITE_OK)
+    let downgrade = """
+      ALTER TABLE industry_jobs DROP COLUMN solar_system_id;
+      ALTER TABLE industry_jobs DROP COLUMN facility_name;
+      PRAGMA user_version = 6;
+      """
+    #expect(sqlite3_exec(handle, downgrade, nil, nil, nil) == SQLITE_OK)
+    sqlite3_close(handle)
+
+    let store = try await IndustryJobHistoryStore.open(url: url)
+    #expect(try userVersion(url) == 7)
+    #expect(try await store.jobs() == before)
+    #expect(try await store.jobs().allSatisfy { $0.solarSystemID == nil && $0.facilityName == nil })
+    #expect(try await store.valuations() == [1: valuation])
+    #expect(try await store.blueprintCopyCosts() == [1: copyCost])
+    // The next sync fills system and facility of the stored delivered job.
+    try await store.record(
+      characterID: 9, characterName: "Pilot",
+      jobs: [Self.job(id: 1, status: "delivered", completedDate: Self.start).withPlace(Self.place)],
+      seenAt: Self.start.addingTimeInterval(Self.hour))
+    let filled = try #require(try await store.jobs().first)
+    #expect(filled.solarSystemID == 30_000_142)
+    #expect(filled.facilityName == "Fixture Station")
+    #expect(filled.cost == 12)
+    await store.close()
+  }
+
+  @Test
+  func aNewerSchemaStaysUnchanged() async throws {
+    let folder = temporaryFolder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let url = folder.appendingPathComponent("industry/industry-job-history.sqlite")
+    do {
+      let store = try await IndustryJobHistoryStore.open(url: url)
+      try await store.record(
+        characterID: 9, characterName: "Pilot", jobs: [Self.job(id: 1, status: "delivered")],
+        seenAt: Self.start)
+      await store.close()
+    }
+    var handle: OpaquePointer?
+    #expect(sqlite3_open(url.path, &handle) == SQLITE_OK)
+    #expect(sqlite3_exec(handle, "PRAGMA user_version = 8", nil, nil, nil) == SQLITE_OK)
+    sqlite3_close(handle)
+    #expect(throws: IndustryJobHistoryStoreError.unsupportedSchemaVersion(8)) {
+      _ = try IndustryJobHistoryStore(url: url)
+    }
+    #expect(try userVersion(url) == 8)
+  }
+
+  @Test
+  func knownSystemAndFacilityAreNeverReplacedByMissingValues() async throws {
+    try await withStore { store in
+      try await store.record(
+        characterID: 9, characterName: "Pilot",
+        jobs: [Self.job(id: 1, status: "active").withPlace(Self.place)],
+        seenAt: Self.start)
+      // An unresolved place or an empty name in a later sync keeps them.
+      for (offset, job) in [
+        Self.job(id: 1, status: "active"),
+        Self.job(id: 1, status: "active").withFacilityName(""),
+        Self.job(id: 1, status: "delivered", completedDate: Self.start),
+      ].enumerated() {
+        try await store.record(
+          characterID: 9, characterName: "Pilot", jobs: [job],
+          seenAt: Self.start.addingTimeInterval(Self.hour * Double(offset + 1)))
+        let stored = try #require(try await store.jobs().first)
+        #expect(stored.solarSystemID == 30_000_142)
+        #expect(stored.facilityName == "Fixture Station")
+      }
+      // A newly resolved name replaces the older one (renamed structure).
+      try await store.record(
+        characterID: 9, characterName: "Pilot",
+        jobs: [
+          Self.job(id: 1, status: "delivered", completedDate: Self.start).withPlace(
+            MarketOrderPlace(
+              name: "Renamed Station", solarSystemID: 30_000_142, solarSystemName: "Jita"))
+        ],
+        seenAt: Self.start.addingTimeInterval(Self.hour * 5))
+      #expect(try await store.jobs().first?.facilityName == "Renamed Station")
+      #expect(try await store.jobs().first?.status == "delivered")
+    }
+  }
+
+  @Test
+  func inventionValuationsAreStoredWithMaterialValueOnly() async throws {
+    try await withStore { store in
+      let invention = IndustryJobValuation(
+        jobID: 7, regionID: 10_000_002, valuedAt: Self.start, productUnitPrice: nil,
+        productPriceDay: nil, materialValue: 1_250_000, materialsWithoutPrice: 0,
+        materialEfficiency: 0, materialEfficiencySource: .invention,
+        ruleVersion: ProductionJobValuator.ruleVersion, ownMaterialValue: 1_100_000,
+        ownCostMaterialCount: 1)
+      try await store.recordValuations([invention])
+      #expect(try await store.valuations() == [7: invention])
+    }
+  }
+
+  @Test
+  func theSyncTakesFacilityAndSystemFromTheResolvedPlaces() {
+    let station: Int64 = 60_003_760
+    let structure: Int64 = 1_000_000_000_002
+    let jobs = [
+      ESIIndustryJobDTO(
+        activityID: 1, blueprintID: 1, blueprintTypeID: 1_000, endDate: Self.start,
+        facilityID: structure, jobID: 1, runs: 1, status: "active"),
+      // The facility is unknown, the job's station is resolved.
+      ESIIndustryJobDTO(
+        activityID: 1, blueprintID: 2, blueprintTypeID: 1_000, endDate: Self.start,
+        facilityID: 1_000_000_000_009, jobID: 2, runs: 1, stationID: station,
+        status: "active"),
+      ESIIndustryJobDTO(
+        activityID: 1, blueprintID: 3, blueprintTypeID: 1_000, endDate: Self.start,
+        facilityID: 1_000_000_000_010, jobID: 3, runs: 1, status: "active"),
+    ]
+    #expect(
+      CharacterSyncService.facilityLocationIDs(of: jobs)
+        == [structure, 1_000_000_000_009, station, 1_000_000_000_010])
+    let places = [
+      structure: MarketOrderPlace(
+        name: "Fixture Sotiyo", solarSystemID: 30_002_000, solarSystemName: nil),
+      station: Self.place,
+    ]
+    let resolved = CharacterSyncService.jobs(jobs, withPlaces: places)
+    #expect(resolved.map(\.facilityName) == ["Fixture Sotiyo", "Fixture Station", nil])
+    #expect(resolved.map(\.solarSystemID) == [30_002_000, 30_000_142, nil])
+    // The system travels with the stored snapshot of the job.
+    let data = try? JSONEncoder().encode(resolved[0])
+    let decoded = data.flatMap { try? JSONDecoder().decode(ESIIndustryJobDTO.self, from: $0) }
+    #expect(decoded?.solarSystemID == 30_002_000)
+    #expect(decoded?.facilityName == "Fixture Sotiyo")
+  }
+
   // MARK: Helpers
 
   static func job(
@@ -378,6 +537,23 @@ struct IndustryJobHistoryStoreTests {
       throw error
     }
     await store.close()
+  }
+
+  static let place = MarketOrderPlace(
+    name: "Fixture Station", solarSystemID: 30_000_142, solarSystemName: "Jita")
+
+  private func userVersion(_ url: URL) throws -> Int64 {
+    var handle: OpaquePointer?
+    var statement: OpaquePointer?
+    defer {
+      sqlite3_finalize(statement)
+      sqlite3_close(handle)
+    }
+    guard sqlite3_open(url.path, &handle) == SQLITE_OK,
+      sqlite3_prepare_v2(handle, "PRAGMA user_version", -1, &statement, nil) == SQLITE_OK,
+      sqlite3_step(statement) == SQLITE_ROW
+    else { throw IndustryJobHistoryStoreError.database("fixture") }
+    return sqlite3_column_int64(statement, 0)
   }
 
   private func temporaryFolder() -> URL {

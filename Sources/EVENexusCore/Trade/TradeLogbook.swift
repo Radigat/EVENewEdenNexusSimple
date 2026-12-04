@@ -76,6 +76,18 @@ public struct TradeWalletLink: Hashable, Codable, Sendable {
   }
 }
 
+/// A wallet journal booking (contract payment or ISK transfer) a sale
+/// assignment refers to (PRODUKTIONSUEBERSICHT_ESI_PLAN D1).
+public struct TradeWalletJournalLink: Hashable, Codable, Sendable {
+  public let characterID: Int64
+  public let journalID: Int64
+
+  public init(characterID: Int64, journalID: Int64) {
+    self.characterID = characterID
+    self.journalID = journalID
+  }
+}
+
 public struct TradeLogbookSale: Identifiable, Equatable, Sendable {
   public let id: UUID
   public var soldAt: Date

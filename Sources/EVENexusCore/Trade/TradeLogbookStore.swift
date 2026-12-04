@@ -6,13 +6,28 @@ public enum TradeLogbookStoreError: Error, Equatable, Sendable {
   case invalidRow
   /// The file was written by a newer app version; it is left untouched.
   case unsupportedSchemaVersion(Int)
+  /// A job ID, manual value or production sale that cannot be stored.
+  case invalidProductionValue
+  /// A stored production sale never changes; its ID is already taken.
+  case productionSaleAlreadyStored(UUID)
+  /// „Lösen“ or „Keine Produktion“ excluded the wallet booking from the
+  /// automatic assignment.
+  case productionSaleExcluded(UUID)
+  /// The wallet booking is not stored (or is no sale of that kind).
+  case walletReferenceUnknown(ProductionSaleReference)
+  /// Logbook, production overview and archive receipts together would use
+  /// more units than the wallet booking has.
+  case walletReferenceOverused(ProductionSaleReference)
 }
 
 /// Purchase logbook of the Trade area in its own SQLite file
 /// (`dataRoot/trade/trade-logbook.sqlite`, HANDEL_PLAN P5). It never touches
-/// the SwiftData store or its migration chain.
+/// the SwiftData store or its migration chain. Schema 5
+/// (PRODUKTIONSUEBERSICHT_ESI_PLAN D1) adds the usages, manual values and
+/// sale assignments of the production overview from ESI jobs, so the shared
+/// first-in-first-out matching with the logbook writes in one file.
 public actor TradeLogbookStore {
-  public static let schemaVersion = 4
+  public static let schemaVersion = 5
 
   private let database: TradeLogbookSQLiteDatabase
 
@@ -440,6 +455,53 @@ public actor TradeLogbookStore {
         )
       }
     }
+    if version < 5 {
+      // PRODUKTIONSUEBERSICHT_ESI_PLAN D1: new tables only, no ALTER.
+      try database.transaction {
+        try database.execute(
+          """
+          CREATE TABLE IF NOT EXISTS production_job_settings (
+            job_id INTEGER PRIMARY KEY,
+            usage TEXT,
+            planned_unit_price REAL,
+            logistics_cost_total REAL,
+            alliance_fee_rate REAL,
+            updated_at REAL NOT NULL
+          );
+          CREATE TABLE IF NOT EXISTS production_job_sales (
+            id TEXT PRIMARY KEY,
+            job_id INTEGER NOT NULL,
+            source TEXT NOT NULL,
+            character_id INTEGER,
+            reference_id INTEGER,
+            contract_id INTEGER,
+            sold_at REAL NOT NULL,
+            quantity INTEGER NOT NULL CHECK (quantity > 0),
+            gross_amount REAL NOT NULL,
+            sales_tax_paid REAL,
+            broker_fee REAL,
+            contract_fee REAL,
+            kind TEXT,
+            kind_source TEXT,
+            assignment TEXT NOT NULL,
+            created_at REAL NOT NULL
+          );
+          CREATE INDEX IF NOT EXISTS idx_production_job_sales_job
+            ON production_job_sales(job_id);
+          CREATE INDEX IF NOT EXISTS idx_production_job_sales_reference
+            ON production_job_sales(source, character_id, reference_id);
+          CREATE TABLE IF NOT EXISTS production_sale_exclusions (
+            source TEXT NOT NULL,
+            character_id INTEGER NOT NULL,
+            reference_id INTEGER NOT NULL,
+            created_at REAL NOT NULL,
+            PRIMARY KEY (source, character_id, reference_id)
+          );
+          PRAGMA user_version = 5;
+          """
+        )
+      }
+    }
   }
 }
 
@@ -824,6 +886,440 @@ extension TradeLogbookStore {
         [.integer(characterID)]
       ).first?.int64("n") ?? 0
     )
+  }
+}
+
+// MARK: Production overview from ESI jobs (PRODUKTIONSUEBERSICHT_ESI_PLAN P2)
+
+/// Units of wallet bookings the receipts of the planner archive
+/// („Verkaufsbelege“, SwiftData) use. The store cannot read them itself; the
+/// caller hands them over for the double-use check.
+public struct ProductionSaleArchiveUsage: Equatable, Sendable {
+  public var market: [TradeWalletLink: Int64]
+  public var journal: [TradeWalletJournalLink: Int64]
+
+  public init(
+    market: [TradeWalletLink: Int64] = [:],
+    journal: [TradeWalletJournalLink: Int64] = [:]
+  ) {
+    self.market = market
+    self.journal = journal
+  }
+}
+
+extension TradeLogbookStore {
+  /// Setting key of the overview start date (plan C6).
+  public static let productionOverviewStartKey = "production-overview-start"
+
+  /// Manual usages and values by job ID; jobs without a row use the
+  /// suggestion and the documented defaults.
+  public func productionJobSettings() throws -> [Int64: ProductionJobSettings] {
+    var result: [Int64: ProductionJobSettings] = [:]
+    for row in try database.query("SELECT * FROM production_job_settings ORDER BY job_id") {
+      guard let jobID = row.int64("job_id") else { throw TradeLogbookStoreError.invalidRow }
+      var usage: ProductionJobUsage?
+      if let raw = row.string("usage") {
+        guard let parsed = ProductionJobUsage(storageValue: raw)
+        else { throw TradeLogbookStoreError.invalidRow }
+        usage = parsed
+      }
+      result[jobID] = ProductionJobSettings(
+        jobID: jobID,
+        usage: usage,
+        plannedUnitPrice: row.double("planned_unit_price"),
+        logisticsCostTotal: row.double("logistics_cost_total"),
+        allianceFeeRate: row.double("alliance_fee_rate")
+      )
+    }
+    return result
+  }
+
+  /// Sets the manual usage of many jobs in one transaction (bulk assignment
+  /// like the logbook); `nil` deletes the manual choice („Vorschlag
+  /// wiederherstellen“). A manually chosen „Nicht festgelegt“ is a value of
+  /// its own and stays.
+  public func setProductionJobUsage(
+    _ usage: ProductionJobUsage?,
+    jobIDs: [Int64],
+    at now: Date = .now
+  ) throws {
+    try setProductionJobColumn(
+      "usage", usage.map { .text($0.storageValue) } ?? .null, jobIDs: jobIDs, at: now)
+  }
+
+  /// Manual planned sale price per unit; `nil` = best sell at the target hub.
+  public func setProductionJobPlannedUnitPrice(
+    _ price: Double?, jobID: Int64, at now: Date = .now
+  ) throws {
+    guard price.map({ $0.isFinite && $0 >= 0 }) ?? true
+    else { throw TradeLogbookStoreError.invalidProductionValue }
+    try setProductionJobColumn("planned_unit_price", .optional(price), jobIDs: [jobID], at: now)
+  }
+
+  /// Manual logistics cost of the whole job; `nil` = route estimate.
+  public func setProductionJobLogisticsCost(
+    _ cost: Double?, jobID: Int64, at now: Date = .now
+  ) throws {
+    guard cost.map({ $0.isFinite && $0 >= 0 }) ?? true
+    else { throw TradeLogbookStoreError.invalidProductionValue }
+    try setProductionJobColumn("logistics_cost_total", .optional(cost), jobIDs: [jobID], at: now)
+  }
+
+  /// Alliance fee rate of the row (0 ≤ rate < 1); `nil` = the 0 % default.
+  public func setProductionJobAllianceFeeRate(
+    _ rate: Double?, jobID: Int64, at now: Date = .now
+  ) throws {
+    guard rate.map({ $0.isFinite && $0 >= 0 && $0 < 1 }) ?? true
+    else { throw TradeLogbookStoreError.invalidProductionValue }
+    try setProductionJobColumn("alliance_fee_rate", .optional(rate), jobIDs: [jobID], at: now)
+  }
+
+  /// Every assigned production sale, oldest first.
+  public func productionJobSales() throws -> [ProductionJobSale] {
+    try database.query("SELECT * FROM production_job_sales ORDER BY sold_at, id").map { row in
+      guard let id = row.string("id").flatMap(UUID.init(uuidString:)),
+        let jobID = row.int64("job_id"),
+        let source = row.string("source").flatMap(ProductionJobSaleSource.init(rawValue:)),
+        let soldAt = row.double("sold_at"),
+        let quantity = row.int64("quantity"),
+        let gross = row.double("gross_amount"),
+        let assignment = row.string("assignment")
+          .flatMap(ProductionJobSaleAssignment.init(rawValue:))
+      else { throw TradeLogbookStoreError.invalidRow }
+      return ProductionJobSale(
+        id: id,
+        jobID: jobID,
+        source: source,
+        characterID: row.int64("character_id"),
+        referenceID: row.int64("reference_id"),
+        contractID: row.int64("contract_id"),
+        soldAt: Date(timeIntervalSince1970: soldAt),
+        quantity: quantity,
+        grossAmount: gross,
+        salesTaxPaid: row.double("sales_tax_paid"),
+        brokerFee: row.double("broker_fee"),
+        contractFee: row.double("contract_fee"),
+        kind: row.string("kind").flatMap(TradeSaleKind.init(rawValue:)),
+        kindSource: row.string("kind_source").flatMap(TradeValueSource.init(rawValue:)),
+        assignment: assignment
+      )
+    }
+  }
+
+  /// Stores one assignment made by hand: a wallet sale from „Nicht
+  /// zugeordnete Verkäufe“ or a sale entered by hand. The same double-use
+  /// check as the automatic matching applies.
+  public func saveManualProductionSale(
+    _ sale: ProductionJobSale,
+    archiveUsage: ProductionSaleArchiveUsage,
+    at now: Date = .now
+  ) throws {
+    guard sale.assignment == .manual, sale.isValid
+    else { throw TradeLogbookStoreError.invalidProductionValue }
+    try database.transaction {
+      try insertProductionSales([sale], at: now)
+      try checkWalletUsage(entries: [], sales: [sale], archiveUsage: archiveUsage)
+    }
+  }
+
+  /// „Lösen“: removes the assignment and excludes its wallet booking from
+  /// the automatic assignment, so the next matching does not take it again.
+  /// Returns `false` when no such sale is stored.
+  @discardableResult
+  public func releaseProductionSale(id: UUID, at now: Date = .now) throws -> Bool {
+    var released = false
+    try database.transaction {
+      guard
+        let row = try database.query(
+          "SELECT * FROM production_job_sales WHERE id = ?", [.text(id.uuidString)]
+        ).first
+      else { return }
+      try database.run("DELETE FROM production_job_sales WHERE id = ?", [.text(id.uuidString)])
+      released = true
+      if let source = row.string("source").flatMap(ProductionJobSaleSource.init(rawValue:)),
+        source != .manual,
+        let characterID = row.int64("character_id"),
+        let referenceID = row.int64("reference_id")
+      {
+        try insertExclusion(
+          ProductionSaleReference(
+            source: source, characterID: characterID, referenceID: referenceID),
+          at: now)
+      }
+    }
+    return released
+  }
+
+  /// „Keine Produktion“: excludes a wallet booking from the automatic
+  /// assignment without assigning it.
+  public func excludeFromProductionAssignment(
+    _ reference: ProductionSaleReference, at now: Date = .now
+  ) throws {
+    guard reference.source != .manual else {
+      throw TradeLogbookStoreError.invalidProductionValue
+    }
+    try database.transaction { try insertExclusion(reference, at: now) }
+  }
+
+  /// Wallet bookings the automatic assignment never takes.
+  public func productionSaleExclusions() throws -> Set<ProductionSaleReference> {
+    Set(
+      try database.query("SELECT * FROM production_sale_exclusions").map { row in
+        guard let source = row.string("source").flatMap(ProductionJobSaleSource.init(rawValue:)),
+          let characterID = row.int64("character_id"),
+          let referenceID = row.int64("reference_id")
+        else { throw TradeLogbookStoreError.invalidRow }
+        return ProductionSaleReference(
+          source: source, characterID: characterID, referenceID: referenceID)
+      })
+  }
+
+  /// Jobs started before this date are kept but not shown (plan C6); the
+  /// default is 20.11.2026 00:00 UTC.
+  public func productionOverviewStartDate() throws -> Date {
+    guard let stored = try setting(Self.productionOverviewStartKey).flatMap(Double.init),
+      stored.isFinite
+    else { return ProductionJobOverview.defaultStartDate }
+    return Date(timeIntervalSince1970: stored)
+  }
+
+  /// `nil` restores the default.
+  public func setProductionOverviewStartDate(_ date: Date?) throws {
+    guard date.map({ $0.timeIntervalSince1970.isFinite }) ?? true
+    else { throw TradeLogbookStoreError.invalidProductionValue }
+    try setSetting(
+      Self.productionOverviewStartKey,
+      value: date.map { String($0.timeIntervalSince1970) })
+  }
+
+  /// Writes one matching run all or nothing: the changed logbook entries
+  /// and the new automatic production sales. Fails without writing when an
+  /// entry or sale is invalid, a sale ID is taken, an automatic sale uses an
+  /// excluded booking, or logbook, production and archive together would
+  /// use more units of a wallet booking than it has (plan D1).
+  public func applyReconciliation(
+    changedEntries: [TradeLogbookEntry],
+    productionSales: [ProductionJobSale],
+    archiveUsage: ProductionSaleArchiveUsage,
+    at now: Date = .now
+  ) throws {
+    for entry in changedEntries { try entry.validate() }
+    for sale in productionSales where !sale.isValid {
+      throw TradeLogbookStoreError.invalidProductionValue
+    }
+    guard !changedEntries.isEmpty || !productionSales.isEmpty else { return }
+    try database.transaction {
+      for entry in changedEntries { try write(entry) }
+      let excluded = try productionSaleExclusions()
+      for sale in productionSales where sale.assignment == .fifo {
+        if let reference = sale.reference, excluded.contains(reference) {
+          throw TradeLogbookStoreError.productionSaleExcluded(sale.id)
+        }
+      }
+      try insertProductionSales(productionSales, at: now)
+      try checkWalletUsage(
+        entries: changedEntries, sales: productionSales, archiveUsage: archiveUsage)
+    }
+  }
+
+  private func setProductionJobColumn(
+    _ column: String,
+    _ value: TradeLogbookSQLiteValue,
+    jobIDs: [Int64],
+    at now: Date
+  ) throws {
+    guard jobIDs.allSatisfy({ $0 > 0 }) else {
+      throw TradeLogbookStoreError.invalidProductionValue
+    }
+    guard !jobIDs.isEmpty else { return }
+    try database.transaction {
+      for jobID in Set(jobIDs).sorted() {
+        try database.run(
+          """
+          INSERT INTO production_job_settings (job_id, \(column), updated_at)
+          VALUES (?, ?, ?)
+          ON CONFLICT(job_id) DO UPDATE SET
+            \(column) = excluded.\(column),
+            updated_at = excluded.updated_at
+          """,
+          [.integer(jobID), value, .real(now.timeIntervalSince1970)]
+        )
+        // A row without any manual value is the same as no row.
+        try database.run(
+          """
+          DELETE FROM production_job_settings
+          WHERE job_id = ? AND usage IS NULL AND planned_unit_price IS NULL
+            AND logistics_cost_total IS NULL AND alliance_fee_rate IS NULL
+          """,
+          [.integer(jobID)]
+        )
+      }
+    }
+  }
+
+  private func insertProductionSales(_ sales: [ProductionJobSale], at now: Date) throws {
+    for sale in sales {
+      let taken = try database.query(
+        "SELECT 1 AS taken FROM production_job_sales WHERE id = ?", [.text(sale.id.uuidString)])
+      guard taken.isEmpty else {
+        throw TradeLogbookStoreError.productionSaleAlreadyStored(sale.id)
+      }
+      try database.run(
+        """
+        INSERT INTO production_job_sales (
+          id, job_id, source, character_id, reference_id, contract_id,
+          sold_at, quantity, gross_amount, sales_tax_paid, broker_fee,
+          contract_fee, kind, kind_source, assignment, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        [
+          .text(sale.id.uuidString),
+          .integer(sale.jobID),
+          .text(sale.source.rawValue),
+          sale.characterID.map { .integer($0) } ?? .null,
+          sale.referenceID.map { .integer($0) } ?? .null,
+          sale.contractID.map { .integer($0) } ?? .null,
+          .real(sale.soldAt.timeIntervalSince1970),
+          .integer(sale.quantity),
+          .real(sale.grossAmount),
+          .optional(sale.salesTaxPaid),
+          .optional(sale.brokerFee),
+          .optional(sale.contractFee),
+          .optionalText(sale.kind?.rawValue),
+          .optionalText(sale.kindSource?.rawValue),
+          .text(sale.assignment.rawValue),
+          .real(now.timeIntervalSince1970),
+        ]
+      )
+    }
+  }
+
+  private func insertExclusion(_ reference: ProductionSaleReference, at now: Date) throws {
+    try database.run(
+      """
+      INSERT INTO production_sale_exclusions (source, character_id, reference_id, created_at)
+      VALUES (?, ?, ?, ?)
+      ON CONFLICT(source, character_id, reference_id) DO NOTHING
+      """,
+      [
+        .text(reference.source.rawValue),
+        .integer(reference.characterID),
+        .integer(reference.referenceID),
+        .real(now.timeIntervalSince1970),
+      ]
+    )
+  }
+
+  /// Double-use check after writing, inside the same transaction. Market
+  /// sales: every touched transaction with a production sale must be a
+  /// stored sell transaction, and logbook, production and archive together
+  /// use at most its quantity; a transaction only the logbook uses keeps
+  /// the previous rules. Contracts: a stored `contract_price` booking; with
+  /// stored item lines, production and archive together use at most the
+  /// included quantity. Transfers: a stored `player_donation` booking; they
+  /// carry no units.
+  private func checkWalletUsage(
+    entries: [TradeLogbookEntry],
+    sales: [ProductionJobSale],
+    archiveUsage: ProductionSaleArchiveUsage
+  ) throws {
+    var marketLinks = Set(entries.flatMap { $0.sales.compactMap(\.walletLink) })
+    var journalReferences: Set<ProductionSaleReference> = []
+    for sale in sales {
+      guard let reference = sale.reference else { continue }
+      switch sale.source {
+      case .market:
+        marketLinks.insert(
+          TradeWalletLink(
+            characterID: reference.characterID, transactionID: reference.referenceID))
+      case .contract, .transfer:
+        journalReferences.insert(reference)
+      case .manual:
+        continue
+      }
+    }
+    for link in marketLinks.sorted(by: { ($0.characterID, $0.transactionID) < ($1.characterID, $1.transactionID) }) {
+      let reference = ProductionSaleReference(
+        source: .market, characterID: link.characterID, referenceID: link.transactionID)
+      let production = try productionQuantity(reference)
+      guard production > 0 else { continue }
+      guard
+        let transaction = try database.query(
+          """
+          SELECT quantity, is_buy FROM wallet_transactions
+          WHERE character_id = ? AND transaction_id = ?
+          """,
+          [.integer(link.characterID), .integer(link.transactionID)]
+        ).first,
+        let quantity = transaction.int64("quantity"),
+        transaction.int64("is_buy") == 0
+      else { throw TradeLogbookStoreError.walletReferenceUnknown(reference) }
+      let logbook =
+        try database.query(
+          """
+          SELECT COALESCE(SUM(quantity), 0) AS used FROM trade_sales
+          WHERE wallet_character_id = ? AND wallet_transaction_id = ?
+          """,
+          [.integer(link.characterID), .integer(link.transactionID)]
+        ).first?.int64("used") ?? 0
+      let used = logbook + production + archiveUsage.market[link, default: 0]
+      guard used <= quantity else {
+        throw TradeLogbookStoreError.walletReferenceOverused(reference)
+      }
+    }
+    for reference in journalReferences.sorted(by: {
+      ($0.source.rawValue, $0.characterID, $0.referenceID)
+        < ($1.source.rawValue, $1.characterID, $1.referenceID)
+    }) {
+      guard
+        let journal = try database.query(
+          """
+          SELECT ref_type, context_id, context_id_type FROM wallet_journal
+          WHERE character_id = ? AND journal_id = ?
+          """,
+          [.integer(reference.characterID), .integer(reference.referenceID)]
+        ).first,
+        journal.string("ref_type")
+          == (reference.source == .contract ? "contract_price" : "player_donation")
+      else { throw TradeLogbookStoreError.walletReferenceUnknown(reference) }
+      guard reference.source == .contract else { continue }
+      let contractID =
+        sales.first(where: { $0.reference == reference })?.contractID
+        ?? (journal.string("context_id_type") == "contract_id"
+          ? journal.int64("context_id") : nil)
+      guard let contractID else { continue }
+      let items = try database.query(
+        """
+        SELECT COUNT(*) AS lines, COALESCE(SUM(quantity), 0) AS included
+        FROM wallet_contract_items
+        WHERE character_id = ? AND contract_id = ? AND is_included = 1
+        """,
+        [.integer(reference.characterID), .integer(contractID)]
+      ).first
+      guard let lines = items?.int64("lines"), lines > 0,
+        let included = items?.int64("included")
+      else { continue }
+      let link = TradeWalletJournalLink(
+        characterID: reference.characterID, journalID: reference.referenceID)
+      let used = try productionQuantity(reference) + archiveUsage.journal[link, default: 0]
+      guard used <= included else {
+        throw TradeLogbookStoreError.walletReferenceOverused(reference)
+      }
+    }
+  }
+
+  private func productionQuantity(_ reference: ProductionSaleReference) throws -> Int64 {
+    try database.query(
+      """
+      SELECT COALESCE(SUM(quantity), 0) AS used FROM production_job_sales
+      WHERE source = ? AND character_id = ? AND reference_id = ?
+      """,
+      [
+        .text(reference.source.rawValue),
+        .integer(reference.characterID),
+        .integer(reference.referenceID),
+      ]
+    ).first?.int64("used") ?? 0
   }
 }
 

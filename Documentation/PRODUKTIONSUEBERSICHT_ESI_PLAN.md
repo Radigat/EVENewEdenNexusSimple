@@ -1,9 +1,9 @@
 # Plan: Produktionsübersicht aus ESI-Industriejobs
 
-Stand: 03.12.2026 · Status: **P1 implementiert und automatisch geprüft**
-(Rechenkern ohne Speicher, Laufzeit und UI; in der App noch nicht sichtbar).
-P2–P7 geplant; umgesetzt wird nur über die Prompts in Abschnitt H, einzeln und
-in der Reihenfolge aus Abschnitt G.
+Stand: 04.12.2026 · Status: **P1 und P2 implementiert und automatisch
+geprüft** (Rechenkern und Speicher ohne Laufzeit und UI; in der App noch nicht
+sichtbar). P3–P7 geplant; umgesetzt wird nur über die Prompts in Abschnitt H,
+einzeln und in der Reihenfolge aus Abschnitt G.
 
 Die Produktionsübersicht zeigt heute nur Zeilen, die „Produktion erfassen“ im
 Planer schreibt. Der Eigentümer möchte dort stattdessen die echten
@@ -284,7 +284,7 @@ Schema 5 nicht mehr öffnen.
 ## F. Checkliste
 
 - [x] P1 Kernmodell (03.12.2026, `ProductionJobOverview.swift`, 22 Tests)
-- [ ] P2 Speicher
+- [x] P2 Speicher (04.12.2026, Logbuch Schema 5, Jobhistorie Schema 7, 17 Tests)
 - [ ] P3 Gemeinsames FIFO und Verkaufsbelege
 - [ ] P4 Laufzeit
 - [ ] P5 Oberfläche

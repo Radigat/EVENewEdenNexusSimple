@@ -388,6 +388,21 @@ public enum ProductionJobSaleSource: String, CaseIterable, Hashable, Sendable {
   case manual
 }
 
+/// A wallet booking a production sale refers to: transaction ID for a
+/// market sale, journal ID for a contract or an ISK transfer. „Lösen“ and
+/// „Keine Produktion“ exclude it from the automatic assignment.
+public struct ProductionSaleReference: Hashable, Sendable {
+  public let source: ProductionJobSaleSource
+  public let characterID: Int64
+  public let referenceID: Int64
+
+  public init(source: ProductionJobSaleSource, characterID: Int64, referenceID: Int64) {
+    self.source = source
+    self.characterID = characterID
+    self.referenceID = referenceID
+  }
+}
+
 /// How an assignment came about.
 public enum ProductionJobSaleAssignment: String, Hashable, Sendable {
   case fifo
@@ -415,6 +430,10 @@ public struct ProductionJobSale: Identifiable, Hashable, Sendable {
   public let brokerFee: Double?
   /// Contract fee attributable to the contract; `nil` = none attributable.
   public let contractFee: Double?
+  /// Order type of a market sale (own sell order or sale into a buy order)
+  /// and how it was obtained; `nil` for other sources or when unknown.
+  public let kind: TradeSaleKind?
+  public let kindSource: TradeValueSource?
   public let assignment: ProductionJobSaleAssignment
 
   public init(
@@ -430,6 +449,8 @@ public struct ProductionJobSale: Identifiable, Hashable, Sendable {
     salesTaxPaid: Double? = nil,
     brokerFee: Double? = nil,
     contractFee: Double? = nil,
+    kind: TradeSaleKind? = nil,
+    kindSource: TradeValueSource? = nil,
     assignment: ProductionJobSaleAssignment
   ) {
     self.id = id
@@ -444,7 +465,37 @@ public struct ProductionJobSale: Identifiable, Hashable, Sendable {
     self.salesTaxPaid = salesTaxPaid
     self.brokerFee = brokerFee
     self.contractFee = contractFee
+    self.kind = kind
+    self.kindSource = kindSource
     self.assignment = assignment
+  }
+
+  /// The wallet booking this sale uses; `nil` for a sale entered by hand.
+  public var reference: ProductionSaleReference? {
+    guard source != .manual, let characterID, let referenceID else { return nil }
+    return ProductionSaleReference(
+      source: source, characterID: characterID, referenceID: referenceID)
+  }
+
+  /// Storable (plan D1): a positive job ID and quantity, finite non-negative
+  /// amounts, a wallet reference for market, contract and transfer and none
+  /// for a sale entered by hand; the automatic assignment only takes market
+  /// sales and single-type contracts.
+  public var isValid: Bool {
+    guard jobID > 0, quantity > 0, soldAt.timeIntervalSince1970.isFinite,
+      grossAmount.isFinite, grossAmount >= 0
+    else { return false }
+    for value in [salesTaxPaid, brokerFee, contractFee] {
+      if let value, !value.isFinite || value < 0 { return false }
+    }
+    switch source {
+    case .market, .contract, .transfer:
+      guard reference != nil else { return false }
+    case .manual:
+      guard characterID == nil, referenceID == nil, contractID == nil else { return false }
+    }
+    if assignment == .fifo, source != .market, source != .contract { return false }
+    return true
   }
 
   /// Net proceeds (plan C4): market = gross − sales tax (journal share,
@@ -1061,7 +1112,7 @@ public enum ProductionJobOverview {
         switch valuation.materialEfficiencySource {
         case .blueprint: return .known(valuation.materialEfficiency)
         case .preset: return .preset(valuation.materialEfficiency)
-        case .reaction: return .notApplicable
+        case .reaction, .invention: return .notApplicable
         }
       }
       if let blueprint { return .known(blueprint.materialEfficiency) }

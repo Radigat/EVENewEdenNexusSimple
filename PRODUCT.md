@@ -39,7 +39,7 @@ Charaktere und ordnet sie mit einem Klick einer Produktion zu; ohne Bestätigung
   ESI-Buchungstext); ohne erkennbaren Absender steht „Absender unbekannt“.
 - **Vertragsinhalt:** Bei der Charaktersynchronisierung lädt die App die Item-Zeilen der Verträge,
   für die in den letzten 30 Tagen ein `contract_price`-Eingang gebucht wurde, höchstens 50 je
-  Charakter, und speichert sie im Handelslogbuch (Schema 4).
+  Charakter, und speichert sie im Handelslogbuch (seit Schema 4).
 - **Zugeordnet / Zurücknehmen:** Jede Zuordnung lässt sich zurücknehmen. Ohne verbleibende Zuordnung
   endet der Belegmodus der Produktion und ihre gesicherten manuellen Verkaufswerte gelten wieder;
   ein Beleg ohne Zuordnung wird dabei entfernt.
@@ -1187,6 +1187,19 @@ SwiftData-Datenbank bleibt unberührt.
   einschließlich SQLite-Snapshots sichert.
 - Eine Datei einer neueren App-Version wird nicht geöffnet und nicht
   verändert.
+- **Schema 5** (03.12.2026) legt zusätzlich die Tabellen der geplanten
+  Produktionsübersicht aus ESI-Jobs an. Die App zeigt und nutzt sie noch
+  nicht; Regeln und Stand stehen im
+  [Plan](Documentation/PRODUKTIONSUEBERSICHT_ESI_PLAN.md), Abschnitt D1.
+  - Inhalt: Verwendung, Plan-VK, Logistik und Allianzgebühr je Job, die
+    einem Job zugeordneten Verkäufe, die von der Automatik ausgeschlossenen
+    Wallet-Buchungen und das Startdatum der Übersicht (Vorgabe 20.11.2026).
+  - Einträge, Wallet-Daten und Vertragspositionen bleiben bei der Migration
+    unverändert. Ältere App-Stände öffnen die Datei danach nicht mehr.
+  - Ein Abgleich schreibt Logbuch und Produktionsverkäufe ganz oder gar
+    nicht. Er scheitert ohne Änderung, wenn Logbuch, Produktionsübersicht und
+    Verkaufsbelege zusammen mehr Units einer Wallet-Buchung nutzen würden,
+    als sie hat.
 
 - **Eintrag:**
   - Gegenstand, Kaufzeitpunkt, Menge, Preis je Einheit (ohne Broker),
@@ -3190,11 +3203,19 @@ noch vom Eigentümer abgenommen. Die Eigentümerentscheide stehen in
 - **Erfassung:** Jeder Charakter-Sync (Startabruf, Dashboard, Sync und Sync all
   in der Charakterliste, Verbinden eines Charakters) übergibt alle gelieferten
   Jobs an die eigene Datei `industry/industry-job-history.sqlite` im
-  Datenordner (Schema 6: mit Jobkosten, Blueprint-ID und Anlage, den
-  eingefrorenen Bewertungen samt Regel-Version, Materialwert zu Eigenkosten und
-  Struktur-Multiplikator und den eingefrorenen BPC-Kosten samt Quelle und
-  Regel-Version). Ein Job wird über seine Job-ID genau einmal geführt und bei
-  jedem Abruf aktualisiert; gelöscht wird nichts.
+  Datenordner (Schema 7: mit Jobkosten, Blueprint-ID, Anlage samt Anlagenname
+  und Sonnensystem, den eingefrorenen Bewertungen samt Regel-Version,
+  Materialwert zu Eigenkosten und Struktur-Multiplikator und den
+  eingefrorenen BPC-Kosten samt Quelle und Regel-Version). Ein Job wird über
+  seine Job-ID genau einmal geführt und bei jedem Abruf aktualisiert;
+  gelöscht wird nichts.
+  - Anlagenname und System löst der Sync wie bei den Marktaufträgen auf
+    (NPC-Station oder Struktur mit Andockrecht). Ein bekannter Wert wird nie
+    durch einen fehlenden ersetzt; ein neu aufgelöster Name ersetzt den
+    alten. Ältere Jobs bekommen beide Werte beim nächsten Sync, solange ESI
+    sie noch liefert, sonst bleiben sie unbekannt.
+  - Bewertungen können auch zu Erfindungsjobs gehören (nur Materialwert).
+    Die Statistik nutzt sie nicht.
   - Endstatus (`delivered`, `cancelled`, `reverted`) werden nie durch einen
     laufenden Stand überschrieben, ein neuerer laufender Stand nie durch einen
     älteren. Erfolgreiche Runs und das Fertigstellungsdatum werden nie durch

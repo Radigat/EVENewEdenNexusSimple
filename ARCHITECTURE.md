@@ -579,6 +579,20 @@ refused untouched.
     callers with SwiftData access to the active Planner plans run it
     (`CharacterBatchSynchronizer`, `TradeLogbookView`), so manufacturing
     purchases are never imported as trade by mistake.
+- Schema 4 adds the journal party IDs and `wallet_contract_items`
+  (production sale receipts).
+- Schema 5 (PRODUKTIONSUEBERSICHT_ESI_PLAN D1) adds new tables only:
+  `production_job_settings` (manual usage, planned price, logistics and
+  alliance fee per ESI job), `production_job_sales` (assignments, never
+  changed once stored) and `production_sale_exclusions`, plus the setting
+  `production-overview-start`. The shared FIFO with the logbook therefore
+  writes in one file: `applyReconciliation` stores changed logbook entries
+  and new production sales in one transaction and rolls back when an entry
+  or sale is invalid, an automatic sale uses an excluded booking, or
+  logbook, production and the SwiftData archive receipts
+  (`ProductionSaleArchiveUsage`, handed in by the caller) together use more
+  units of a market transaction or contract than it has. Transfers carry no
+  units and are only checked for existence. Not used by the app yet (P3–P5).
 - `RuntimeState` opens the store lazily (`loadTradeLogbook`) and publishes
   the entries.
 - `TradeLogbookView` and the Trade row action write through
@@ -604,19 +618,26 @@ Market orders (owner request 30.11.2026, PRODUCT.md section
 Production statistics (owner order 28.11.2026, PRODUCT.md section
 „Produktionsstatistik“):
 - **Storage:** `IndustryJobHistoryStore` is a sidecar SQLite actor at
-  `dataRoot/industry/industry-job-history.sqlite` (schema 4, `PRAGMA
+  `dataRoot/industry/industry-job-history.sqlite` (schema 7, `PRAGMA
   user_version`, newer versions refused untouched; schema 2 adds `cost`,
   `blueprint_id` and `job_valuations`, schema 3 the insert-only table
   `job_blueprint_copy_costs`, schema 4 `job_valuations.rule_version`, schema
   5 `own_material_value` and `own_cost_material_count`, schema 6
   `industry_jobs.facility_id`, `material_multiplier(_source)` and the
-  `cost_source`/`rule_version` of blueprint copy costs; valuations and copy
-  costs are only replaced by ones of a newer rule). It reuses the
+  `cost_source`/`rule_version` of blueprint copy costs, schema 7
+  `industry_jobs.solar_system_id` and `facility_name`; valuations and copy
+  costs are only replaced by ones of a newer rule, and a valuation may
+  belong to an invention job with `material_efficiency_source = invention`).
+  `CharacterSyncService` resolves every job's facility and its system
+  through `MarketOrderLocationService` and passes them on
+  `ESIIndustryJobDTO` (`facility_name`, `solar_system_id`, both optional in
+  stored snapshots). It reuses the
   `TradeLogbookStore` SQLite access and maps its errors. One row per ESI job
   ID; `record` is an idempotent upsert that never deletes, never replaces a
   terminal state (`delivered`, `cancelled`, `reverted`) with a running one,
   never replaces a newer running state with an older observation and never
-  replaces `successful_runs` or `completed_date` with `NULL`.
+  replaces `successful_runs`, `completed_date`, `solar_system_id` or
+  `facility_name` with `NULL`.
   Only ESI facts are stored.
 - **Core:** `ProductionStatistics.result` is pure: delivered jobs only,
   character and period filters, one `ProductionStatisticsRow` per category and
