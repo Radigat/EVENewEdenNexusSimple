@@ -59,20 +59,6 @@ enum PlannerPersistenceError: LocalizedError {
 @MainActor
 enum PlannerPersistenceController {
   static let draftKey = "primary"
-  static let recentProductionLimit = 5
-
-  static func recentProductionOverviewDescriptor()
-    -> FetchDescriptor<StoredProductionOverviewRow>
-  {
-    var descriptor = FetchDescriptor<StoredProductionOverviewRow>(
-      sortBy: [
-        SortDescriptor(\.recordedAt, order: .reverse),
-        SortDescriptor(\.id),
-      ]
-    )
-    descriptor.fetchLimit = recentProductionLimit
-    return descriptor
-  }
 
   static func restore(
     draft: StoredPlannerDraft?,

@@ -118,7 +118,7 @@ struct PlannerPersistencePerformanceTests {
   }
 
   @Test
-  func recentAndPagedQueriesKeepTheirConfiguredBounds() throws {
+  func pagedQueriesKeepTheirConfiguredBounds() throws {
     let container = try makeContainer()
     let context = ModelContext(container)
     for sequenceNumber in 1...205 {
@@ -126,17 +126,12 @@ struct PlannerPersistencePerformanceTests {
     }
     try context.save()
 
-    let recent = try context.fetch(
-      PlannerPersistenceController.recentProductionOverviewDescriptor()
-    )
     let secondPage = try ProductionOverviewHistoryPager.load(
       requestedPageIndex: 1,
       pageSize: 100,
       in: context
     )
 
-    #expect(recent.count == 5)
-    #expect(recent.map(\.sequenceNumber) == [205, 204, 203, 202, 201])
     #expect(secondPage.totalRowCount == 205)
     #expect(secondPage.rows.count == 100)
     #expect(secondPage.rows.first?.sequenceNumber == 101)

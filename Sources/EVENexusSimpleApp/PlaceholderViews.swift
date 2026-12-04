@@ -190,8 +190,6 @@ struct PlannerView: View {
       $0.key == "primary"
     })
   private var plannerDrafts: [StoredPlannerDraft]
-  @Query
-  private var productionOverviewRows: [StoredProductionOverviewRow]
   @Query(sort: \StoredCharacter.characterName)
   private var storedCharacters: [StoredCharacter]
   @Query(sort: \StoredStockTarget.typeName)
@@ -324,11 +322,6 @@ struct PlannerView: View {
     store: AppDefaults.store
   )
   private var isCompressedOreRefiningExpanded = false
-  @AppStorage(
-    "planner.disclosure.recent-productions",
-    store: AppDefaults.store
-  )
-  private var isRecentProductionsExpanded = false
   @State private var procurementPreferences: [Int64: MaterialProcurementPreference] = [:]
   @State private var jobSplitting = IndustryJobSplitting()
   /// Per-plan logistics charge mode; `nil` follows the logistics settings
@@ -377,9 +370,6 @@ struct PlannerView: View {
     self.onOpenDataSettings = onOpenDataSettings
     _featureState = ObservedObject(
       wrappedValue: runtime.plannerFeatureState
-    )
-    _productionOverviewRows = Query(
-      PlannerPersistenceController.recentProductionOverviewDescriptor()
     )
   }
 
@@ -482,13 +472,6 @@ struct PlannerView: View {
             current: currentPlannerStep,
             access: plannerStepAccess,
             onSelect: { plannerStep = $0 }
-          )
-        }
-        if historicalPlannerRequest != nil || currentPlannerStep == .settings {
-          RecentProductionsView(
-            rows: Array(productionOverviewRows.prefix(5)),
-            isExpanded: $isRecentProductionsExpanded,
-            onOpenHistoricalPlan: requestHistoricalPlan
           )
         }
       }
@@ -1447,7 +1430,6 @@ struct PlannerView: View {
         plan: plan,
         onChangeSale: { plannerStep = .costs }
       )
-      recordProductionPanel(plan)
     }
   }
 
@@ -1504,44 +1486,6 @@ struct PlannerView: View {
       DeferredViewBody {
         plannerSaleScenarioPanel(plan, isHistorical: isHistorical)
       }
-    }
-  }
-
-  private func recordProductionPanel(_ plan: IndustryPlanSnapshot) -> some View {
-    let blocker = PlannerRecordBlocker.resolve(
-      plan: plan,
-      status: plannerCalculationStatus
-    )
-    return Panel(title: "Production Overview") {
-      switch blocker {
-      case .planNotCurrent:
-        Label("Recalculate the plan before recording it.", systemImage: "clock.badge.exclamationmark")
-          .foregroundStyle(DesignTokens.caution)
-      case .missingTargetMarket(let names):
-        Label(
-          AppLocalization.format(
-            "Choose a target market first: %@",
-            names.joined(separator: ", ")
-          ),
-          systemImage: "scope"
-        )
-        .foregroundStyle(DesignTokens.caution)
-      case nil:
-        EmptyView()
-      }
-      Text(
-        "Every successful calculation is saved automatically as the last active plan."
-      )
-      .appFont(.caption)
-      .foregroundStyle(DesignTokens.textSecondary)
-      Button {
-        recordProduction(plan.applyingSuggestedSales())
-      } label: {
-        Label("Record production", systemImage: "book.closed.fill")
-      }
-      .buttonStyle(.borderedProminent)
-      .disabled(blocker != nil)
-      .accessibilityIdentifier("planner.record-production")
     }
   }
 
@@ -5683,13 +5627,6 @@ struct PlannerView: View {
     }
   }
 
-  private func requestHistoricalPlan(_ row: StoredProductionOverviewRow) {
-    historicalPlannerRequest = HistoricalPlannerRequest(
-      productionOverviewRowID: row.id
-    )
-    openHistoricalPlan(row)
-  }
-
   private func openRequestedHistoricalPlanIfNeeded() {
     guard let request = historicalPlannerRequest else { return }
     let row: StoredProductionOverviewRow?
@@ -7914,28 +7851,6 @@ struct PlannerView: View {
     }
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("planner.sale.alliance.preview")
-  }
-
-  private func recordProduction(_ plan: IndustryPlanSnapshot) {
-    do {
-      persistDraft()
-      let rows = try PlannerPersistenceController.recordProductionOverview(
-        plan,
-        productionBasis: runtime.productionBasis,
-        in: modelContext
-      )
-      persistenceError = nil
-      persistenceMessage =
-        AppLocalization.format(
-          rows.count == 1
-            ? "%lld production row recorded in the Production Overview."
-            : "%lld production rows recorded in the Production Overview.",
-          Int64(rows.count)
-        )
-    } catch {
-      persistenceMessage = nil
-      persistenceError = error.localizedDescription
-    }
   }
 
   private var targetQuantities: [Int64: Int64] {

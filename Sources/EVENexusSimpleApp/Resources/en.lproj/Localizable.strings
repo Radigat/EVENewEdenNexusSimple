@@ -57,7 +57,6 @@
 "Datum" = "Date";
 "Eintrag löschen" = "Delete entry";
 "Eintrag löschen…" = "Delete entry…";
-"Gerundete Beträge zeigen beim Darüberfahren mit der Maus den genauen ISK-Wert." = "Hover over rounded amounts to see the exact ISK value.";
 "Indexkosten" = "Index costs";
 "Kosten per Unit" = "Cost per unit";
 "Kosten/Unit" = "Cost/unit";
@@ -1615,8 +1614,6 @@
 "Inbound logistics" = "Inbound logistics";
 "Outbound logistics" = "Outbound logistics";
 "Not applicable" = "Not applicable";
-"Last five productions" = "Last five productions";
-"%lld saved recent productions" = "%1$lld saved recent productions";
 "Automatic selection uses the best fresh synchronized navigation profile separately for Jump Freighter cargo and capital self-jumps. A produced Jump Freighter flying itself uses Jump Drive Calibration, Jump Fuel Conservation and Jump Freighters; other capitals use the two jump-drive skills. The Planner does not yet confirm that the selected character may command every produced capital hull; verify that in EVE." = "Automatic selection uses the best fresh synchronized navigation profile separately for Jump Freighter cargo and capital self-jumps. A produced Jump Freighter flying itself uses Jump Drive Calibration, Jump Fuel Conservation and Jump Freighters; other capitals use the two jump-drive skills. The Planner does not yet confirm that the selected character may command every produced capital hull; verify that in EVE.";
 "Build in Planner" = "Build in Planner";
 "Market Opportunities · Main Hub" = "Market Opportunities · Main Hub";
@@ -2665,7 +2662,7 @@
 "Manual stock is in use. It replaces the combined warehouse in this calculation." = "Manual stock is in use. It replaces the combined warehouse in this calculation.";
 "In step 3 this button or ⌘↩ starts the calculation. Removing a product in step 3 or 4 recalculates at once. Later steps show a changed plan as outdated." = "In step 3 this button or ⌘↩ starts the calculation. Removing a product in step 3 or 4 recalculates at once. Later steps show a changed plan as outdated.";
 "Profitable?" = "Profitable?";
-"In step 4 a menu, “Split” and the alliance table set the sale per stack, also in parts. They do not change the plan. Recording needs a current plan and a target market." = "In step 4 a menu, “Split” and the alliance table set the sale per stack, also in parts. They do not change the plan. Recording needs a current plan and a target market.";
+"In step 4 a menu, “Split” and the alliance table set the sale per stack, also in parts. They do not change the plan." = "In step 4 a menu, “Split” and the alliance table set the sale per stack, also in parts. They do not change the plan.";
 "Produce anyway" = "Produce anyway";
 "Settings" = "Settings";
 "Adjust" = "Adjust";
@@ -2687,8 +2684,6 @@
 "No" = "No";
 "The plan is calculated without any stock. A manual list stays saved but is not used." = "The plan is calculated without any stock. A manual list stays saved but is not used.";
 "Plan outdated" = "Plan outdated";
-"Recalculate the plan before recording it." = "Recalculate the plan before recording it.";
-"Choose a target market first: %@" = "Choose a target market first: %@";
 "Material check" = "Material check";
 "From the warehouse: %lld materials, of which topped up from the market: %lld. Only from the market: %lld." = "From the warehouse: %lld materials, of which topped up from the market: %lld. Only from the market: %lld.";
 "Quantities per material" = "Quantities per material";
@@ -2727,7 +2722,7 @@
 "Suggestion" = "Suggestion";
 "Chosen sale" = "Chosen sale";
 "Step 4 shows one stack per item with costs and the best final sale, which you can change. A selected sale without a final profit triggers a warning." = "Step 4 shows one stack per item with costs and the best final sale, which you can change. A selected sale without a final profit triggers a warning.";
-"Step 8 only summarizes the choice from step 4 and records it. Each production row takes its unit share of its stack's sale." = "Step 8 only summarizes the choice from step 4 and records it. Each production row takes its unit share of its stack's sale.";
+"Step 8 only summarizes the choice from step 4. Production is recorded from the ESI jobs in the Production Overview." = "Step 8 only summarizes the choice from step 4. Production is recorded from the ESI jobs in the Production Overview.";
 "Opens the later steps despite the warning, for this calculation and these sales only. With several products you can remove one instead; the plan recalculates." = "Opens the later steps despite the warning, for this calculation and these sales only. With several products you can remove one instead; the plan recalculates.";
 "If the built materials or the needed Blueprint runs changed, the Blueprints are resolved again without automation. A reaction without a formula is bought instead." = "If the built materials or the needed Blueprint runs changed, the Blueprints are resolved again without automation. A reaction without a formula is bought instead.";
 
@@ -2869,8 +2864,6 @@
 "Apply alliance sale of %@" = "Apply alliance sale of %@";
 "At most the produced quantity: %@" = "At most the produced quantity: %@";
 "Check the alliance fields: price and fee must be numbers, the units a whole number from 1 to the produced quantity and the fee below 100 %." = "Check the alliance fields: price and fee must be numbers, the units a whole number from 1 to the produced quantity and the fee below 100 %.";
-"%lld production row recorded in the Production Overview." = "%lld production row recorded in the Production Overview.";
-"%lld production rows recorded in the Production Overview." = "%lld production rows recorded in the Production Overview.";
 "Durations use no character skills or implants." = "Durations use no character skills or implants.";
 "Implant slot %lld" = "Implant slot %lld";
 "Skills of %@ are unavailable; job durations are calculated without skill bonuses." = "Skills of %@ are unavailable; job durations are calculated without skill bonuses.";
@@ -3621,6 +3614,5 @@
 "Proj. profit" = "Proj. profit";
 "Double-click a production to open its saved historical values in the Planner." = "Double-click a production to open its saved historical values in the Planner.";
 "Sale price and sold units can be changed here or in Production Overview. Use the checkbox for not sold or fully sold; enter a quantity for a partial sale." = "Sale price and sold units can be changed here or in Production Overview. Use the checkbox for not sold or fully sold; enter a quantity for a partial sale.";
-"Calculate a plan and choose Record production in the Planner." = "Calculate a plan and choose Record production in the Planner.";
 "ESI jobs, or the rows recorded in the planner" = "ESI jobs, or the rows recorded in the planner";
 "Open historical plan" = "Open historical plan";

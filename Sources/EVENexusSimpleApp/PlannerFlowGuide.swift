@@ -252,7 +252,7 @@ enum PlannerFlowGuide {
     PlannerFlowNode(
       id: .targetMarket, role: .result, column: .results,
       title: "Target market and sale",
-      explanation: "Step 8 only summarizes the choice from step 4 and records it. Each production row takes its unit share of its stack's sale."
+      explanation: "Step 8 only summarizes the choice from step 4. Production is recorded from the ESI jobs in the Production Overview."
     ),
     PlannerFlowNode(
       id: .shoppingList, role: .result, column: .results,
@@ -295,7 +295,7 @@ enum PlannerFlowGuide {
     PlannerFlowNode(
       id: .saleChoice, role: .intervention, column: .interventions,
       title: "Target market and alliance sale",
-      explanation: "In step 4 a menu, “Split” and the alliance table set the sale per stack, also in parts. They do not change the plan. Recording needs a current plan and a target market."
+      explanation: "In step 4 a menu, “Split” and the alliance table set the sale per stack, also in parts. They do not change the plan."
     ),
     PlannerFlowNode(
       id: .profitabilityDecision, role: .intervention, column: .interventions,

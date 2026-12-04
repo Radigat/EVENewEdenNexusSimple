@@ -1664,7 +1664,7 @@ Informationshinweis.
 | 5 Anpassen | Blueprints (BPO/BPC), gewählter Produktionsweg, Materialien mit Bauen, Kaufen oder Lager |
 | 6 Einkauf | Einkaufsliste je Ort, **Gesamtliste nachkaufen** mit einem Multibuy je Hub, Wiederauffüllliste des Lagers |
 | 7 Bauaufträge | Auftragsliste, Dauer und Zeitplan |
-| 8 Verkauf | Schreibgeschützte Zusammenfassung der Wahl aus Schritt 4 mit **Verkauf ändern** (zurück zu Schritt 4) und **Produktion erfassen** |
+| 8 Verkauf | Schreibgeschützte Zusammenfassung der Wahl aus Schritt 4 mit **Verkauf ändern** (zurück zu Schritt 4). Die Produktion erfasst die Produktionsübersicht aus den ESI-Jobs, nicht der Planer |
 
 **Planer zurücksetzen:** Der Button neben dem Titel leert nach einer Sicherheitsabfrage Produkte, manuellen Bestand, manuelle Eingriffe, übergebene Blueprints, Verkaufsentscheidungen und den aktiven Plan und führt zu Schritt 1. Einstellungen wie Einkaufsorte, Lagerwahl, Auftragsaufteilung und die gemerkte Charakterwahl bleiben, ebenso erfasste Produktionen. Gespeicherte Pläne werden nur inaktiv, nicht gelöscht. Während einer Berechnung ist der Button gesperrt, in der historischen Ansicht fehlt er.
 
@@ -1705,8 +1705,6 @@ Bei mehreren Produkten entfallen die zusammengefassten Karten Produktionszwische
 Ein aufgeteilter Stapel ist nur rentabel, wenn jeder Teil einen endgültigen Gewinn über 0 hat. Ein Teil mit Gewinn von höchstens 0 macht ihn nicht rentabel, sonst macht ein Teil ohne endgültigen Wert ihn nicht prüfbar.
 
 **Trotzdem produzieren** gilt nur für diese Berechnung und die gesehenen Verkäufe und wird nicht gespeichert. Bei mehreren Produkten steht jedes betroffene Produkt mit **Entfernen** in der Warnung, die Entscheidung gilt für alle verbleibenden Produkte zusammen. Entfernen nimmt die Eingabezeile heraus und rechnet sofort neu (siehe „Produkt in Schritt 3 oder 4 entfernen“).
-
-**Vermerken** ist gesperrt, solange der Plan nicht aktuell ist oder ein Stapel mit Einheiten im Hauptverkauf weder Wahl noch Vorschlag hat. Beim Vermerken wird ein Vorschlag als Wahl festgehalten. Bereits erfasste Zeilen der Produktionsübersicht bleiben unverändert.
 
 **Gestoppte Berechnung:** Bricht die Berechnung ab, auch schon bei der Blueprint-Auflösung, zeigt der Status „Berechnung gestoppt“ und jeder Schritt nennt den Grund verständlich. Der letzte erfolgreiche Plan bleibt mit dem Hinweis sichtbar, dass seine Zahlen vom alten Stand sind. Unbekannte Produktnamen stehen schon in Schritt 2 als Eingabefehler und sperren Weiter und Berechnen; ohne aktives SDE fallen sie erst bei der Berechnung auf. Eingaben werden nie automatisch korrigiert.
 
@@ -3204,7 +3202,7 @@ Preisschritt darunter. Der Unterschied ist gewollt
 
 ### Produktionsübersicht aus ESI-Jobs
 
-Stand 04.12.2026: implementiert und automatisch geprüft (Prompt-Reihe P1–P5).
+Stand 04.12.2026: implementiert und automatisch geprüft (Prompt-Reihe P1–P6).
 Sichtgeprüft nur mit isolierten Testdaten; Live- und Eigentümerabnahme offen.
 Regeln und Entscheide stehen im
 [Plan](Documentation/PRODUKTIONSUEBERSICHT_ESI_PLAN.md).
@@ -3212,8 +3210,9 @@ Regeln und Entscheide stehen im
 - **Umschalter:** Die Toolbar der Produktionsübersicht schaltet zwischen
   **ESI-Jobs** (Vorgabe) und **Planer-Archiv**. Das Archiv ist die bisherige
   Übersicht der vom Planer erfassten Zeilen; **Verkaufsbelege** steht nur
-  dort. „Produktion erfassen“ im Planer schreibt weiter ins Archiv, bis P6 es
-  entfernt.
+  dort. Der Planer erfasst keine Produktion mehr, das Archiv wächst nicht
+  weiter. Bearbeiten, Verkaufsbelege und der Doppelklick in den historischen
+  Plan bleiben.
 - **Zeilen:** eine je ESI-Industriejob der Charaktere: Fertigung, Reaktion,
   Erfindung und Kopieren, laufend, pausiert, fertig oder ausgeliefert. Es
   zählen Jobs, die ab **Jobs ab** gestartet sind (Vorgabe 20.11.2026,
@@ -3877,10 +3876,6 @@ Im geschlossenen Zustand ist die gesamte verfügbare Kartenhöhe einschließlich
 der zuvor leeren Restfläche anklickbar. Auch die übrigen aufklappbaren Bereiche
 verwenden die gemeinsame vollbreite Offenlegungssteuerung; ein Klick auf eine
 sichtbare EVE-Namens-Kopiersteuerung bleibt davon getrennt.
-Auch **Letzte fünf Produktionen** ist standardmäßig geschlossen und lässt sich
-über dieselbe vollständige Offenlegungszeile öffnen. Historische Werte werden
-dabei weiterhin nur gelesen und nicht mit aktuellen Logistik- oder
-Refining-Einstellungen neu berechnet.
 
 Für Schiffe der SDE-Produktionsklasse **Capital** mit den Gruppen Carrier,
 Dreadnought, Force Auxiliary, Supercarrier, Titan oder Capital Industrial wird

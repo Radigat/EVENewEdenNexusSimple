@@ -675,20 +675,3 @@ public struct PlannerStepAccess: Equatable, Sendable {
     return step > .costs && isReachable(step) ? step : .costs
   }
 }
-
-/// Why a plan cannot be recorded in the Production Overview yet.
-public enum PlannerRecordBlocker: Equatable, Sendable {
-  case planNotCurrent
-  case missingTargetMarket(productNames: [String])
-
-  public static func resolve(
-    plan: IndustryPlanSnapshot,
-    status: PlannerCalculationStatus
-  ) -> PlannerRecordBlocker? {
-    guard status == .current || status == .saved else { return .planNotCurrent }
-    let missing = PlannerProfitability(plan: plan).products
-      .filter(\.needsMainSale)
-      .map(\.request.productName)
-    return missing.isEmpty ? nil : .missingTargetMarket(productNames: missing)
-  }
-}

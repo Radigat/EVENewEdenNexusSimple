@@ -1205,25 +1205,6 @@ struct IndustryPlannerTests {
   }
 
   @Test
-  func recordingNeedsACurrentPlanAndASelectedSaleForEveryProduct() async throws {
-    var plan = try await twoProductPlan()
-    #expect(
-      PlannerRecordBlocker.resolve(plan: plan, status: .outdated) == .planNotCurrent
-    )
-    #expect(PlannerRecordBlocker.resolve(plan: plan, status: .failed) == .planNotCurrent)
-    #expect(PlannerRecordBlocker.resolve(plan: plan, status: .calculating) == .planNotCurrent)
-    // The suggested sale counts as selected.
-    #expect(PlannerRecordBlocker.resolve(plan: plan, status: .current) == nil)
-    #expect(PlannerRecordBlocker.resolve(plan: plan, status: .saved) == nil)
-    // Without any sale there is nothing to select.
-    plan.productEconomics = nil
-    #expect(
-      PlannerRecordBlocker.resolve(plan: plan, status: .current)
-        == .missingTargetMarket(productNames: ["Small Product", "Large Product"])
-    )
-  }
-
-  @Test
   func recordingFixesTheSuggestionAndKeepsTheOwnersChoice() async throws {
     var plan = try await twoProductPlan()
     let small = try #require(plan.requests.first { $0.productName == "Small Product" })

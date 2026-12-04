@@ -1,10 +1,10 @@
 # Plan: Produktionsübersicht aus ESI-Industriejobs
 
-Stand: 04.12.2026 · Status: **P1 bis P5 implementiert und automatisch
-geprüft** (Rechenkern, Speicher, gemeinsames FIFO, Laufzeit und Ansicht;
-Sichtprüfung nur mit isolierten Testdaten). P6 und P7 geplant; umgesetzt wird
-nur über die Prompts in Abschnitt H, einzeln und in der Reihenfolge aus
-Abschnitt G.
+Stand: 04.12.2026 · Status: **P1 bis P6 implementiert und automatisch
+geprüft** (Rechenkern, Speicher, gemeinsames FIFO, Laufzeit, Ansicht und
+Planer ohne „Produktion erfassen“; Sichtprüfung nur mit isolierten
+Testdaten). P7 geplant; umgesetzt wird nur über die Prompts in Abschnitt H,
+einzeln und in der Reihenfolge aus Abschnitt G.
 
 Die Produktionsübersicht zeigt heute nur Zeilen, die „Produktion erfassen“ im
 Planer schreibt. Der Eigentümer möchte dort stattdessen die echten
@@ -305,7 +305,7 @@ Vertragsverkäufe mit unbekannter Gebühr.
 - [x] P3 Gemeinsames FIFO und Verkaufsbelege (04.12.2026, `ProductionSaleReconciliation.swift`, Logbuch Schema 6, 16 Tests)
 - [x] P4 Laufzeit (04.12.2026, `RuntimeState`, `ProductionJobDataRefresh.swift`, 8 Tests)
 - [x] P5 Oberfläche (04.12.2026, `ProductionJobOverviewView.swift`, `CheckboxRangeSelection.swift`, 6 Tests, Sichtprüfung isoliert)
-- [ ] P6 Planer aufräumen
+- [x] P6 Planer aufräumen (04.12.2026, Info-Panel nachgeführt)
 - [ ] P7 Dokumentation und Abschluss
 
 ## G. Reihenfolge

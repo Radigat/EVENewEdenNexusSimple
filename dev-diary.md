@@ -11074,3 +11074,19 @@ Nicht geprüft: Hinweis „Mit den Materialien versenden“ in der App; formale 
 - **PRODUCT.md:** neuer Abschnitt „Produktionsübersicht aus ESI-Jobs“; Verkaufsbelege als Teil des Planer-Archivs; Logbuch-Hinweis nachgeführt. ARCHITECTURE.md beschreibt die Ansicht.
 - **Stand:** implementiert, automatisch geprüft und mit Testdaten sichtgeprüft; nicht live mit echten Daten geprüft, Eigentümerabnahme offen. „Produktion erfassen“ im Planer bleibt bis P6.
 - **Offen:** P6 (Planer aufräumen) auf Auftrag; Commit nur auf Auftrag.
+
+## 04.12.2026: Produktionsübersicht aus ESI-Jobs – P6 Planer aufräumen
+
+- **Auftrag des Eigentümers:** P5 committen (`145d636`) und P6 der Prompt-Reihe umsetzen.
+- **Umsetzung:**
+  - Im Planer entfernt: die Tafel mit „Produktion erfassen“ in Schritt 8 (`recordProductionPanel`, `recordProduction`) und die Tafel „Letzte fünf Produktionen“ (`RecentProductionsView`, ihre Einbindung samt Offenlegungszustand `planner.disclosure.recent-productions`, die Abfrage der letzten Zeilen und `requestHistoricalPlan`).
+  - Im Kern entfernt: `PlannerRecordBlocker` samt Test.
+  - Mit entfernt, weil nur noch von der Tafel genutzt: `PlannerPersistenceController.recentProductionOverviewDescriptor` und `recentProductionLimit` sowie `ProductionOverviewGrid.requiredHeight`. Der Test `recentAndPagedQueriesKeepTheirConfiguredBounds` prüft als `pagedQueriesKeepTheirConfiguredBounds` nur noch die Seitenabfrage des Archivs.
+  - `PlannerPersistenceController.recordProductionOverview` bleibt für Archiv und Tests.
+  - Info-Panel (`PlannerFlowGuide.swift`): Schritt „Zielmarkt und Verkauf“ und der Pfeil zur Verkaufswahl nennen kein Erfassen mehr, je zwei Sätze, in beiden Sprachen.
+  - Neun ungenutzte Texte aus beiden `Localizable.strings` entfernt (unter anderem „Record production“, „Last five productions“, „Recalculate the plan before recording it.“).
+- **Aus PRODUCT.md verschoben (überholt):** „Vermerken ist gesperrt, solange der Plan nicht aktuell ist oder ein Stapel mit Einheiten im Hauptverkauf weder Wahl noch Vorschlag hat. Beim Vermerken wird ein Vorschlag als Wahl festgehalten.“ und „Auch Letzte fünf Produktionen ist standardmäßig geschlossen und lässt sich über dieselbe vollständige Offenlegungszeile öffnen.“ Schritt 8 der Planer-Tabelle und der Abschnitt „Produktionsübersicht aus ESI-Jobs“ sind nachgeführt. Die übrigen Absätze zur Archiv-Übersicht verschiebt wie geplant P7.
+- **Offener Befund ohne Auftrag:** `IndustryPlanSnapshot.applyingSuggestedSales()` (Kern) wurde nur beim Erfassen benutzt und hat jetzt nur noch einen Test (`recordingFixesTheSuggestionAndKeepsTheOwnersChoice`). Der Prompt nennt es nicht, deshalb bleibt es bis zu einer Entscheidung.
+- **Prüfung:** `PlannerFlowGuideTests`, `IndustryPlannerTests` und `PlannerPersistencePerformanceTests` grün. Die Regel von `Scripts/check_planner_guide.py` ist auf die Änderungen angewandt (Planer-Quelle und Info-Panel ändern sich gemeinsam), `--self-test` grün. `swift test` grün (1025 Core-Tests in 70 Suites, ein Test weniger durch den entfernten Blocker-Test; 231 App-Tests in 36 Suites; 62 XCTest-Fälle). `swift test --package-path Packages/EVEStaticDataKit` grün (13 Tests). `xcodebuild build test` (Debug) `BUILD SUCCEEDED` und `TEST SUCCEEDED` mit 1025 Tests.
+- **Stand:** implementiert und automatisch geprüft; nicht live geprüft.
+- **Offen:** P7 (Dokumentation und Abschluss) auf Auftrag; nach dem Commit `python3 Scripts/check_planner_guide.py 145d636 HEAD`; Commit nur auf Auftrag.
