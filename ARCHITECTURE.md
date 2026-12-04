@@ -599,11 +599,27 @@ refused untouched.
 - Schema 6 adds `production_job_sales.contract_fee_unknown` (contract with a
   combined deposit and sales tax booking); the column is only added when
   missing.
+- Schema 7 (SELL_ORDER_ZUORDNUNG_PLAN D) adds
+  `production_job_settings.usage_origin`: `NULL` for a manual usage (every
+  row stored before), `'sell-order'` for a usage set from an open sell order
+  (`ProductionJobUsageOrigin`). `setProductionJobUsage` always writes a
+  manual usage and clears the origin with the usage;
+  `applyReconciliation(…, orderUsages:)` upserts order usages in the same
+  transaction only where `usage IS NULL`. Added only when missing. Written
+  by `reconcileTradeLogbook` from `TradeReconciliationResult.orderUsages`.
 - Shared FIFO (PRODUKTIONSUEBERSICHT_ESI_PLAN C5, pure core):
   `TradeWalletReconciler.reconcile` takes `production:
   ProductionSaleReconciliationInput` (default `.none`, which keeps the
   logbook matching unchanged; `.unavailable` imports purchases and skips the
-  sale pass). The purchase pass is unchanged. The sale pass offers every
+  sale pass). The purchase pass is unchanged. With
+  `production.openSellOrders` (SELL_ORDER_ZUORDNUNG_PLAN C2) an
+  `OpenSellOrderAllocation` runs between the passes on the stand before this
+  run; rows without a stored usage and the suggestion „Nicht festgelegt“
+  (`ProductionSaleInflow.acceptsOrderUsage`) that take order units sell at
+  the order's hub for the sale pass and come back as
+  `TradeReconciliationResult.orderUsages`. Without orders the result is
+  unchanged. Candidates of both use the shared `TradeInflowCandidate`
+  order. The sale pass offers every
   market sale to open logbook entries (from the logbook import start) and
   delivered `ProductionSaleInflow` rows (from the production start, usage
   „Verkauf in“ a hub of the sale location) ordered by inflow date, logbook
@@ -625,12 +641,41 @@ refused untouched.
   valuation chain (`ProductionJobDataRefresh`) freezes valuations and blueprint
   copy costs of delivered jobs there and values running ones in memory; the
   wallet hand-over stores transactions, journal and contract items in
-  `trade-logbook.sqlite` (schema 6); every matching run
+  `trade-logbook.sqlite` (schema 7); every matching run
   (`reconcileTradeLogbook(inputs:)`) builds `ProductionSaleInflow`s from the
-  job history and the stored usages, runs the shared FIFO and writes logbook
-  entries and production sales through `applyReconciliation`;
+  job history and the stored usages, gets the stored open orders of the
+  characters (`TradeReconciliationInputs.openOrders` from
+  `StoredOpenOrders`, the decoder the market orders view uses too), runs the
+  shared FIFO and writes logbook entries, production sales and usages from
+  orders through `applyReconciliation`; the hub map of the matching is
+  `RuntimeState.reconciliationHubLocations()`;
   `loadProductionJobOverview` combines job history, valuations, settings and
-  sales into `ProductionJobOverview.rows` for the view.
+  sales into `ProductionJobOverview.rows` for the view. Before the rows it
+  runs `OpenSellOrderAllocation` over the open orders of the context, the
+  logbook entries and the inflows (same hub map as the matching) and passes
+  `listingsByJob` as `input.listings` (`nil` without usable order data); it
+  publishes the allocation, `CharacterMarketOrderProfit` per order and the
+  order state of every character (SELL_ORDER_ZUORDNUNG_PLAN O4).
+  `ProductionJobDataRefresh.refreshOverviewWithMatching` is the whole
+  refresh (context, matching, rows, valuation chain) for the overview and
+  the market orders. `MarketOrdersView` runs it on open and after every
+  sync (its `task(id:)` stamp) and attaches
+  `productionOpenSellOrderProfits` to the sell rows with
+  `CharacterMarketOrderOverview.withProfits(_:)`; the sell table adds four
+  sortable columns from `CharacterMarketOrderComparator` (O5).
+- Data flow of the open sell order allocation (SELL_ORDER_ZUORDNUNG_PLAN):
+  the character sync stores the open orders per character in SwiftData
+  (`AppSettingKey.openOrders`, unchanged) → `StoredOpenOrders` decodes them
+  with their state into `TradeReconciliationInputs.openOrders` → every
+  matching run allocates them (`OpenSellOrderAllocation`, pure, shared
+  `TradeInflowCandidate` order) before its sale pass and stores usages from
+  orders (trade logbook schema 7) with its sales in one transaction →
+  `loadProductionJobOverview` allocates them again on the stored state and
+  feeds `input.listings` (row: `listedUnits`, `listedNet`, projected profit
+  at order prices) and publishes the allocation, the profit per order and
+  the order states → `ProductionJobOverviewView` („Gelistet“, tooltips,
+  „aus Order“) and `MarketOrdersView` (four sell columns, summary). Nothing
+  of the allocation itself is stored.
 - View of the production overview (P5): `ProductionBookView` switches
   between `ProductionJobOverviewView` (default, `@AppStorage`
   `production-book.mode`) and the unchanged `ProductionPlannerArchiveView`;

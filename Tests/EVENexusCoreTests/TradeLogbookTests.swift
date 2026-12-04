@@ -157,10 +157,12 @@ struct TradeLogbookTests {
     )
     var database: OpaquePointer?
     #expect(sqlite3_open(url.path, &database) == SQLITE_OK)
-    #expect(sqlite3_exec(database, "PRAGMA user_version = 7", nil, nil, nil) == SQLITE_OK)
+    let newer = TradeLogbookStore.schemaVersion + 1
+    #expect(
+      sqlite3_exec(database, "PRAGMA user_version = \(newer)", nil, nil, nil) == SQLITE_OK)
     sqlite3_close(database)
 
-    await #expect(throws: TradeLogbookStoreError.unsupportedSchemaVersion(7)) {
+    await #expect(throws: TradeLogbookStoreError.unsupportedSchemaVersion(newer)) {
       _ = try await TradeLogbookStore.open(url: url)
     }
   }

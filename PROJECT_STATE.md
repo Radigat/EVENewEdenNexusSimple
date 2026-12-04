@@ -55,6 +55,8 @@ Vorhaben in [ROADMAP.md](ROADMAP.md), „Umgesetzt, Abnahme offen“.
   - Produktionsübersicht aus ESI-Jobs: Soll `applyingSuggestedSales()` im
     Kern entfallen? Es diente nur „Produktion erfassen“ und hat seit P6 nur
     noch einen Test (dev-diary 04.12.2026).
+  - Offene Sell-Orders den Produktionen zuordnen: Abnahme der von Claude
+    festgelegten Punkte (Plan Abschnitt A und dev-diary O1–O5, 04.12.2026).
   - Dashboard-Top-5 mit denselben ME/TE-Annahmen wie die Hub-Tabelle? Heute
     rechnet das Top-5 mit ME 0/TE 0, die Tabelle mit ME 10/TE 20 (T1-Module)
     und ME 3/TE 2 (T2); im Code gesehen, nicht in der App nachgestellt
@@ -1086,3 +1088,38 @@ Entscheide: [DECISIONS.md](Documentation/Consolidation/DECISIONS.md)
 - **Offen:** Live-Abnahme mit echten Jobs und Wallet-Daten (Leitfaden im
   Plan, Abschnitt J), Eigentümerabnahme der von Claude festgelegten Punkte
   (dev-diary 03./04.12.2026), Entscheid zu `applyingSuggestedSales()`.
+
+## Offene Sell-Orders den Produktionen zuordnen (04.12.2026)
+
+Beschreibung: [PRODUCT.md](PRODUCT.md), Abschnitte „Produktionsübersicht“,
+„Marktaufträge“ und „Handelslogbuch“; Plan mit Prompt-Reihe O1–O6 und
+Abnahme-Leitfaden:
+[SELL_ORDER_ZUORDNUNG_PLAN.md](Documentation/SELL_ORDER_ZUORDNUNG_PLAN.md);
+Entscheide: [DECISIONS.md](Documentation/Consolidation/DECISIONS.md)
+(04.12.2026, „Markt – Offene Sell-Orders den Produktionen zuordnen“).
+
+- **Eigentümerentscheide:** Anzeige in Produktionsübersicht und
+  Marktaufträgen; Prog. Gewinn mit Order-Preisen statt eigener Gewinnspalte;
+  Zeilen ohne Handwahl mit Vorschlag „Nicht festgelegt“ bekommen „Verkauf in
+  <Hub>“ aus der Order gespeichert; Logbuch-Einkäufe im gemeinsamen FIFO;
+  Broker zum aktuellen Hub-Satz; nur zugeordnete Units bewertet; Spalten „Aus
+  Produktion“, „Aus Logbuch“, „Kosten/Einheit“, „Pot. Gewinn“; Umsetzung als
+  Prompt-Reihe.
+- **Implementiert (O1–O6):** Allokator `OpenSellOrderAllocation` mit der
+  gemeinsamen Kandidatenordnung `TradeInflowCandidate`, Herkunft der
+  Verwendung (Handelslogbuch Schema 7, `usage_origin`), Verwendung aus Order
+  im Wallet-Abgleich vor dem Verkaufsdurchlauf, gemeinsamer Decoder
+  `StoredOpenOrders`, Allokation und Bewertung je Order in
+  `loadProductionJobOverview`, Aktualisierung
+  `ProductionJobDataRefresh.refreshOverviewWithMatching`; Anzeige „Gelistet“,
+  Tooltips und „(aus Order)“ in der Produktionsübersicht, vier Spalten und
+  Summe in den Marktaufträgen.
+- **Automatisch geprüft:** `swift test` (1061 Core-, 244 App-Tests, 62
+  XCTest-Fälle), EVEStaticDataKit (13 Tests), `xcodebuild build test`
+  (Debug) `BUILD SUCCEEDED` und `TEST SUCCEEDED`; Golden Master
+  `trade-reconciliation.json` unverändert.
+- **Nicht geprüft:** Sichtprüfung (die neuen Spalten brauchen Charaktere mit
+  gespeicherten Orders; eine isolierte Instanz mit Charakteren berührt den
+  Schlüsselbund), Live-Abnahme mit echten Orders, Jobs und Wallet-Daten.
+- **Offen:** Sicht-, Live- und Eigentümerabnahme nach Abschnitt J des Plans,
+  Abnahme der von Claude festgelegten Punkte; Commit nur auf Auftrag.

@@ -124,7 +124,182 @@ struct ProductionJobOverviewViewTests {
     #expect(AppLanguage.german.localized("Release") == "Lösen")
   }
 
+  // MARK: Open sell orders (SELL_ORDER_ZUORDNUNG_PLAN O5)
+
+  @Test
+  func theListedColumnFollowsTheSalePrice() {
+    let columns = ProductionJobOverviewLayout.shownColumns
+    #expect(columns == ProductionJobOverviewColumn.allCases)
+    #expect(
+      columns.firstIndex(of: .listed) == columns.firstIndex(of: .plannedPrice).map { $0 + 1 })
+    #expect(AppLanguage.german.localized("Listed") == "Gelistet")
+  }
+
+  @Test
+  func theListedTooltipNamesTheAveragePriceAndEveryOrder() throws {
+    let row = try #require(
+      Self.row(listings: [
+        Self.listing(1, character: "Alpha", price: 2_400_000, quantity: 2),
+        Self.listing(2, character: "Bravo", price: 2_700_000, quantity: 1),
+      ]))
+    #expect(row.listedUnits == .known(3))
+    let help = ProductionJobOverviewText.listedHelp(row)
+    let lines = help.split(separator: "\n").map(String.init)
+    #expect(lines.count == 4)
+    #expect(
+      lines.first
+        == AppLocalization.format(
+          "Average order price: %@", ProductionJobOverviewText.exactMoney(2_500_000)))
+    #expect(lines[1].hasPrefix("Alpha · Home Station"))
+    #expect(lines[2].hasPrefix("Bravo · Home Station"))
+    #expect(lines[3].hasPrefix(AppLocalization.format("Orders retrieved: %@", "")))
+
+    let none = try #require(Self.row(listings: []))
+    #expect(
+      ProductionJobOverviewText.listedHelp(none)
+        == AppLocalization.text("No open units of this row are in an open sell order."))
+    let unknown = try #require(Self.row(listings: nil))
+    #expect(unknown.listedUnits == .unknown)
+    #expect(ProductionJobOverviewText.listedHelp(unknown).isEmpty == false)
+    let consumption = try #require(Self.row(usage: .consumption))
+    #expect(ProductionJobOverviewText.listedHelp(consumption).isEmpty)
+  }
+
+  @Test
+  func theProjectedProfitTooltipBreaksTheProceedsDown() throws {
+    // 4 units: 1 sold (net 1.974 M), 2 listed at 2.5 M, 1 at the plan price
+    // of 2 M; Home 4 % tax and 2 % broker; production cost 5 M.
+    let row = try #require(
+      Self.row(listings: [Self.listing(1, character: "Alpha", price: 2_500_000, quantity: 2)]))
+    let help = try #require(ProductionJobOverviewText.projectedProfitHelp(row))
+    #expect(
+      help.split(separator: "\n").map(String.init) == [
+        AppLocalization.format(
+          "Realized net: %@", ProductionJobOverviewText.exactMoney(1_974_000)),
+        AppLocalization.format(
+          "Listed: %@ units at their order prices, net %@", ProductionJobOverviewText.count(2),
+          ProductionJobOverviewText.exactMoney(4_700_000)),
+        AppLocalization.format(
+          "Rest: %@ units at the planned price, net %@", ProductionJobOverviewText.count(1),
+          ProductionJobOverviewText.exactMoney(1_880_000)),
+        AppLocalization.format(
+          "Production cost: %@", ProductionJobOverviewText.exactMoney(5_000_000)),
+      ])
+    // Without a known profit there is no breakdown.
+    let consumption = try #require(Self.row(usage: .consumption))
+    #expect(ProductionJobOverviewText.projectedProfitHelp(consumption) == nil)
+  }
+
+  @Test
+  func aUsageFromAnOrderHasItsOwnLabelAndHelp() {
+    let home = ProductionJobUsage.sale(.hub(.home))
+    let fromOrder = ProductionJobUsageChoice(
+      manual: home, origin: .sellOrder, suggestsFurtherProduction: false)
+    #expect(
+      ProductionJobOverviewText.usageLabel(fromOrder)
+        == AppLocalization.format("%@ (from order)", ProductionJobOverviewText.usage(home)))
+    let manual = ProductionJobUsageChoice(manual: home, suggestsFurtherProduction: false)
+    #expect(ProductionJobOverviewText.usageLabel(manual) == ProductionJobOverviewText.usage(home))
+    let suggestion = ProductionJobUsageChoice(manual: nil, suggestsFurtherProduction: true)
+    #expect(
+      ProductionJobOverviewText.usageLabel(suggestion)
+        == AppLocalization.format(
+          "%@ (suggestion)", ProductionJobOverviewText.usage(.furtherProduction)))
+    #expect(
+      ProductionJobOverviewRowView.usageHelp(.sellOrder)
+        != ProductionJobOverviewRowView.usageHelp(.suggestion))
+    #expect(AppLanguage.german.localized("%@ (from order)") == "%@ (aus Order)")
+  }
+
+  @Test
+  func missingOrderDataIsNamedPerCharacter() {
+    func states(_ values: [(String, DataFreshness)]) -> [CharacterMarketOrderOverview.CharacterStatus] {
+      CharacterMarketOrderOverview.build(
+        inputs: values.enumerated().map { index, value in
+          CharacterMarketOrderInput(
+            character: CharacterIdentity(id: Int64(index + 1), name: value.0),
+            orders: Sourced(
+              state: value.1, value: value.1 == .forbidden ? nil : [],
+              source: SourceIdentity(provider: "ESI", version: "fixture")))
+        },
+        typeNames: [:]
+      ).characters
+    }
+    #expect(ProductionJobOverviewText.missingOrdersNotice([]) == nil)
+    #expect(ProductionJobOverviewText.missingOrdersNotice(states([("Alpha", .fresh)])) == nil)
+    #expect(ProductionJobOverviewText.missingOrdersNotice(states([("Alpha", .stale)])) == nil)
+    #expect(
+      ProductionJobOverviewText.missingOrdersNotice(
+        states([("Alpha", .fresh), ("Bravo", .forbidden)]))
+        == AppLocalization.format(
+          "Market orders missing or incomplete for %@: “Listed” can be too low.", "Bravo"))
+    #expect(
+      ProductionJobOverviewText.missingOrdersNotice(
+        states([("Alpha", .unavailable), ("Bravo", .forbidden)]))
+        == AppLocalization.format(
+          "No usable market orders for %@: “Listed” stays unknown and every open unit counts at the planned price.",
+          "Alpha, Bravo"))
+  }
+
   // MARK: Helpers
+
+  /// A delivered job of 4 units for sale at the Home Hub: production cost
+  /// 5 M (material 4 M, installation 0.2 M, copy 0.3 M, logistics 0.5 M),
+  /// one unit sold for 2.1 M, plan price 2 M.
+  private static func row(
+    usage: ProductionJobUsage = .sale(.hub(.home)),
+    listings: [ProductionJobListing]? = []
+  ) -> ProductionJobOverviewRow? {
+    let start = ProductionJobOverview.defaultStartDate.addingTimeInterval(86_400)
+    let end = start.addingTimeInterval(86_400)
+    let record = IndustryJobHistoryRecord(
+      jobID: 1, characterID: 1, characterName: "Alpha", activityID: 1,
+      blueprintTypeID: 1_001, productTypeID: 2_001, runs: 4, successfulRuns: nil,
+      status: "delivered", startDate: start, endDate: end, completedDate: end,
+      firstSeenAt: start, lastSeenAt: end, blueprintID: 500, cost: 200_000)
+    var input = ProductionJobOverviewInput(
+      records: [record],
+      outputTable: ProductionStatisticsOutputTable(
+        manufacturing: [1_001: [2_001: 1]], reaction: [:]),
+      valuations: [
+        1: IndustryJobValuation(
+          jobID: 1, regionID: 10_000_002, valuedAt: end, productUnitPrice: nil,
+          productPriceDay: nil, materialValue: 4_400_000, materialsWithoutPrice: 0,
+          materialEfficiency: 10, materialEfficiencySource: .blueprint,
+          ruleVersion: ProductionJobValuator.ruleVersion, ownMaterialValue: 4_000_000)
+      ],
+      blueprintCopyCosts: [
+        1: IndustryJobBlueprintCopyCost(
+          jobID: 1, valuedAt: end, kind: .copy, averagePricePerRun: 75_000, offerCount: 3,
+          cost: 300_000)
+      ],
+      settings: [1: ProductionJobSettings(jobID: 1, usage: usage)],
+      sales: [
+        ProductionJobSale(
+          jobID: 1, source: .market, characterID: 1, referenceID: 77, soldAt: end, quantity: 1,
+          grossAmount: 2_100_000, salesTaxPaid: 84_000, brokerFee: 42_000, assignment: .fifo)
+      ],
+      feeRates: [.home: ProductionJobFeeRates(salesTaxRate: 0.04, brokerFeeRate: 0.02)],
+      bestSellPrices: [
+        .home: [2_001: ProductionJobMarketPrice(unitPrice: 2_000_000, source: .hubScan)]
+      ],
+      logisticsEstimates: [ProductionJobLogisticsKey(jobID: 1, role: .home): .cost(500_000)],
+      startDate: ProductionJobOverview.defaultStartDate,
+      now: end.addingTimeInterval(86_400))
+    input.listings = listings.map { [1: $0] }
+    return ProductionJobOverview.rows(input).first
+  }
+
+  private static func listing(
+    _ orderID: Int64, character: String, price: Double, quantity: Int64
+  ) -> ProductionJobListing {
+    ProductionJobListing(
+      order: OpenSellOrder(
+        characterID: orderID, characterName: character, orderID: orderID, typeID: 2_001,
+        locationID: 1_000, locationName: "Home Station", price: price, volumeRemain: quantity,
+        issued: nil, capturedAt: Date(timeIntervalSince1970: 1_796_256_000)),
+      quantity: quantity)
+  }
 
   private static func kinds(_ usage: ProductionJobUsage) -> [ProductionJobEditField.Kind] {
     ProductionJobOverviewRowView.editableKinds(for: usage)

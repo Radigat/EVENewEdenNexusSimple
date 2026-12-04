@@ -73,11 +73,12 @@ struct ProductionJobOverviewStoreTests {
       try await store.setProductionJobUsage(.furtherProduction, jobIDs: [5])
       await store.close()
     }
-    try execute(url, "PRAGMA user_version = 7")
-    await #expect(throws: TradeLogbookStoreError.unsupportedSchemaVersion(7)) {
+    let newer = TradeLogbookStore.schemaVersion + 1
+    try execute(url, "PRAGMA user_version = \(newer)")
+    await #expect(throws: TradeLogbookStoreError.unsupportedSchemaVersion(newer)) {
       _ = try await TradeLogbookStore.open(url: url)
     }
-    #expect(try userVersion(url) == 7)
+    #expect(try userVersion(url) == Int64(newer))
     #expect(try count(url, "production_job_settings") == 1)
   }
 
@@ -101,7 +102,7 @@ struct ProductionJobOverviewStoreTests {
       PRAGMA user_version = 5;
       """)
     let store = try await TradeLogbookStore.open(url: url)
-    #expect(try userVersion(url) == 6)
+    #expect(try userVersion(url) == Int64(TradeLogbookStore.schemaVersion))
     #expect(try await store.productionJobSales() == [contract])
     // A contract with a combined deposit and sales tax booking.
     let unknown = ProductionJobSale(
@@ -119,6 +120,57 @@ struct ProductionJobOverviewStoreTests {
           contractFee: 10, contractFeeUnknown: true, assignment: .manual),
         archiveUsage: .init())
     }
+    await store.close()
+  }
+
+  /// SELL_ORDER_ZUORDNUNG_PLAN O2: schema 7 adds the origin of a usage.
+  @Test
+  func aSchemaSixFileGetsTheUsageOriginWithoutLossAndKeepsUsagesManual() async throws {
+    let url = temporaryStoreURL()
+    defer { removeStore(url) }
+    let entry = logbookEntry(sales: [logbookSale(quantity: 3)])
+    let production = sale(jobID: 100, source: .market, reference: 1, quantity: 5)
+    let excluded = ProductionSaleReference(
+      source: .contract, characterID: Self.seller, referenceID: 7)
+    do {
+      let store = try await TradeLogbookStore.open(url: url)
+      try await recordWallet(store)
+      try await store.applyReconciliation(
+        changedEntries: [entry], productionSales: [production], archiveUsage: .init())
+      try await store.setProductionJobUsage(.sale(.hub(.home)), jobIDs: [100])
+      try await store.setProductionJobUsage(.unassigned, jobIDs: [101])
+      try await store.setProductionJobPlannedUnitPrice(2_000_000, jobID: 102)
+      try await store.excludeFromProductionAssignment(excluded)
+      try await store.setProductionOverviewStartDate(Self.soldAt)
+      await store.close()
+    }
+    // A version 6 file: the store as written before, without the column.
+    try execute(
+      url,
+      """
+      ALTER TABLE production_job_settings DROP COLUMN usage_origin;
+      PRAGMA user_version = 6;
+      """)
+
+    let store = try await TradeLogbookStore.open(url: url)
+    #expect(try userVersion(url) == 7)
+    #expect(try await store.entries() == [entry])
+    #expect(try await store.productionJobSales() == [production])
+    #expect(try await store.productionSaleExclusions() == [excluded])
+    #expect(try await store.productionOverviewStartDate() == Self.soldAt)
+    #expect(try await store.walletTransactions().map(\.transactionID) == [1, 2])
+    let settings = try await store.productionJobSettings()
+    #expect(
+      settings == [
+        100: ProductionJobSettings(jobID: 100, usage: .sale(.hub(.home))),
+        101: ProductionJobSettings(jobID: 101, usage: .unassigned),
+        102: ProductionJobSettings(jobID: 102, plannedUnitPrice: 2_000_000),
+      ])
+    #expect(settings.values.allSatisfy { $0.usageOrigin == .manual })
+    // The new column works right away.
+    try await store.applyReconciliation(
+      changedEntries: [], productionSales: [], archiveUsage: .init(), orderUsages: [102: .main])
+    #expect(try await store.productionJobSettings()[102]?.usageOrigin == .sellOrder)
     await store.close()
   }
 
@@ -165,6 +217,83 @@ struct ProductionJobOverviewStoreTests {
       #expect(settings[4] == ProductionJobSettings(jobID: 4, usage: .sale(.alliance)))
       #expect(Set(settings.keys) == [2, 4])
     }
+  }
+
+  @Test
+  func theUsageOriginRoundTripsAndAManualChoiceReplacesIt() async throws {
+    try await withStore { store in
+      try await store.applyReconciliation(
+        changedEntries: [], productionSales: [], archiveUsage: .init(),
+        orderUsages: [1: .home, 2: .main])
+      var settings = try await store.productionJobSettings()
+      #expect(
+        settings[1]
+          == ProductionJobSettings(
+            jobID: 1, usage: .sale(.hub(.home)), usageOrigin: .sellOrder))
+      #expect(settings[2]?.usage == .sale(.hub(.main)) && settings[2]?.usageOrigin == .sellOrder)
+
+      // Other manual values keep the origin.
+      try await store.setProductionJobPlannedUnitPrice(2_000_000, jobID: 1)
+      #expect(try await store.productionJobSettings()[1]?.usageOrigin == .sellOrder)
+      // A choice by hand, even the same usage, is manual from then on.
+      try await store.setProductionJobUsage(.sale(.hub(.home)), jobIDs: [1])
+      settings = try await store.productionJobSettings()
+      #expect(
+        settings[1]
+          == ProductionJobSettings(
+            jobID: 1, usage: .sale(.hub(.home)), plannedUnitPrice: 2_000_000))
+      // „Vorschlag wiederherstellen“ deletes usage and origin.
+      try await store.setProductionJobUsage(nil, jobIDs: [2])
+      #expect(try await store.productionJobSettings()[2] == nil)
+      // A later run may set it again.
+      try await store.applyReconciliation(
+        changedEntries: [], productionSales: [], archiveUsage: .init(), orderUsages: [2: .home])
+      #expect(try await store.productionJobSettings()[2]?.usageOrigin == .sellOrder)
+    }
+  }
+
+  @Test
+  func anOrderUsageNeverOverwritesAStoredUsage() async throws {
+    try await withStore { store in
+      try await store.setProductionJobUsage(.unassigned, jobIDs: [3])
+      try await store.setProductionJobUsage(.consumption, jobIDs: [4])
+      try await store.setProductionJobPlannedUnitPrice(1_500_000, jobID: 5)
+      try await store.applyReconciliation(
+        changedEntries: [], productionSales: [], archiveUsage: .init(),
+        orderUsages: [3: .home, 4: .home, 5: .main, 6: .coalition])
+      try await store.applyReconciliation(
+        changedEntries: [], productionSales: [], archiveUsage: .init(), orderUsages: [6: .home])
+      let settings = try await store.productionJobSettings()
+      #expect(settings[3] == ProductionJobSettings(jobID: 3, usage: .unassigned))
+      #expect(settings[4] == ProductionJobSettings(jobID: 4, usage: .consumption))
+      #expect(
+        settings[5]
+          == ProductionJobSettings(
+            jobID: 5, usage: .sale(.hub(.main)), usageOrigin: .sellOrder,
+            plannedUnitPrice: 1_500_000))
+      // The first order's hub stays.
+      #expect(
+        settings[6]
+          == ProductionJobSettings(
+            jobID: 6, usage: .sale(.hub(.coalition)), usageOrigin: .sellOrder))
+    }
+  }
+
+  @Test
+  func anUnknownStoredOriginIsAnInvalidRow() async throws {
+    let url = temporaryStoreURL()
+    defer { removeStore(url) }
+    do {
+      let store = try await TradeLogbookStore.open(url: url)
+      try await store.setProductionJobUsage(.consumption, jobIDs: [1])
+      await store.close()
+    }
+    try execute(url, "UPDATE production_job_settings SET usage_origin = 'future-origin'")
+    let store = try await TradeLogbookStore.open(url: url)
+    await #expect(throws: TradeLogbookStoreError.invalidRow) {
+      _ = try await store.productionJobSettings()
+    }
+    await store.close()
   }
 
   @Test
@@ -422,6 +551,38 @@ struct ProductionJobOverviewStoreTests {
       }
       #expect(try await store.entries() == [original])
       #expect(try await store.productionJobSales() == [first])
+    }
+  }
+
+  @Test
+  func orderUsagesRollBackWithTheWholeRun() async throws {
+    try await withStore { store in
+      try await recordWallet(store)
+      let original = logbookEntry(sales: [logbookSale(quantity: 3)])
+      try await store.applyReconciliation(
+        changedEntries: [original], productionSales: [], archiveUsage: .init())
+      var changed = original
+      changed.notes = "Changed by the matching"
+      try await store.excludeFromProductionAssignment(
+        ProductionSaleReference(source: .contract, characterID: Self.seller, referenceID: 7))
+
+      // An excluded booking fails the run inside the transaction.
+      let excluded = sale(
+        jobID: 101, source: .contract, reference: 7, contractID: 55, quantity: 1)
+      await #expect(throws: TradeLogbookStoreError.productionSaleExcluded(excluded.id)) {
+        try await store.applyReconciliation(
+          changedEntries: [changed], productionSales: [excluded], archiveUsage: .init(),
+          orderUsages: [7: .home])
+      }
+      // An invalid job ID fails before writing.
+      await #expect(throws: TradeLogbookStoreError.invalidProductionValue) {
+        try await store.applyReconciliation(
+          changedEntries: [changed], productionSales: [], archiveUsage: .init(),
+          orderUsages: [8: .home, 0: .main])
+      }
+      #expect(try await store.entries() == [original])
+      #expect(try await store.productionJobSales().isEmpty)
+      #expect(try await store.productionJobSettings().isEmpty)
     }
   }
 

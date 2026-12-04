@@ -271,7 +271,7 @@ Die Navigation bildet die folgenden Arbeitsbereiche ab:
 | Coalition Hub Opportunities | Chancenansicht für Verkäufe am Coalition Hub inklusive sortierbarem Transport Home → Coalition (JF-Service-Route oder eigener Jump Freighter); eigene Filter, gemeinsamer Scan |
 | Doctrine stock | Doktrin-Bedarf: Items und Schiffe der Allianz-Doktrinen (Import aus dem Brave-Wiki, Soll-Vorgaben, Verkäufe und Verluste aus Allumis) am Home Hub mit Soll aus Allumis, Ist (gelistet), Fehlmenge, Verkäufen je Tag, Reichweite, Doktrin-Zuordnung und Schnellkalkulation Bauen oder Import vom Main Hub |
 | Stock sale comparison | Lagerverkauf-Abgleich: aus dem Spiel kopierte Items samt Anzahl je Hub gegen die Neuproduktion bewerten; Mindestpreis für Sell-Order und Direktverkauf, Marktpreise, Gewinn und Empfehlung |
-| Market orders | Marktaufträge: offene Kauf- und Verkaufsaufträge aller verbundenen Charaktere aus dem gespeicherten ESI-Charakter-Sync in zwei scrollbaren Tabellen (Sell oben, Buy unten) mit Charakter, System, Station/Struktur, Item, Anzahl (verbleibend / ursprünglich), Preis und Gesamtwert (Abschnitt „Marktaufträge“) |
+| Market orders | Marktaufträge: offene Kauf- und Verkaufsaufträge aller verbundenen Charaktere aus dem gespeicherten ESI-Charakter-Sync in zwei scrollbaren Tabellen (Sell oben, Buy unten) mit Charakter, System, Station/Struktur, Item, Anzahl (verbleibend / ursprünglich), Preis und Gesamtwert; Sell-Orders zusätzlich mit Herkunft der Units (Produktion, Handelslogbuch), Kosten/Einheit und potenziellem Gewinn (Abschnitt „Marktaufträge“) |
 | Public Contracts | lokaler, resumierbarer Index öffentlicher ESI-Contracts mit sicherem Stopp und Teilstatus |
 | Reactions | veröffentlichte Reaktionsrezepte, vollständige Batch-Kosten, Logistik und Make-or-Buy-Vergleich |
 | Moon purchase analysis | Mengen- und Preisvergleich ausgewählter Marktrollen für Mondmaterialien; vollständiger Tabellenexport als PNG |
@@ -279,7 +279,7 @@ Die Navigation bildet die folgenden Arbeitsbereiche ab:
 | All items | faktische persönliche und optional autorisierte Corporation-Bestände an allen bekannten Orten |
 | Warehouse | nur planungsfähiger Bestand an exakt konfigurierten Produktionsorten, abzüglich Schutzbeständen und Reservierungen |
 | Blueprints | persönliche BPO/BPC-Instanzen, Runs, ME/TE und belegte Forschungskostenschätzung |
-| Production Overview | Produktionsübersicht: eine Zeile je ESI-Industriejob mit Verwendung, Kosten, Plan-VK und Verkäufen aus der Wallet; umschaltbar auf das Planer-Archiv der früher im Planer erfassten Zeilen (Abschnitt „Produktionsübersicht“) |
+| Production Overview | Produktionsübersicht: eine Zeile je ESI-Industriejob mit Verwendung (auch automatisch aus offenen Sell-Orders), Kosten, Plan-VK, gelisteten Units, Prog. Gewinn zum Order-Preis und Verkäufen aus der Wallet; umschaltbar auf das Planer-Archiv der früher im Planer erfassten Zeilen (Abschnitt „Produktionsübersicht“) |
 | Production statistics | Produktionsstatistik: dauerhafte Summe der laut ESI tatsächlich produzierten Items aus den ausgelieferten Industriejobs der Charaktere, ohne Planerdaten (Abschnitt „Produktionsstatistik“) |
 | Net Worth | tägliche lokale Bewertung von Wallet, Assets, laufender Produktion, Orders, Contracts und zugänglichen Corporation-Anteilen |
 | Data & Settings | allgemeine Darstellung, SDE, ESI, Industrie- und Marktkonfiguration |
@@ -1204,12 +1204,29 @@ SwiftData-Datenbank bleibt unberührt.
     als sie hat.
 - **Schema 6** (04.12.2026) markiert Vertragsverkäufe, deren Gebühr unbekannt
   ist. Bestehende Daten bleiben bei der Migration unverändert.
+- **Schema 7** (04.12.2026) merkt sich in `production_job_settings.usage_origin`,
+  ob eine Verwendung der Produktionsübersicht von Hand oder automatisch aus
+  einer offenen Sell-Order stammt
+  ([Plan](Documentation/SELL_ORDER_ZUORDNUNG_PLAN.md), Abschnitt D).
+  - Alle bisher gespeicherten Verwendungen bleiben Handwahl; sonst ändert die
+    Migration nichts. Ältere App-Stände öffnen die Datei danach nicht mehr.
+  - Eine Wahl von Hand macht eine Verwendung „aus Order“ zur Handwahl;
+    „Vorschlag wiederherstellen“ löscht Verwendung und Herkunft.
+  - Verwendungen aus Orders schreibt nur der Abgleich, in derselben
+    Transaktion wie die Verkäufe und nur bei Zeilen ohne gespeicherte
+    Verwendung (Abschnitt „Produktionsübersicht“, Verwendung).
 - Jeder Abgleich (nach dem Charakter-Sync und beim Öffnen des Logbuchs)
   läuft als gemeinsames FIFO mit der Produktionsübersicht aus ESI-Jobs; Regeln
   im [Plan](Documentation/PRODUKTIONSUEBERSICHT_ESI_PLAN.md), Abschnitt C5.
   - Eine Produktionszeile nimmt erst Verkäufe, wenn ihre Verwendung von Hand
-    auf einen Verkauf gesetzt ist (Abschnitt „Produktionsübersicht“). Ohne
-    solche Zeilen ordnet das Logbuch wie unten beschrieben zu.
+    oder automatisch aus einer offenen Sell-Order auf einen Verkauf gesetzt
+    ist (Abschnitt „Produktionsübersicht“). Ohne solche Zeilen ordnet das
+    Logbuch wie unten beschrieben zu.
+  - Jeder Abgleich bekommt die zuletzt gespeicherten offenen Orders aller
+    Charaktere (dieselben wie die Marktaufträge) und verteilt sie vor dem
+    Verkaufsdurchlauf auf die ältesten offenen Zugänge desselben Items am
+    Hub der Order, Logbuch-Einkäufe eingeschlossen
+    ([Plan](Documentation/SELL_ORDER_ZUORDNUNG_PLAN.md), Abschnitt C1/C2).
   - Eine Wallet-Buchung, die in der Produktionsübersicht gelöst oder als
     „Keine Produktion“ markiert ist, nimmt auch das Logbuch nicht
     automatisch; sie steht unter „Nicht zugeordnete Verkäufe“ und bleibt von
@@ -1629,6 +1646,33 @@ noch vom Eigentümer abgenommen. Die Eigentümerentscheide stehen in
   „Ungelöster Typ (ID …)“. Vor dem 30.11.2026 gespeicherte Orders haben
   keine ursprüngliche Menge („verbleibend / —“) und keinen Ort; der nächste
   Sync ergänzt beides. Orders ohne verbleibende Menge entfallen.
+- **Herkunft und potenzieller Gewinn der Sell-Orders** (Stand 04.12.2026,
+  implementiert und automatisch geprüft, weder sichtgeprüft noch live;
+  [Plan](Documentation/SELL_ORDER_ZUORDNUNG_PLAN.md), Abschnitt C4):
+  - Die Sell-Tabelle hat hinter „Gesamtwert“ vier weitere Spalten:
+    **Aus Produktion** und **Aus Logbuch** (Units der Order aus
+    Produktionszeilen bzw. Logbuch-Einkäufen, älteste Zugänge zuerst wie im
+    gemeinsamen FIFO), **Kosten/Einheit** (nach Units gewichtet) und
+    **Pot. Gewinn**. Die Buy-Tabelle bleibt unverändert.
+  - Pot. Gewinn = je Produktionsanteil Units × (Preis × (1 − Umsatzsteuer −
+    Broker zu den aktuellen Sätzen des Hubs) − Kosten/Einheit der Zeile), je
+    Logbuch-Anteil Units × (Preis × Behalte-Anteil des Eintrags − Kosten je
+    Einheit des Eintrags). Units ohne Zugang werden nicht bewertet; ihre Zahl
+    und der Grund (kein Hub, kein offener Zugang) stehen im Tooltip.
+  - Fehlt einem Anteil Kosten oder ein Satz, zeigen Kosten/Einheit und Pot.
+    Gewinn „–“; eine Order ganz ohne Zugang zeigt „—“. Die Tooltips der
+    beiden Unit-Spalten nennen Fertigstellung, Charakter, Units und Kosten je
+    Produktion bzw. Kaufdatum, Units und Kosten je Einkauf.
+  - Unter der Überschrift der Sell-Tabelle steht „Pot. Gewinn ≈ …“ als Summe
+    der bekannten Werte, dazu „n ohne Wert“ und „n mit Einheiten ohne
+    Zugang“.
+  - Beim Öffnen und nach jedem Sync läuft dieselbe Aktualisierung wie in der
+    Produktionsübersicht (Wallet-Abgleich, Bewertungskette, Laden der
+    Übersicht); bis dahin zeigen die neuen Zellen „…“ und ein Hinweis läuft
+    mit. Kann die Produktionsübersicht nicht geladen werden, sagt ein Hinweis
+    das, und die Zellen zeigen „–“.
+  - Die neuen Spalten sortieren nach ihrem Wert, fehlende Werte aufsteigend
+    hinten, bei Gleichstand nach Charakter und Order-ID.
 
 ### Assets und Warehouse
 
@@ -3212,7 +3256,9 @@ Preisschritt darunter. Der Unterschied ist gewollt
 Stand 04.12.2026: implementiert und automatisch geprüft (Prompt-Reihe P1–P7).
 Sichtgeprüft nur mit isolierten Testdaten; Live- und Eigentümerabnahme offen
 (Prüfpunkte im [Plan](Documentation/PRODUKTIONSUEBERSICHT_ESI_PLAN.md),
-Abschnitt J). Entscheide in
+Abschnitt J). Die Zuordnung offener Sell-Orders
+([Plan](Documentation/SELL_ORDER_ZUORDNUNG_PLAN.md)) ist bis Prompt O5
+implementiert und automatisch geprüft, weder sichtgeprüft noch live. Entscheide in
 [DECISIONS.md](Documentation/Consolidation/DECISIONS.md) vom 03. und
 04.12.2026.
 
@@ -3235,8 +3281,8 @@ Abschnitt J). Entscheide in
   - Spalten: Datum, Status, Charakter, Produkt (mit Bestandsverlauf und
     Hammer), Runs, ME, TE, System, Einheiten, Material, Install., Logistik,
     BPO/BPC, Steuer, Broker, Prod.-kosten, Verkauf ges., Kosten/Einheit,
-    Min. +10 %, Verkauf/Einheit, Prog. Gewinn, Marge, Verkauft, Real Gewinn
-    und Verwendung. Jede Spalte sortiert nach ihrem Wert; beim Öffnen gilt
+    Min. +10 %, Verkauf/Einheit, Gelistet, Prog. Gewinn, Marge, Verkauft,
+    Real Gewinn und Verwendung. Jede Spalte sortiert nach ihrem Wert; beim Öffnen gilt
     Datum, neueste zuerst.
   - Unbekannte Werte stehen als „–“, nicht anwendbare als „—“.
 - **Verwendung:** Weiterproduktion, Verbrauch, „Verkauf in“ Main, Home oder
@@ -3249,6 +3295,19 @@ Abschnitt J). Entscheide in
     ist, sonst „Nicht festgelegt“. Er wird bei jedem Laden neu berechnet.
   - Eine Handwahl bleibt, auch ein von Hand gesetztes „Nicht festgelegt“.
     „Vorschlag wiederherstellen“ löscht sie.
+  - **Aus Order:** Eine Zeile ohne gespeicherte Verwendung mit Vorschlag
+    „Nicht festgelegt“ bekommt „Verkauf in <Hub>“ gespeichert, sobald eine
+    offene Sell-Order eines beliebigen eigenen Charakters an diesem Hub ihre
+    Units aufnimmt. Die Order-Units gehen an die ältesten ausgelieferten
+    Zugänge, die bei Ausgabe der Order schon da waren; ein Logbuch-Einkauf
+    gleichen Datums geht vor ([Plan](Documentation/SELL_ORDER_ZUORDNUNG_PLAN.md),
+    Abschnitt C1/C2, Eigentümerentscheide 04.12.2026).
+    - Die Verwendung bleibt gespeichert, auch wenn die Order endet. Eine Wahl
+      von Hand ersetzt sie; „Vorschlag wiederherstellen“ löscht sie, und
+      solange eine passende Order offen ist, setzt der nächste Abgleich sie
+      wieder.
+    - Die Tabelle zeigt sie grau mit „(aus Order)“; der Tooltip nennt den
+      Grund und dass eine Wahl von Hand sie ersetzt.
 - **Kosten:**
   - Material: Eigenkosten der Produktionskette, der Marktwert steht im
     Tooltip. Ausgelieferte Jobs sind eingefroren. Nicht ausgelieferte werden
@@ -3281,9 +3340,24 @@ Abschnitt J). Entscheide in
     Sammelbuchung aus Kaution und Steuer die Vertragsgebühr, bleibt das Netto
     unbekannt.
   - Real Gewinn = Netto aller zugeordneten Verkäufe − volle Prod.-kosten.
-    Prog. Gewinn = dieses Netto + Plan-VK × offene Einheiten × (1 − Steuer −
-    Broker) − Prod.-kosten. Marge = Prog. Gewinn ÷ (realisiertes + geplantes
-    Netto).
+  - Prog. Gewinn = dieses Netto + Order-Preis × gelistete Einheiten × (1 −
+    Steuer − Broker) + Plan-VK × übrige offene Einheiten × (1 − Steuer −
+    Broker) − Prod.-kosten. Gelistet sind die offenen Einheiten, die die
+    Zuordnung der offenen Sell-Orders der Zeile gibt; Steuer und Broker sind
+    die aktuellen Sätze des Ziel-Hubs (Eigentümerentscheid 04.12.2026, ohne
+    Relist-Gebühren). Sind alle offenen Einheiten gelistet, braucht die Zeile
+    keinen Plan-VK. Ohne nutzbare Orderdaten zählen alle offenen Einheiten
+    zum Plan-VK. Der Tooltip von Prog. Gewinn schlüsselt auf: realisiertes
+    Netto, Gelistet (Units und Netto), Rest zum Plan-VK und Prod.-kosten.
+  - **Gelistet** zeigt die offenen Einheiten der Zeile in offenen Sell-Orders;
+    der Tooltip nennt den Ø Order-Preis, je Order Charakter, Ort, Units und
+    Preis sowie den Abrufzeitpunkt. Verkaufszeilen an einem Hub ohne Order
+    zeigen 0, andere Zeilen „—“, ganz ohne nutzbare Orderdaten „–“.
+  - Fehlen die Orders einzelner Charaktere (Berechtigung, nicht geladen, nur
+    teilweise geladen), nennt ein Hinweis sie: „Gelistet“ kann dann zu
+    niedrig sein; hat kein Charakter nutzbare Orders, bleibt „Gelistet“
+    unbekannt.
+  - Marge = Prog. Gewinn ÷ (realisiertes + gelistetes + geplantes Netto).
   - Zeilen ohne Verkaufsverwendung zeigen in Verkaufs- und Gewinnspalten „—“.
 - **Verkäufe aus der Wallet:** gemeinsames FIFO mit dem Handelslogbuch
   (Abschnitt „Handelslogbuch“) bei jedem Abgleich.
@@ -3320,12 +3394,21 @@ Abschnitt J). Entscheide in
   Kategorie, unabhängig von „Anzeigen“, mit „n ohne Wert“ und „+ n laufend“.
   Ohne einen bekannten Wert zeigt eine Karte „–“.
 - **Speicher:** Verwendungen, Handwerte, Zuordnungen, Ausschlüsse und das
-  Startdatum liegen im Handelslogbuch (Schema 5 und 6), System und
+  Startdatum liegen im Handelslogbuch (Schema 5 bis 7), System und
   Anlagenname der Jobs in der Jobhistorie (Schema 7).
 - **Grenzen:** ESI liefert abgeschlossene Jobs nur etwa 90 Tage rückwirkend.
   ESI nennt keinen Decryptor. TE zeigt den aktuellen Stand der Blaupause. Ein
   Verkauf zwischen Fertigstellung im Spiel und dem nächsten Sync kann einem
   anderen Zugang zufallen; das lässt sich von Hand korrigieren.
+  - Offene Orders und Wallet stammen aus dem letzten Sync; „Gelistet“ kann
+    dem Spiel hinterherhinken. Welche Ware physisch in einer Order liegt,
+    nennt ESI nicht; die Zuordnung ist eine FIFO-Annahme.
+  - Relist- und Änderungsgebühren fehlen; der Broker gelisteter Units rechnet
+    zum aktuellen Satz, nicht zum gezahlten Betrag. Orders außerhalb der
+    konfigurierten Hubs und Corporation-Orders bleiben außen vor.
+  - Eine Verwendung aus Order bleibt nach dem Ende der Order bestehen; wird
+    das Produkt danach anders genutzt, muss die Verwendung von Hand
+    umgestellt werden.
 
 ### Produktionsstatistik
 

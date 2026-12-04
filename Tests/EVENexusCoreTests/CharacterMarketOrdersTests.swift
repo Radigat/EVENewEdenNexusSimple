@@ -179,6 +179,124 @@ struct CharacterMarketOrdersTests {
         == [1, 2, 3])
   }
 
+  // MARK: Potential profit (SELL_ORDER_ZUORDNUNG_PLAN C4, O1)
+
+  @Test
+  func potentialProfitValuesProductionAndLogbookSharesAndLeavesTheRestOut() throws {
+    let row = try #require(Self.productionRow())
+    let entry = Self.logbookEntry(salesTaxRate: 0.04)
+    let profit = CharacterMarketOrderProfit.evaluate(
+      Self.assignment(
+        shares: [
+          OpenSellOrderShare(source: .production(jobID: 1), quantity: 3, role: .home),
+          OpenSellOrderShare(source: .logbook(entry.id), quantity: 2, role: .home),
+        ],
+        unassigned: 1, issue: .noOpenInflow),
+      productionRows: [1: row], logbookEntries: [entry.id: entry], feeRates: Self.feeRates)
+    #expect(profit.productionUnits == 3 && profit.logbookUnits == 2)
+    #expect(profit.unassignedUnits == 1 && profit.issue == .noOpenInflow)
+    // (3 × 1.25 M + 2 × 1 M) ÷ 5.
+    Self.expectClose(profit.costPerUnit.amount, 1_150_000)
+    // 3 × (2.5 M × 0.94 − 1.25 M) + 2 × (2.5 M × 0.94 − 1 M); the unit
+    // without an inflow is not valued.
+    Self.expectClose(profit.potentialProfit.amount, 3_300_000 + 2_700_000)
+    #expect(profit.productionShares.first?.costPerUnit == 1_250_000)
+    #expect(profit.logbookShares.first?.costPerUnit == 1_000_000)
+  }
+
+  @Test
+  func aShareWithoutCostOrRateMakesTheValueUnknownWithoutAShareItIsNotApplicable() throws {
+    let row = try #require(Self.productionRow())
+    let noTax = Self.logbookEntry(salesTaxRate: nil)
+    let rateMissing = CharacterMarketOrderProfit.evaluate(
+      Self.assignment(shares: [
+        OpenSellOrderShare(source: .production(jobID: 1), quantity: 1, role: .home),
+        OpenSellOrderShare(source: .logbook(noTax.id), quantity: 1, role: .home),
+      ]),
+      productionRows: [1: row], logbookEntries: [noTax.id: noTax], feeRates: Self.feeRates)
+    Self.expectClose(rateMissing.costPerUnit.amount, 1_125_000)
+    #expect(rateMissing.potentialProfit == .unknown)
+
+    // Main has no rates and job 2 no row.
+    let unknown = CharacterMarketOrderProfit.evaluate(
+      Self.assignment(shares: [
+        OpenSellOrderShare(source: .production(jobID: 1), quantity: 1, role: .main),
+        OpenSellOrderShare(source: .production(jobID: 2), quantity: 1, role: .home),
+      ]),
+      productionRows: [1: row], logbookEntries: [:], feeRates: Self.feeRates)
+    #expect(unknown.costPerUnit == .unknown)
+    #expect(unknown.potentialProfit == .unknown)
+
+    let none = CharacterMarketOrderProfit.evaluate(
+      Self.assignment(shares: [], unassigned: 6, issue: .notAtHub),
+      productionRows: [:], logbookEntries: [:], feeRates: Self.feeRates)
+    #expect(none.costPerUnit == .notApplicable && none.potentialProfit == .notApplicable)
+    #expect(none.unassignedUnits == 6 && none.issue == .notAtHub)
+  }
+
+  @Test
+  func theOverviewEvaluatesSellOrdersSumsThemAndSortsMissingValuesLast() throws {
+    let row = try #require(Self.productionRow())
+    let home: Int64 = 1_035_466_617_946
+    func dto(_ id: Int64, location: Int64 = home, remain: Int64, buy: Bool = false)
+      -> ESICharacterOrderDTO
+    {
+      ESICharacterOrderDTO(
+        isBuyOrder: buy, locationID: location, orderID: id, price: 2_500_000, typeID: 2_001,
+        volumeRemain: remain, issued: Date(timeIntervalSince1970: 1_796_000_000 + Double(id)))
+    }
+    let inputs = [
+      CharacterMarketOrderInput(
+        character: CharacterIdentity(id: 1, name: "Alpha"),
+        orders: Sourced(
+          state: .fresh,
+          value: [
+            dto(1, remain: 3), dto(2, remain: 2), dto(3, location: 60_008_494, remain: 5),
+            dto(4, remain: 1, buy: true),
+          ],
+          source: Self.source))
+    ]
+    let allocation = OpenSellOrderAllocation.allocate(
+      OpenSellOrderAllocationInput(
+        orders: OpenSellOrder.orders(from: inputs),
+        hubLocations: [.home: home],
+        inflows: [ProductionSaleInflow(row: row)],
+        productionOpenUnits: [1: 4],
+        productionStartDate: ProductionJobOverview.defaultStartDate))
+    let overview = CharacterMarketOrderOverview.build(inputs: inputs, typeNames: [:])
+      .withProfits(
+        allocation, productionRows: [row], logbookEntries: [], feeRates: Self.feeRates)
+    let byID = Dictionary(uniqueKeysWithValues: overview.rows.map { ($0.orderID, $0) })
+    #expect(byID[1]?.profit?.productionUnits == 3)
+    // Only one of the order's two units has a production left.
+    #expect(byID[2]?.profit?.productionUnits == 1 && byID[2]?.profit?.unassignedUnits == 1)
+    #expect(byID[3]?.profit?.issue == .notAtHub)
+    #expect(byID[4]?.profit == nil)
+    let summary = try #require(overview.profitSummary)
+    // 4 × (2.5 M × 0.94 − 1.25 M).
+    Self.expectClose(summary.potentialProfit, 4_400_000)
+    #expect(summary.valuedOrders == 2 && summary.ordersWithoutValue == 0)
+    #expect(summary.ordersWithUnassignedUnits == 2)
+    #expect(CharacterMarketOrderOverview.build(inputs: inputs, typeNames: [:]).profitSummary == nil)
+
+    let sells = overview.sellRows
+    #expect(
+      sells.sorted(using: CharacterMarketOrderComparator(column: .potentialProfit))
+        .map(\.orderID) == [2, 1, 3])
+    #expect(
+      sells.sorted(using: CharacterMarketOrderComparator(column: .potentialProfit, order: .reverse))
+        .map(\.orderID) == [3, 1, 2])
+    #expect(
+      sells.sorted(using: CharacterMarketOrderComparator(column: .productionUnits))
+        .map(\.orderID) == [3, 2, 1])
+    #expect(
+      sells.sorted(using: CharacterMarketOrderComparator(column: .costPerUnit)).map(\.orderID)
+        == [1, 2, 3])
+    #expect(
+      sells.sorted(using: CharacterMarketOrderComparator(column: .logbookUnits)).map(\.orderID)
+        == [1, 2, 3])
+  }
+
   // MARK: Character sync
 
   @Test
@@ -235,6 +353,74 @@ struct CharacterMarketOrdersTests {
       solarSystemID: system == nil ? nil : 30_000_000 + id,
       solarSystemName: system
     )
+  }
+
+  private static let feeRates: [OpportunityHubRole: ProductionJobFeeRates] = [
+    .home: ProductionJobFeeRates(salesTaxRate: 0.04, brokerFeeRate: 0.02)
+  ]
+
+  /// A delivered Rhea job (4 units) for sale at the Home Hub at 1.25 M per
+  /// unit: material 4 M, installation 0.2 M, copy 0.3 M, logistics 0.5 M.
+  private static func productionRow() -> ProductionJobOverviewRow? {
+    let start = ProductionJobOverview.defaultStartDate.addingTimeInterval(24 * 60 * 60)
+    let end = start.addingTimeInterval(24 * 60 * 60)
+    let record = IndustryJobHistoryRecord(
+      jobID: 1, characterID: 1, characterName: "Alpha", activityID: 1,
+      blueprintTypeID: 1_001, productTypeID: 2_001, runs: 4, successfulRuns: nil,
+      status: "delivered", startDate: start, endDate: end, completedDate: end,
+      firstSeenAt: start, lastSeenAt: end, blueprintID: 500, cost: 200_000)
+    let input = ProductionJobOverviewInput(
+      records: [record],
+      outputTable: ProductionStatisticsOutputTable(
+        manufacturing: [1_001: [2_001: 1]], reaction: [:]),
+      valuations: [
+        1: IndustryJobValuation(
+          jobID: 1, regionID: 10_000_002, valuedAt: end, productUnitPrice: nil,
+          productPriceDay: nil, materialValue: 4_400_000, materialsWithoutPrice: 0,
+          materialEfficiency: 10, materialEfficiencySource: .blueprint,
+          ruleVersion: ProductionJobValuator.ruleVersion, ownMaterialValue: 4_000_000)
+      ],
+      blueprintCopyCosts: [
+        1: IndustryJobBlueprintCopyCost(
+          jobID: 1, valuedAt: end, kind: .copy, averagePricePerRun: 75_000, offerCount: 3,
+          cost: 300_000)
+      ],
+      settings: [1: ProductionJobSettings(jobID: 1, usage: .sale(.hub(.home)))],
+      feeRates: feeRates,
+      logisticsEstimates: [ProductionJobLogisticsKey(jobID: 1, role: .home): .cost(500_000)],
+      startDate: ProductionJobOverview.defaultStartDate,
+      now: end.addingTimeInterval(24 * 60 * 60))
+    return ProductionJobOverview.rows(input).first
+  }
+
+  /// A logbook purchase at 1 M per unit without transport.
+  private static func logbookEntry(salesTaxRate: Double?) -> TradeLogbookEntry {
+    TradeLogbookEntry(
+      typeID: 2_001, typeName: "Rhea", quantity: 5, buyUnitPrice: 1_000_000, buySide: .minSell,
+      buyBrokerFeeRate: nil, sourceRole: .main, sourceLocationName: nil, targetRole: .home,
+      targetLocationName: nil, plannedSellUnitPrice: nil, transportCostTotal: 0,
+      salesTaxRate: salesTaxRate, sellBrokerFeeRate: 0.02)
+  }
+
+  private static func assignment(
+    shares: [OpenSellOrderShare], unassigned: Int64 = 0, issue: OpenSellOrderIssue? = nil
+  ) -> OpenSellOrderAssignment {
+    let quantity = shares.reduce(Int64(0)) { $0 + $1.quantity } + unassigned
+    return OpenSellOrderAssignment(
+      order: OpenSellOrder(
+        characterID: 1, orderID: 1, typeID: 2_001, locationID: 1_035_466_617_946,
+        price: 2_500_000, volumeRemain: quantity, issued: nil),
+      shares: shares, unassignedQuantity: unassigned, issue: issue)
+  }
+
+  private static func expectClose(
+    _ value: Double?, _ expected: Double, sourceLocation: SourceLocation = #_sourceLocation
+  ) {
+    guard let value else {
+      Issue.record("Value is missing, expected \(expected)", sourceLocation: sourceLocation)
+      return
+    }
+    #expect(abs(value - expected) < 0.000_1, sourceLocation: sourceLocation)
   }
 
   private static func rows(_ orders: [ESICharacterOrderDTO]) -> [CharacterMarketOrderRow] {

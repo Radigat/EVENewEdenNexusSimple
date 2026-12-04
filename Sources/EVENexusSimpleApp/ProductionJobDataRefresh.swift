@@ -4,12 +4,15 @@ import SwiftUI
 
 /// Inputs of a wallet matching run that live in the SwiftData store
 /// (PRODUKTIONSUEBERSICHT_ESI_PLAN P4): materials of the active Planner plans
-/// (their purchases are not trade, and they suggest „Weiterproduktion“) and
-/// the units the planner archive receipts already use.
+/// (their purchases are not trade, and they suggest „Weiterproduktion“), the
+/// units the planner archive receipts already use and the stored open orders
+/// of the characters (SELL_ORDER_ZUORDNUNG_PLAN O4).
 struct TradeReconciliationInputs: Sendable {
   var manufacturingTypeIDs: Set<Int64>
   var archiveMarketQuantities: [TradeWalletLink: Int64] = [:]
   var archiveJournalQuantities: [TradeWalletJournalLink: Int64] = [:]
+  /// Open orders of every connected character with their state.
+  var openOrders: [CharacterMarketOrderInput] = []
 
   /// The bundle every caller of the matching uses: after the sync, in the
   /// logbook and in the production overview.
@@ -19,7 +22,8 @@ struct TradeReconciliationInputs: Sendable {
       manufacturingTypeIDs: TradePlannerMaterials.typeIDs(in: modelContext),
       archiveMarketQuantities: ProductionSaleReceipts.walletSaleQuantities(in: modelContext),
       archiveJournalQuantities: ProductionSaleReceipts.walletJournalSaleQuantities(
-        in: modelContext))
+        in: modelContext),
+      openOrders: StoredOpenOrders.inputs(in: modelContext))
   }
 }
 
@@ -83,6 +87,23 @@ struct ProductionJobDataRefresh {
     )
     await runtime.valueProductionInventionJobs(regionID: regionID)
     return blueprints
+  }
+
+  /// The whole refresh of the production overview: context from SwiftData
+  /// (with the stored open orders), the wallet matching, the rows from the
+  /// stored data, then the shared valuation chain. The overview and the
+  /// market orders use it (SELL_ORDER_ZUORDNUNG_PLAN O4).
+  /// - Parameter contextLoaded: called with the loaded context before the
+  ///   matching, so a view can keep it for later changes.
+  func refreshOverviewWithMatching(
+    takeOverStoredSnapshots: Bool,
+    contextLoaded: (ProductionJobOverviewContext) -> Void = { _ in }
+  ) async {
+    let context = ProductionJobOverviewContext.load(from: modelContext)
+    contextLoaded(context)
+    await runtime.reconcileTradeLogbook(inputs: context.reconciliation)
+    await runtime.loadProductionJobOverview(context: context)
+    await refreshOverview(takeOverStoredSnapshots: takeOverStoredSnapshots)
   }
 
   /// The production overview: the shared chain, the jobs not delivered yet

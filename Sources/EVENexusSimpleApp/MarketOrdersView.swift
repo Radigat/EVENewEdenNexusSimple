@@ -41,6 +41,105 @@ enum MarketOrderTableLayout {
   }
 }
 
+/// Texts of the origin and potential profit of sell orders
+/// (SELL_ORDER_ZUORDNUNG_PLAN C4, O5).
+enum MarketOrderProfitText {
+  static func issue(_ issue: OpenSellOrderIssue) -> String {
+    switch issue {
+    case .notAtHub:
+      AppLocalization.text("the order is not at a configured hub")
+    case .noOpenInflow:
+      AppLocalization.text("no open purchase or production of the item at this hub")
+    case .invalidPrice:
+      AppLocalization.text("the price is no valid amount")
+    }
+  }
+
+  /// "n units without an inflow: reason"; `nil` when every unit has one.
+  static func unassigned(_ profit: CharacterMarketOrderProfit) -> String? {
+    guard profit.unassignedUnits > 0 else { return nil }
+    let reason = profit.issue.map(issue) ?? ""
+    return AppLocalization.format(
+      "%@ units without an inflow: %@", count(profit.unassignedUnits), reason)
+  }
+
+  static func productionHelp(
+    _ profit: CharacterMarketOrderProfit,
+    rows: [Int64: ProductionJobOverviewRow]
+  ) -> String {
+    var lines = profit.productionShares.map { share in
+      let row = rows[share.jobID]
+      return AppLocalization.format(
+        "%@ · %@: %@ units at %@ per unit",
+        row?.date.formatted(date: .abbreviated, time: .omitted)
+          ?? AppLocalization.text("Unknown job"),
+        row?.characterName ?? "—",
+        count(share.quantity),
+        cost(share.costPerUnit))
+    }
+    if let unassigned = unassigned(profit) { lines.append(unassigned) }
+    return lines.isEmpty
+      ? AppLocalization.text("No units of this order come from a production.")
+      : lines.joined(separator: "\n")
+  }
+
+  static func logbookHelp(_ profit: CharacterMarketOrderProfit) -> String {
+    let lines = profit.logbookShares.map { share in
+      AppLocalization.format(
+        "Bought %@: %@ units at %@ per unit",
+        share.purchasedAt?.formatted(date: .abbreviated, time: .omitted) ?? "—",
+        count(share.quantity),
+        cost(share.costPerUnit))
+    }
+    return lines.isEmpty
+      ? AppLocalization.text("No units of this order come from a logbook purchase.")
+      : lines.joined(separator: "\n")
+  }
+
+  static func profitHelp(_ profit: CharacterMarketOrderProfit) -> String {
+    var lines: [String]
+    switch profit.potentialProfit {
+    case .known:
+      lines = [
+        AppLocalization.text(
+          "Net of the assigned units at the hub's current sales tax and broker fee minus their cost.")
+      ]
+    case .unknown:
+      lines = [AppLocalization.text("Unknown: a share has no known cost or fee rate.")]
+    case .notApplicable:
+      lines = [AppLocalization.text("No unit of this order has an inflow.")]
+    }
+    if let unassigned = unassigned(profit) { lines.append(unassigned) }
+    return lines.joined(separator: "\n")
+  }
+
+  /// "Potential profit ≈ X · n without value · n with units without an inflow".
+  static func summary(_ summary: CharacterMarketOrderProfitSummary) -> String {
+    var parts = [
+      AppLocalization.format(
+        "Potential profit ≈ %@", NetWorthValueFormat.isk(summary.potentialProfit))
+    ]
+    if summary.ordersWithoutValue > 0 {
+      parts.append(
+        AppLocalization.format("%lld without value", Int64(summary.ordersWithoutValue)))
+    }
+    if summary.ordersWithUnassignedUnits > 0 {
+      parts.append(
+        AppLocalization.format(
+          "%lld with units without an inflow", Int64(summary.ordersWithUnassignedUnits)))
+    }
+    return parts.joined(separator: " · ")
+  }
+
+  static func count(_ value: Int64) -> String {
+    value.formatted(.number.locale(AppLocalization.currentLanguage.locale))
+  }
+
+  static func cost(_ value: Double?) -> String {
+    value.map { MarketOrderValueFormat.price($0) } ?? AppLocalization.text("unknown cost")
+  }
+}
+
 /// "Market orders" (owner request 30.11.2026): the open buy and sell orders
 /// of all connected characters from the stored ESI character sync.
 struct MarketOrdersView: View {
@@ -50,7 +149,16 @@ struct MarketOrdersView: View {
   private var characters: [StoredCharacter]
   @Query private var orderSettings: [AppSetting]
   @State private var names: [Int64: String] = [:]
+  /// Orders as stored; `overview` adds the evaluated origin and profit.
+  @State private var storedOverview = CharacterMarketOrderOverview.empty
   @State private var overview = CharacterMarketOrderOverview.empty
+  /// Production rows by job of the same load, for the tooltips; built once
+  /// per load, not per cell.
+  @State private var productionRowsByJob: [Int64: ProductionJobOverviewRow] = [:]
+  /// The shared refresh of the production overview runs (O4 helper).
+  @State private var isAssigning = false
+  @State private var assignPending = false
+  @State private var didTakeOverStoredSnapshots = false
   @State private var didBuild = false
   @State private var isSyncing = false
   @State private var syncMessage: String?
@@ -81,7 +189,11 @@ struct MarketOrdersView: View {
     .padding(DesignTokens.spacingLG)
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     .navigationTitle(AppLocalization.text("Market orders"))
-    .task(id: inputStamp) { await rebuild() }
+    .task(id: inputStamp) {
+      await rebuild()
+      await assignOrders()
+    }
+    .onChange(of: runtime.productionJobOverviewRevision) { _, _ in applyProfits() }
   }
 
   // MARK: Header and controls
@@ -93,6 +205,10 @@ struct MarketOrdersView: View {
         .nexusPageTitle()
       Text(
         "Open buy and sell orders of all connected characters from the last ESI character sync. Total value is the remaining quantity times the price."
+      )
+      .foregroundStyle(DesignTokens.textSecondary)
+      Text(
+        "Sell orders show which productions and logbook purchases their units come from (oldest first) and what they would earn."
       )
       .foregroundStyle(DesignTokens.textSecondary)
     }
@@ -230,6 +346,9 @@ struct MarketOrdersView: View {
       )
       .appFont(.headline)
       .monospacedDigit()
+      if !isBuy {
+        profitStatus
+      }
       if rows.isEmpty {
         Label {
           Text(AppLocalization.text(isBuy ? "No open buy orders." : "No open sell orders."))
@@ -238,64 +357,187 @@ struct MarketOrdersView: View {
         }
         .foregroundStyle(DesignTokens.textSecondary)
       } else {
-        orderTable(rows, sortOrder: isBuy ? $buySortOrder : $sellSortOrder)
-          .accessibilityIdentifier(
-            isBuy ? "market-orders.buy-table" : "market-orders.sell-table")
+        Group {
+          if isBuy {
+            Table(rows.sorted(using: buySortOrder), sortOrder: $buySortOrder) {
+              orderColumns
+            }
+          } else {
+            Table(rows.sorted(using: sellSortOrder), sortOrder: $sellSortOrder) {
+              orderColumns
+              originColumns
+            }
+          }
+        }
+        .accessibilityIdentifier(isBuy ? "market-orders.buy-table" : "market-orders.sell-table")
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
   }
 
-  private func orderTable(
-    _ rows: [CharacterMarketOrderRow],
-    sortOrder: Binding<[CharacterMarketOrderComparator]>
-  ) -> some View {
-    Table(rows.sorted(using: sortOrder.wrappedValue), sortOrder: sortOrder) {
-      TableColumn(
-        "Character", sortUsing: CharacterMarketOrderComparator(column: .character)
-      ) { row in
-        EVEEntityText(value: row.characterName, font: .callout, lineLimit: 1)
+  /// Origin and potential profit of the sell orders.
+  @ViewBuilder
+  private var profitStatus: some View {
+    if isAssigning {
+      HStack(spacing: DesignTokens.spacingXS) {
+        ProgressView().controlSize(.small)
+        Text("Assigning the orders to productions and logbook purchases…")
       }
-      .width(min: 90, ideal: 130)
-      TableColumn("System", sortUsing: CharacterMarketOrderComparator(column: .system)) { row in
-        systemCell(row)
-      }
-      .width(min: 70, ideal: 100)
-      TableColumn(
-        "Station/structure", sortUsing: CharacterMarketOrderComparator(column: .location)
-      ) { row in
-        locationCell(row)
-      }
-      .width(min: 140, ideal: 220)
-      TableColumn("Item", sortUsing: CharacterMarketOrderComparator(column: .item)) { row in
-        itemCell(row)
-      }
-      .width(min: 160, ideal: 220)
-      TableColumn(
-        "Quantity (remaining / original)",
-        sortUsing: CharacterMarketOrderComparator(column: .quantity)
-      ) { row in
-        Text(MarketOrderValueFormat.quantity(remaining: row.volumeRemain, total: row.volumeTotal))
-          .monospacedDigit()
-          .frame(maxWidth: .infinity, alignment: .trailing)
-      }
-      .width(min: 150, ideal: 210)
-      TableColumn("Price", sortUsing: CharacterMarketOrderComparator(column: .price)) { row in
-        Text(MarketOrderValueFormat.price(row.price))
-          .monospacedDigit()
-          .frame(maxWidth: .infinity, alignment: .trailing)
-      }
-      .width(min: 100, ideal: 130)
-      TableColumn(
-        "Total value", sortUsing: CharacterMarketOrderComparator(column: .totalValue)
-      ) { row in
-        Text(NetWorthValueFormat.isk(row.totalValue))
-          .monospacedDigit()
-          .frame(maxWidth: .infinity, alignment: .trailing)
-      }
-      .width(min: 100, ideal: 140)
+      .appFont(.caption)
+      .foregroundStyle(DesignTokens.textSecondary)
+    }
+    if runtime.productionJobOverviewState == .failed {
+      Label(
+        AppLocalization.text(
+          "The production overview could not be loaded, so the origin and profit of the orders are unknown."),
+        systemImage: "exclamationmark.triangle"
+      )
+      .appFont(.caption)
+      .foregroundStyle(DesignTokens.caution)
+    } else if let summary = overview.profitSummary {
+      Text(verbatim: MarketOrderProfitText.summary(summary))
+        .appFont(.callout)
+        .monospacedDigit()
+        .foregroundStyle(
+          summary.potentialProfit < 0 ? DesignTokens.negative : DesignTokens.textPrimary)
+        .help(
+          AppLocalization.text(
+            "Sum of the known potential profits of the sell orders; units without an inflow are not valued."))
     }
   }
+
+  @TableColumnBuilder<CharacterMarketOrderRow, CharacterMarketOrderComparator>
+  private var orderColumns:
+    some TableColumnContent<CharacterMarketOrderRow, CharacterMarketOrderComparator>
+  {
+    TableColumn(
+      "Character", sortUsing: CharacterMarketOrderComparator(column: .character)
+    ) { row in
+      EVEEntityText(value: row.characterName, font: .callout, lineLimit: 1)
+    }
+    .width(min: 90, ideal: 130)
+    TableColumn("System", sortUsing: CharacterMarketOrderComparator(column: .system)) { row in
+      systemCell(row)
+    }
+    .width(min: 70, ideal: 100)
+    TableColumn(
+      "Station/structure", sortUsing: CharacterMarketOrderComparator(column: .location)
+    ) { row in
+      locationCell(row)
+    }
+    .width(min: 140, ideal: 220)
+    TableColumn("Item", sortUsing: CharacterMarketOrderComparator(column: .item)) { row in
+      itemCell(row)
+    }
+    .width(min: 160, ideal: 220)
+    TableColumn(
+      "Quantity (remaining / original)",
+      sortUsing: CharacterMarketOrderComparator(column: .quantity)
+    ) { row in
+      Text(MarketOrderValueFormat.quantity(remaining: row.volumeRemain, total: row.volumeTotal))
+        .monospacedDigit()
+        .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+    .width(min: 150, ideal: 210)
+    TableColumn("Price", sortUsing: CharacterMarketOrderComparator(column: .price)) { row in
+      Text(MarketOrderValueFormat.price(row.price))
+        .monospacedDigit()
+        .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+    .width(min: 100, ideal: 130)
+    TableColumn(
+      "Total value", sortUsing: CharacterMarketOrderComparator(column: .totalValue)
+    ) { row in
+      Text(NetWorthValueFormat.isk(row.totalValue))
+        .monospacedDigit()
+        .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+    .width(min: 100, ideal: 140)
+  }
+
+  @TableColumnBuilder<CharacterMarketOrderRow, CharacterMarketOrderComparator>
+  private var originColumns:
+    some TableColumnContent<CharacterMarketOrderRow, CharacterMarketOrderComparator>
+  {
+    TableColumn(
+      "From production", sortUsing: CharacterMarketOrderComparator(column: .productionUnits)
+    ) { row in
+      profitCell(row) { profit in
+        Text(verbatim: MarketOrderProfitText.count(profit.productionUnits))
+          .help(MarketOrderProfitText.productionHelp(profit, rows: productionRowsByJob))
+      }
+    }
+    .width(min: 90, ideal: 110)
+    TableColumn(
+      "From logbook", sortUsing: CharacterMarketOrderComparator(column: .logbookUnits)
+    ) { row in
+      profitCell(row) { profit in
+        Text(verbatim: MarketOrderProfitText.count(profit.logbookUnits))
+          .help(MarketOrderProfitText.logbookHelp(profit))
+      }
+    }
+    .width(min: 80, ideal: 100)
+    TableColumn("Cost/unit", sortUsing: CharacterMarketOrderComparator(column: .costPerUnit)) {
+      row in
+      profitCell(row) { profit in
+        switch profit.costPerUnit {
+        case .known(let value):
+          Text(verbatim: MarketOrderValueFormat.price(value))
+        case .unknown:
+          Text(verbatim: "–")
+            .foregroundStyle(DesignTokens.textSecondary)
+            .help(AppLocalization.text("Unknown: a share has no known cost."))
+        case .notApplicable:
+          Text(verbatim: "—").foregroundStyle(DesignTokens.textSecondary)
+        }
+      }
+    }
+    .width(min: 100, ideal: 130)
+    TableColumn(
+      "Pot. profit", sortUsing: CharacterMarketOrderComparator(column: .potentialProfit)
+    ) { row in
+      profitCell(row) { profit in
+        Group {
+          switch profit.potentialProfit {
+          case .known(let value):
+            Text(verbatim: NetWorthValueFormat.isk(value))
+              .foregroundStyle(value < 0 ? DesignTokens.negative : DesignTokens.positive)
+          case .unknown:
+            Text(verbatim: "–").foregroundStyle(DesignTokens.textSecondary)
+          case .notApplicable:
+            Text(verbatim: "—").foregroundStyle(DesignTokens.textSecondary)
+          }
+        }
+        .help(MarketOrderProfitText.profitHelp(profit))
+      }
+    }
+    .width(min: 110, ideal: 140)
+  }
+
+  /// A cell of an evaluated sell order; „…“ while the orders are assigned,
+  /// „–“ when the origin is unknown.
+  @ViewBuilder
+  private func profitCell<Content: View>(
+    _ row: CharacterMarketOrderRow,
+    @ViewBuilder content: (CharacterMarketOrderProfit) -> Content
+  ) -> some View {
+    Group {
+      if let profit = row.profit {
+        content(profit)
+      } else if isAssigning {
+        Text(verbatim: "…").foregroundStyle(DesignTokens.textSecondary)
+      } else {
+        Text(verbatim: "–")
+          .foregroundStyle(DesignTokens.textSecondary)
+          .help(
+            AppLocalization.text(
+              "Not assigned yet: the order is newer than the last assignment or the production overview could not be loaded."))
+      }
+    }
+    .monospacedDigit()
+    .frame(maxWidth: .infinity, alignment: .trailing)
+  }
+
 
   @ViewBuilder
   private func systemCell(_ row: CharacterMarketOrderRow) -> some View {
@@ -354,16 +596,7 @@ struct MarketOrdersView: View {
   }
 
   private func rebuild() async {
-    let inputs = characters.map { character in
-      CharacterMarketOrderInput(
-        character: CharacterIdentity(
-          id: character.characterID,
-          name: character.characterName,
-          corporationID: character.corporationID
-        ),
-        orders: storedOrders(character)
-      )
-    }
+    let inputs = StoredOpenOrders.inputs(characters: characters, settings: orderSettings)
     let typeIDs = Set(inputs.flatMap { $0.orders.value?.map(\.typeID) ?? [] })
     let missing = typeIDs.subtracting(names.keys)
     if !missing.isEmpty {
@@ -371,29 +604,38 @@ struct MarketOrdersView: View {
       guard !Task.isCancelled else { return }
       names.merge(resolved) { current, _ in current }
     }
-    overview = CharacterMarketOrderOverview.build(inputs: inputs, typeNames: names)
+    storedOverview = CharacterMarketOrderOverview.build(inputs: inputs, typeNames: names)
+    applyProfits()
     didBuild = true
   }
 
-  private func storedOrders(_ character: StoredCharacter) -> Sourced<[ESICharacterOrderDTO]> {
-    let key = AppSettingKey.openOrders(characterID: character.characterID)
-    guard
-      let encoded = orderSettings.first(where: { $0.key == key })?.value,
-      let data = Data(base64Encoded: encoded),
-      let value = try? JSONDecoder().decode(Sourced<[ESICharacterOrderDTO]>.self, from: data)
-    else {
-      return Sourced(
-        state: .unavailable,
-        value: nil,
-        source: SourceIdentity(
-          provider: "ESI",
-          version: EVEConstants.esiCompatibilityDate,
-          capturedAt: character.lastSyncAt ?? .distantPast
-        ),
-        diagnostics: ["orders.not-synchronized"]
-      )
+  /// The evaluated origin and profit of the last overview load.
+  private func applyProfits() {
+    overview = storedOverview.withProfits(runtime.productionOpenSellOrderProfits)
+    productionRowsByJob = Dictionary(
+      runtime.productionJobOverviewRows.map { ($0.jobID, $0) },
+      uniquingKeysWith: { first, _ in first })
+  }
+
+  /// The shared refresh of the production overview (matching, rows,
+  /// valuation chain) gives the origin and profit of the sell orders. A
+  /// request while it runs follows right after.
+  private func assignOrders() async {
+    guard !characters.isEmpty else { return }
+    guard !isAssigning else {
+      assignPending = true
+      return
     }
-    return value
+    isAssigning = true
+    repeat {
+      assignPending = false
+      let takeOver = !didTakeOverStoredSnapshots
+      didTakeOverStoredSnapshots = true
+      await ProductionJobDataRefresh(runtime: runtime, modelContext: modelContext)
+        .refreshOverviewWithMatching(takeOverStoredSnapshots: takeOver)
+    } while assignPending
+    isAssigning = false
+    applyProfits()
   }
 
   private func synchronize() async {

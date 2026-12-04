@@ -105,6 +105,10 @@ public struct TradeReconciliationResult: Equatable, Sendable {
   /// The job history was not readable: purchases were imported, the sale
   /// pass waits.
   public let salesPassSkipped: Bool
+  /// Rows without a stored usage that took units of an open sell order,
+  /// with its hub (SELL_ORDER_ZUORDNUNG_PLAN C2); the store writes "sale at
+  /// this hub" for them with the origin "from order".
+  public let orderUsages: [Int64: OpportunityHubRole]
 
   public init(
     changedEntries: [TradeLogbookEntry],
@@ -112,7 +116,8 @@ public struct TradeReconciliationResult: Equatable, Sendable {
     unresolvedTypePurchases: Int,
     productionSales: [ProductionJobSale] = [],
     unassignedProductionSales: [ProductionUnassignedSale] = [],
-    salesPassSkipped: Bool = false
+    salesPassSkipped: Bool = false,
+    orderUsages: [Int64: OpportunityHubRole] = [:]
   ) {
     self.changedEntries = changedEntries
     self.unassignedSales = unassignedSales
@@ -120,6 +125,30 @@ public struct TradeReconciliationResult: Equatable, Sendable {
     self.productionSales = productionSales
     self.unassignedProductionSales = unassignedProductionSales
     self.salesPassSkipped = salesPassSkipped
+    self.orderUsages = orderUsages
+  }
+}
+
+/// A purchase or production row that may take units of a sale or of an open
+/// sell order. Wallet matching and the order allocation share this order
+/// (PRODUKTIONSUEBERSICHT_ESI_PLAN C5, SELL_ORDER_ZUORDNUNG_PLAN C1).
+enum TradeInflowCandidate {
+  case logbook(id: UUID, date: Date)
+  case production(jobID: Int64, date: Date, role: OpportunityHubRole)
+
+  /// Inflow date, then logbook before production, then ID (plan C5).
+  static func precedes(_ left: Self, _ right: Self) -> Bool {
+    switch (left, right) {
+    case (.logbook(let leftID, let leftDate), .logbook(let rightID, let rightDate)):
+      return leftDate != rightDate
+        ? leftDate < rightDate : leftID.uuidString < rightID.uuidString
+    case (.production(let leftJob, let leftDate, _), .production(let rightJob, let rightDate, _)):
+      return leftDate != rightDate ? leftDate < rightDate : leftJob < rightJob
+    case (.logbook(_, let leftDate), .production(_, let rightDate, _)):
+      return leftDate <= rightDate
+    case (.production(_, let leftDate, _), .logbook(_, let rightDate)):
+      return leftDate < rightDate
+    }
   }
 }
 
@@ -272,6 +301,30 @@ public enum TradeWalletReconciler {
       )
     }
 
+    // Rows without a stored usage that take units of an open sell order
+    // sell at its hub from this run on (SELL_ORDER_ZUORDNUNG_PLAN C2), so
+    // the sales of the order land there too.
+    var production = production
+    var openUnits = ProductionSaleReconciliation.openUnits(production)
+    var orderUsages: [Int64: OpportunityHubRole] = [:]
+    if !production.openSellOrders.isEmpty {
+      orderUsages = OpenSellOrderAllocation.allocate(
+        OpenSellOrderAllocationInput(
+          orders: production.openSellOrders,
+          hubLocations: context.hubLocations,
+          logbookEntries: order.compactMap { working[$0] },
+          inflows: production.inflows,
+          productionOpenUnits: openUnits,
+          productionStartDate: production.startDate)
+      ).orderUsages
+      production.inflows = production.inflows.map { inflow in
+        guard let role = orderUsages[inflow.jobID] else { return inflow }
+        return ProductionSaleInflow(
+          jobID: inflow.jobID, typeID: inflow.typeID, startedAt: inflow.startedAt,
+          availableAt: inflow.availableAt, units: inflow.units, usage: .sale(.hub(role)))
+      }
+    }
+
     var assignedBySale = context.productionSaleQuantities
     for entry in working.values {
       for sale in entry.sales {
@@ -289,7 +342,6 @@ public enum TradeWalletReconciler {
     }
     let loggedTypeIDs = Set(working.values.map(\.typeID))
     let productionTypeIDs = Set(production.inflows.map(\.typeID))
-    var openUnits = ProductionSaleReconciliation.openUnits(production)
     var unassigned: [TradeUnassignedSale] = []
     var productionSales: [ProductionJobSale] = []
     var unassignedProduction: [ProductionUnassignedSale] = []
@@ -315,7 +367,7 @@ public enum TradeWalletReconciler {
         referenceID: transaction.transactionID
       )
       let excluded = production.exclusions.contains(reference)
-      var candidates: [SaleCandidate] = []
+      var candidates: [TradeInflowCandidate] = []
       if !excluded, logbookEligible {
         candidates += working.values.filter {
           $0.typeID == transaction.typeID
@@ -335,7 +387,7 @@ public enum TradeWalletReconciler {
           candidates.append(.production(jobID: inflow.jobID, date: availableAt, role: role))
         }
       }
-      candidates.sort(by: SaleCandidate.precedes)
+      candidates.sort(by: TradeInflowCandidate.precedes)
       for candidate in candidates where remaining > 0 {
         switch candidate {
         case .logbook(let id, _):
@@ -438,7 +490,8 @@ public enum TradeWalletReconciler {
       unassignedSales: unassigned,
       unresolvedTypePurchases: unresolved,
       productionSales: productionSales + journalPass.sales,
-      unassignedProductionSales: listed
+      unassignedProductionSales: listed,
+      orderUsages: orderUsages
     )
   }
 
@@ -469,27 +522,6 @@ public enum TradeWalletReconciler {
     if updated.soldQuantity >= updated.quantity { updated.status = .sold }
     updated.updatedAt = now
     return updated
-  }
-
-  /// A purchase or production row that may take units of a sale.
-  private enum SaleCandidate {
-    case logbook(id: UUID, date: Date)
-    case production(jobID: Int64, date: Date, role: OpportunityHubRole)
-
-    /// Inflow date, then logbook before production, then ID (plan C5).
-    static func precedes(_ left: Self, _ right: Self) -> Bool {
-      switch (left, right) {
-      case (.logbook(let leftID, let leftDate), .logbook(let rightID, let rightDate)):
-        return leftDate != rightDate
-          ? leftDate < rightDate : leftID.uuidString < rightID.uuidString
-      case (.production(let leftJob, let leftDate, _), .production(let rightJob, let rightDate, _)):
-        return leftDate != rightDate ? leftDate < rightDate : leftJob < rightJob
-      case (.logbook(_, let leftDate), .production(_, let rightDate, _)):
-        return leftDate <= rightDate
-      case (.production(_, let leftDate, _), .logbook(_, let rightDate)):
-        return leftDate < rightDate
-      }
-    }
   }
 
   private struct OrderKey: Hashable {

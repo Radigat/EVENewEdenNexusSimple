@@ -651,6 +651,15 @@ final class RuntimeState {
   private(set) var productionSalesPassIssue: String?
   /// Why the last change of the overview was not stored; `nil` after success.
   private(set) var productionJobOverviewChangeError: String?
+  /// Open own sell orders distributed over logbook and production rows at
+  /// the last overview load (SELL_ORDER_ZUORDNUNG_PLAN C1).
+  private(set) var productionOpenSellOrderAllocation = OpenSellOrderAllocation.empty
+  /// Origin and potential profit per open sell order of the same load (C4).
+  private(set) var productionOpenSellOrderProfits: [OpenSellOrder.ID: CharacterMarketOrderProfit] =
+    [:]
+  /// Order state of every character at the last overview load; forbidden or
+  /// unavailable orders are named, never treated as „no order“.
+  private(set) var productionOpenOrderStates: [CharacterMarketOrderOverview.CharacterStatus] = []
   /// Changes whenever new rows were published.
   private(set) var productionJobOverviewRevision = 0
   /// Changes whenever the matching stored new production sales, so an open
@@ -8268,14 +8277,11 @@ extension RuntimeState {
       let statuses = try await store.walletSyncStatuses()
       let entries = try await store.entries()
 
-      var hubLocations: [OpportunityHubRole: Int64] = [:]
+      let hubLocations = reconciliationHubLocations()
       var hubNames: [OpportunityHubRole: String] = [:]
       var fees: [OpportunityHubRole: TradeHubFees] = [:]
-      for role in OpportunityHubRole.allCases where tradeDataRole(for: role) != nil {
-        guard let location = tradeLocation(for: role), let id = location.locationID
-        else { continue }
-        hubLocations[role] = id
-        hubNames[role] = location.name
+      for role in hubLocations.keys {
+        hubNames[role] = tradeLocation(for: role)?.name
         fees[role] = tradeHubFees(for: role)
       }
       // Every trade route (Main → Home, Main → Coalition, Home ↔ Coalition,
@@ -8321,7 +8327,8 @@ extension RuntimeState {
         productionSales: result.productionSales,
         archiveUsage: ProductionSaleArchiveUsage(
           market: inputs.archiveMarketQuantities,
-          journal: inputs.archiveJournalQuantities)
+          journal: inputs.archiveJournalQuantities),
+        orderUsages: result.orderUsages
       )
       tradeLogbookEntries = try await store.entries()
       if !result.salesPassSkipped {
@@ -8332,6 +8339,9 @@ extension RuntimeState {
       if !result.productionSales.isEmpty {
         productionJobSales = try await store.productionJobSales()
         productionSaleDataRevision &+= 1
+        productionJobDataRevision &+= 1
+      } else if !result.orderUsages.isEmpty {
+        // A usage from an open sell order changes the rows as well.
         productionJobDataRevision &+= 1
       }
       tradeWalletError = nil
@@ -8389,8 +8399,20 @@ extension RuntimeState {
       contractItems: try await store.walletContractItems(),
       ownCharacters: Dictionary(
         statuses.map { ($0.characterID, $0.characterName) },
-        uniquingKeysWith: { first, _ in first })
+        uniquingKeysWith: { first, _ in first }),
+      openSellOrders: OpenSellOrder.orders(from: inputs.openOrders)
     )
+  }
+
+  /// Station or structure of every hub the wallet matching uses: configured
+  /// hubs with scan data and a known location. The order allocation of the
+  /// overview uses the same map (SELL_ORDER_ZUORDNUNG_PLAN C1).
+  func reconciliationHubLocations() -> [OpportunityHubRole: Int64] {
+    var result: [OpportunityHubRole: Int64] = [:]
+    for role in OpportunityHubRole.allCases where tradeDataRole(for: role) != nil {
+      if let id = tradeLocation(for: role)?.locationID { result[role] = id }
+    }
+    return result
   }
 
   // MARK: Production overview from ESI jobs (PRODUKTIONSUEBERSICHT_ESI_PLAN P4)
@@ -8420,22 +8442,26 @@ extension RuntimeState {
       productionJobOverviewState = .failed
       productionJobOverviewError =
         "The production overview could not read the industry jobs. Stored jobs were not changed."
+      clearOpenSellOrderValues()
       return
     }
     let settings: [Int64: ProductionJobSettings]
     let sales: [ProductionJobSale]
     let exclusions: Set<ProductionSaleReference>
     let startDate: Date
+    let logbookEntries: [TradeLogbookEntry]
     do {
       let store = try await openedTradeLogbookStore()
       settings = try await store.productionJobSettings()
       sales = try await store.productionJobSales()
       exclusions = try await store.productionSaleExclusions()
       startDate = try await store.productionOverviewStartDate()
+      logbookEntries = try await store.entries()
     } catch {
       productionJobOverviewState = .failed
       productionJobOverviewError =
         "The production overview could not read its settings and sales from the trade logbook. Nothing was changed."
+      clearOpenSellOrderValues()
       return
     }
     let now = Date()
@@ -8565,6 +8591,35 @@ extension RuntimeState {
       ).materialEfficiency
     }
 
+    // Open sell orders over logbook and production rows, with the same hub
+    // map as the matching (SELL_ORDER_ZUORDNUNG_PLAN C1, C3). Without any
+    // usable order data the listed units stay unknown.
+    let orderInputs = context.reconciliation.openOrders
+    let orderStates = CharacterMarketOrderOverview.build(inputs: orderInputs, typeNames: [:])
+      .characters
+    let hasOrderData = orderStates.contains {
+      switch $0.state {
+      case .fresh, .partial, .stale: true
+      case .forbidden, .unavailable: false
+      }
+    }
+    let inflows = ProductionSaleInflow.inflows(
+      records: records,
+      outputTable: productionStatisticsOutputTable,
+      settings: settings,
+      activePlanMaterialTypeIDs: context.reconciliation.manufacturingTypeIDs,
+      startDate: startDate,
+      now: now)
+    let allocation = OpenSellOrderAllocation.allocate(
+      OpenSellOrderAllocationInput(
+        orders: OpenSellOrder.orders(from: orderInputs),
+        hubLocations: reconciliationHubLocations(),
+        logbookEntries: logbookEntries,
+        inflows: inflows,
+        productionOpenUnits: ProductionSaleReconciliation.openUnits(
+          inflows: inflows, storedSales: sales),
+        productionStartDate: startDate))
+
     let input = ProductionJobOverviewInput(
       records: records,
       outputTable: productionStatisticsOutputTable,
@@ -8582,12 +8637,17 @@ extension RuntimeState {
       logisticsEstimates: logistics,
       blueprintEfficiencies: context.blueprintEfficiencies,
       materialEfficiencyPresets: presets,
+      listings: hasOrderData ? allocation.listingsByJob : nil,
       startDate: startDate,
       now: now)
     let rows = await Task.detached(priority: .userInitiated) {
       ProductionJobOverview.rows(input)
     }.value
     productionJobOverviewRows = rows
+    productionOpenSellOrderAllocation = allocation
+    productionOpenSellOrderProfits = CharacterMarketOrderProfit.evaluate(
+      allocation, productionRows: rows, logbookEntries: logbookEntries, feeRates: feeRates)
+    productionOpenOrderStates = orderStates
     productionJobSettings = settings
     productionJobSales = sales
     productionSaleExclusions = exclusions
@@ -8595,6 +8655,13 @@ extension RuntimeState {
     productionJobOverviewError = nil
     productionJobOverviewState = .ready
     productionJobOverviewRevision &+= 1
+  }
+
+  /// A failed load shows no order allocation of an earlier load.
+  private func clearOpenSellOrderValues() {
+    productionOpenSellOrderAllocation = .empty
+    productionOpenSellOrderProfits = [:]
+    productionOpenOrderStates = []
   }
 
   /// Values the jobs not delivered yet from the overview start on in memory

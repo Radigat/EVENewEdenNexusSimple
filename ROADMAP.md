@@ -58,6 +58,16 @@ Offene Eigentümerentscheidungen und Befunde ohne Auftrag stehen gesammelt in
 
 ## Umgesetzt, Abnahme offen
 
+- [Offene Sell-Orders den Produktionen zuordnen](Documentation/SELL_ORDER_ZUORDNUNG_PLAN.md)
+  (04.12.2026, O1–O6 implementiert und automatisch geprüft, nicht
+  sichtgeprüft): offene Sell-Orders gehen per gemeinsamem FIFO an
+  Produktionszeilen und Logbuch-Einkäufe; Zeilen ohne Handwahl bekommen
+  „Verkauf in <Hub>“ aus der Order (Handelslogbuch Schema 7); Spalte
+  „Gelistet“ und Prog. Gewinn zum Order-Preis in der Produktionsübersicht;
+  Herkunft, Kosten/Einheit und Pot. Gewinn je Sell-Order in den
+  Marktaufträgen. Sicht-, Live- und Eigentümerabnahme offen (Leitfaden in
+  Abschnitt J). Eigentümerentscheide in
+  [DECISIONS.md](Documentation/Consolidation/DECISIONS.md).
 - [Produktionsübersicht aus ESI-Jobs](Documentation/PRODUKTIONSUEBERSICHT_ESI_PLAN.md)
   (03./04.12.2026, P1–P7 implementiert und automatisch geprüft, mit
   isolierten Testdaten sichtgeprüft): eine Zeile je ESI-Industriejob,

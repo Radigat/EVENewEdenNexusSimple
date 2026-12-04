@@ -208,6 +208,162 @@ struct ProductionSaleReconciliationTests {
     #expect(result.unassignedProductionSales.allSatisfy { $0.isExcluded })
   }
 
+  // MARK: Usage from open sell orders (SELL_ORDER_ZUORDNUNG_PLAN O3)
+
+  @Test
+  func withoutAMatchingOrderTheResultStaysExactlyTheSame() {
+    let entries = [entry(purchased: 1, quantity: 2)]
+    let transactions = [sale(1, quantity: 4, day: 5), sale(2, quantity: 2, day: 6)]
+    let inflows = [
+      inflow(10, available: 2, units: 3), openRow(11, available: 2, units: 5),
+    ]
+    let plain = run(
+      entries: entries, transactions: transactions, production: production(inflows))
+    // An order outside the hubs and one of another item change nothing.
+    let otherItem = OpenSellOrder(
+      characterID: seller, orderID: 2, typeID: ark, locationID: home, price: 1_000,
+      volumeRemain: 5, issued: day(3))
+    let withOrders = run(
+      entries: entries, transactions: transactions,
+      production: production(
+        inflows, orders: [openOrder(1, remain: 5, issued: 3, location: 60_008_494), otherItem]))
+    #expect(withOrders.orderUsages.isEmpty)
+    // Logbook sales get a new ID in every run; their content is compared.
+    #expect(withOrders.changedEntries.map(\.id) == plain.changedEntries.map(\.id))
+    #expect(
+      withOrders.changedEntries.flatMap { $0.sales.map { [$0.quantity, Int64($0.unitPrice)] } }
+        == plain.changedEntries.flatMap { $0.sales.map { [$0.quantity, Int64($0.unitPrice)] } })
+    #expect(plain.changedEntries.map(\.soldQuantity) == [2])
+    #expect(
+      withOrders.productionSales.map { [$0.jobID, $0.quantity] }
+        == plain.productionSales.map { [$0.jobID, $0.quantity] })
+    #expect(withOrders.unassignedSales == plain.unassignedSales)
+    #expect(withOrders.unassignedProductionSales == plain.unassignedProductionSales)
+    #expect(plain.orderUsages.isEmpty)
+  }
+
+  @Test
+  func onlyRowsWithoutAStoredUsageAndTheSuggestionNotSetGetAUsage() {
+    let result = run(
+      production: production(
+        [
+          openRow(10, available: 1, units: 5),
+          // A manual „Nicht festgelegt“, a suggestion and a choice by hand.
+          inflow(11, available: 1, units: 5, usage: .unassigned),
+          inflow(12, available: 1, units: 5, usage: .furtherProduction),
+          inflow(13, available: 1, units: 5, usage: .consumption),
+          // A row selling at Main takes nothing at Home.
+          inflow(14, available: 1, units: 5, usage: .sale(.hub(.main))),
+        ],
+        orders: [openOrder(1, remain: 20, issued: 3)]))
+    #expect(result.orderUsages == [10: .home])
+    #expect(result.productionSales.isEmpty)
+  }
+
+  @Test
+  func theSaleOfTheOrderInTheSameRunLandsAtTheNewSaleRow() throws {
+    // 5 units listed on day 3, 2 sold on day 4, 3 still open in the order.
+    let result = run(
+      transactions: [sale(1, quantity: 2, price: 1_000, day: 4)],
+      orders: [sellOrder()],
+      production: production(
+        [openRow(10, available: 2, units: 5)], orders: [openOrder(1, remain: 3, issued: 3)]))
+    #expect(result.orderUsages == [10: .home])
+    let assigned = try #require(result.productionSales.first)
+    #expect(assigned.jobID == 10 && assigned.quantity == 2)
+    #expect(assigned.kind == .listedSellOrder)
+    // Frozen at the Home rate like every market sale.
+    #expect(assigned.brokerFee == 30)
+    #expect(result.unassignedProductionSales.isEmpty)
+  }
+
+  @Test
+  func anEarlierUnassignedSaleFollowsButNotOneBeforeTheCompletion() {
+    let early = sale(1, quantity: 1, day: 1)
+    let later = sale(2, quantity: 2, day: 3)
+    let inflows = [openRow(10, available: 2, units: 5)]
+    // Without an order the row takes nothing; both sales wait.
+    let before = run(transactions: [early, later], production: production(inflows))
+    #expect(before.productionSales.isEmpty)
+    #expect(before.unassignedProductionSales.map(\.remainingQuantity) == [1, 2])
+
+    let after = run(
+      transactions: [early, later],
+      production: production(inflows, orders: [openOrder(1, remain: 3, issued: 4)]))
+    #expect(after.orderUsages == [10: .home])
+    #expect(after.productionSales.map(\.referenceID) == [2])
+    #expect(after.productionSales.map(\.quantity) == [2])
+    #expect(after.unassignedProductionSales.map(\.reference.referenceID) == [1])
+  }
+
+  @Test
+  func aLogbookPurchaseOfTheSameDateTakesTheOrderFirst() {
+    let entries = [entry(purchased: 2, quantity: 3)]
+    let inflows = [openRow(10, available: 2, units: 5)]
+    // The logbook purchase holds the whole order: the row stays open.
+    let small = run(
+      entries: entries, transactions: [sale(1, quantity: 2, day: 4)],
+      production: production(inflows, orders: [openOrder(1, remain: 2, issued: 3)]))
+    #expect(small.orderUsages.isEmpty)
+    #expect(small.changedEntries.map(\.soldQuantity) == [2])
+    #expect(small.productionSales.isEmpty)
+
+    // A larger order reaches the row; its sale fills the logbook first.
+    let large = run(
+      entries: entries, transactions: [sale(1, quantity: 4, day: 4)],
+      production: production(inflows, orders: [openOrder(1, remain: 5, issued: 3)]))
+    #expect(large.orderUsages == [10: .home])
+    #expect(large.changedEntries.map(\.soldQuantity) == [3])
+    #expect(large.productionSales.map(\.quantity) == [1])
+  }
+
+  @Test
+  func anExclusionHoldsForARowFromAnOrder() {
+    let excluded: Set<ProductionSaleReference> = [
+      ProductionSaleReference(source: .market, characterID: seller, referenceID: 1)
+    ]
+    let result = run(
+      transactions: [sale(1, quantity: 2, day: 4)],
+      production: production(
+        [openRow(10, available: 2, units: 5)], exclusions: excluded,
+        orders: [openOrder(1, remain: 3, issued: 3)]))
+    #expect(result.orderUsages == [10: .home])
+    #expect(result.productionSales.isEmpty)
+    #expect(result.unassignedProductionSales.map(\.isExcluded) == [true])
+  }
+
+  @Test
+  func aSecondRunWithTheStoredUsageChangesNothing() {
+    let transactions = [sale(1, quantity: 2, day: 4)]
+    let orders = [openOrder(1, remain: 3, issued: 3)]
+    let first = run(
+      transactions: transactions,
+      production: production([openRow(10, available: 2, units: 5)], orders: orders))
+    #expect(first.orderUsages == [10: .home])
+    #expect(first.productionSales.map(\.quantity) == [2])
+
+    // The store now holds „Verkauf in Home Hub“ from the order: no longer
+    // open for an order usage.
+    let second = run(
+      transactions: transactions,
+      production: production(
+        [inflow(10, available: 2, units: 5)], storedSales: first.productionSales,
+        orders: orders))
+    #expect(second.orderUsages.isEmpty)
+    #expect(second.productionSales.isEmpty)
+    #expect(second.unassignedProductionSales.isEmpty)
+  }
+
+  @Test
+  func withoutReadableJobsNoOrderSetsAUsage() {
+    var input = ProductionSaleReconciliationInput.unavailable
+    input.openSellOrders = [openOrder(1, remain: 3, issued: 3)]
+    input.inflows = [openRow(10, available: 2, units: 5)]
+    let result = run(transactions: [sale(1, quantity: 2, day: 4)], production: input)
+    #expect(result.salesPassSkipped)
+    #expect(result.orderUsages.isEmpty)
+  }
+
   // MARK: Journal pass
 
   @Test
@@ -445,12 +601,13 @@ struct ProductionSaleReconciliationTests {
     storedSales: [ProductionJobSale] = [],
     exclusions: Set<ProductionSaleReference> = [],
     archiveJournal: [TradeWalletJournalLink: Int64] = [:],
-    items: [TradeWalletContractItem] = []
+    items: [TradeWalletContractItem] = [],
+    orders: [OpenSellOrder] = []
   ) -> ProductionSaleReconciliationInput {
     ProductionSaleReconciliationInput(
       startDate: start ?? self.start, inflows: inflows, storedSales: storedSales,
       exclusions: exclusions, archiveJournalQuantities: archiveJournal, contractItems: items,
-      ownCharacters: [seller: "Seller", alt: "Alt Pilot"])
+      ownCharacters: [seller: "Seller", alt: "Alt Pilot"], openSellOrders: orders)
   }
 
   private func inflow(
@@ -459,11 +616,25 @@ struct ProductionSaleReconciliationTests {
     started: Double = 0,
     available: Double?,
     units: Int64?,
-    usage: ProductionJobUsage = .sale(.hub(.home))
+    usage: ProductionJobUsage = .sale(.hub(.home)),
+    accepts: Bool = false
   ) -> ProductionSaleInflow {
     ProductionSaleInflow(
       jobID: jobID, typeID: type ?? rhea, startedAt: day(started),
-      availableAt: available.map(day), units: units, usage: usage)
+      availableAt: available.map(day), units: units, usage: usage, acceptsOrderUsage: accepts)
+  }
+
+  /// A row without a stored usage whose suggestion is „Nicht festgelegt“.
+  private func openRow(_ jobID: Int64, available: Double, units: Int64) -> ProductionSaleInflow {
+    inflow(jobID, available: available, units: units, usage: .unassigned, accepts: true)
+  }
+
+  private func openOrder(
+    _ id: Int64, remain: Int64, issued: Double, location: Int64? = nil
+  ) -> OpenSellOrder {
+    OpenSellOrder(
+      characterID: seller, characterName: "Seller", orderID: id, typeID: rhea,
+      locationID: location ?? home, price: 1_000, volumeRemain: remain, issued: day(issued))
   }
 
   private func entry(purchased: Double, quantity: Int64) -> TradeLogbookEntry {

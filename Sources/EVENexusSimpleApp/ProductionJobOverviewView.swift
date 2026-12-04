@@ -143,6 +143,103 @@ enum ProductionJobOverviewText {
     fraction.formatted(
       .percent.precision(.fractionLength(0...2)).locale(AppLocalization.currentLanguage.locale))
   }
+
+  // MARK: Open sell orders (SELL_ORDER_ZUORDNUNG_PLAN O5)
+
+  /// Tooltip of „Gelistet“: the average order price and every order with
+  /// its units.
+  static func listedHelp(_ row: ProductionJobOverviewRow) -> String {
+    switch row.listedUnits {
+    case .notApplicable:
+      return ""
+    case .unknown:
+      return AppLocalization.text(
+        "Unknown: no character has usable market orders. Refresh the orders with a character sync.")
+    case .known(let units):
+      guard units > 0 else {
+        return AppLocalization.text("No open units of this row are in an open sell order.")
+      }
+      let gross = row.listings.reduce(0.0) { $0 + $1.order.price * Double($1.quantity) }
+      var lines = [
+        AppLocalization.format("Average order price: %@", exactMoney(gross / Double(units)))
+      ]
+      for listing in row.listings {
+        lines.append(
+          AppLocalization.format(
+            "%@ · %@: %@ × %@",
+            listing.order.characterName.isEmpty
+              ? AppLocalization.text("Unknown character") : listing.order.characterName,
+            listing.order.locationName ?? AppLocalization.text("Unresolved location"),
+            count(listing.quantity),
+            exactMoney(listing.order.price)))
+      }
+      if let capturedAt = row.listings.compactMap(\.order.capturedAt).min() {
+        lines.append(
+          AppLocalization.format(
+            "Orders retrieved: %@", capturedAt.formatted(date: .abbreviated, time: .shortened)))
+      }
+      return lines.joined(separator: "\n")
+    }
+  }
+
+  /// Tooltip of „Prog. Gewinn“: realized, listed and planned proceeds and
+  /// the production cost; `nil` while the profit is not known.
+  static func projectedProfitHelp(_ row: ProductionJobOverviewRow) -> String? {
+    guard let profit = row.projectedProfit.amount,
+      let cost = row.productionCost.amount,
+      let realized = row.realizedNet.amount
+    else { return nil }
+    let listed = row.listedNet.amount ?? 0
+    let listedUnits = row.listedUnits.value ?? 0
+    let restUnits = max(0, (row.openUnits ?? 0) - listedUnits)
+    let rest = profit + cost - realized - listed
+    var lines = [AppLocalization.format("Realized net: %@", exactMoney(realized))]
+    if listedUnits > 0 {
+      lines.append(
+        AppLocalization.format(
+          "Listed: %@ units at their order prices, net %@", count(listedUnits),
+          exactMoney(listed)))
+    }
+    if restUnits > 0 {
+      lines.append(
+        AppLocalization.format(
+          "Rest: %@ units at the planned price, net %@", count(restUnits), exactMoney(rest)))
+    }
+    lines.append(AppLocalization.format("Production cost: %@", exactMoney(cost)))
+    return lines.joined(separator: "\n")
+  }
+
+  /// Characters whose open orders are missing or incomplete; `nil` when
+  /// every character delivered its orders.
+  static func missingOrdersNotice(
+    _ states: [CharacterMarketOrderOverview.CharacterStatus]
+  ) -> String? {
+    let missing = states.filter {
+      switch $0.state {
+      case .fresh, .stale: false
+      case .partial, .forbidden, .unavailable: true
+      }
+    }
+    guard !missing.isEmpty else { return nil }
+    let names = missing.map(\.characterName).joined(separator: ", ")
+    if missing.count == states.count {
+      return AppLocalization.format(
+        "No usable market orders for %@: “Listed” stays unknown and every open unit counts at the planned price.",
+        names)
+    }
+    return AppLocalization.format(
+      "Market orders missing or incomplete for %@: “Listed” can be too low.", names)
+  }
+
+  /// Usage text with its origin: a suggestion or a usage from an order.
+  static func usageLabel(_ choice: ProductionJobUsageChoice) -> String {
+    let text = usage(choice.usage)
+    switch choice.source {
+    case .manual: return text
+    case .sellOrder: return AppLocalization.format("%@ (from order)", text)
+    case .suggestion: return AppLocalization.format("%@ (suggestion)", text)
+    }
+  }
 }
 
 /// Start date of the overview: a day in the user's calendar stored as
@@ -278,6 +375,12 @@ struct ProductionJobOverviewView: View {
       if let issue = runtime.productionSalesPassIssue {
         Label(issue.localizedUI, systemImage: "pause.circle")
           .foregroundStyle(DesignTokens.textSecondary)
+      }
+      if let notice = ProductionJobOverviewText.missingOrdersNotice(
+        runtime.productionOpenOrderStates)
+      {
+        Label(notice, systemImage: "tray.and.arrow.up")
+          .foregroundStyle(DesignTokens.caution)
       }
       if let issue = runtime.productionStatisticsValuationIssue {
         Label(issue.localizedUI, systemImage: "info.circle")
@@ -684,7 +787,7 @@ struct ProductionJobOverviewView: View {
     HStack(spacing: DesignTokens.spacingSM) {
       selectAllToggle(orderedIDs)
         .frame(width: ProductionJobOverviewLayout.selection)
-      ForEach(ProductionJobOverviewColumn.allCases, id: \.self) { column in
+      ForEach(ProductionJobOverviewLayout.shownColumns, id: \.self) { column in
         let alignment = ProductionJobOverviewLayout.alignment(column)
         SortableTableHeader(
           title: ProductionJobOverviewLayout.title(column),
@@ -714,6 +817,9 @@ struct ProductionJobOverviewView: View {
       )
       Text(
         "Sales are assigned first-in-first-out together with the trade logbook: market sales to rows with “Sale at” the sale's hub, contracts with one item type to rows with “Sale to alliance”."
+      )
+      Text(
+        "Listed: open units of the row in open sell orders of your characters, oldest inflows first with the trade logbook. They count at their order price in the projected profit; a row without a usage gets “Sale at” the order's hub (from order)."
       )
     }
     .appFont(.caption)
@@ -927,15 +1033,13 @@ struct ProductionJobOverviewView: View {
     guard !isRefreshing else { return }
     isRefreshing = true
     defer { isRefreshing = false }
-    let context = ProductionJobOverviewContext.load(from: modelContext)
-    self.context = context
-    rebuild()
-    await runtime.reconcileTradeLogbook(inputs: context.reconciliation)
-    await runtime.loadProductionJobOverview(context: context)
     let takeOver = !didTakeOverStoredSnapshots
     didTakeOverStoredSnapshots = true
     await ProductionJobDataRefresh(runtime: runtime, modelContext: modelContext)
-      .refreshOverview(takeOverStoredSnapshots: takeOver)
+      .refreshOverviewWithMatching(takeOverStoredSnapshots: takeOver) { context in
+        self.context = context
+        rebuild()
+      }
   }
 
   private func reload() async {
@@ -975,6 +1079,9 @@ struct ProductionJobOverviewView: View {
 enum ProductionJobOverviewLayout {
   static let selection: CGFloat = 20
 
+  /// Header columns in table order.
+  static let shownColumns = ProductionJobOverviewColumn.allCases
+
   static func width(_ column: ProductionJobOverviewColumn) -> CGFloat {
     switch column {
     case .date: 120
@@ -987,7 +1094,7 @@ enum ProductionJobOverviewLayout {
     case .units: 80
     case .plannedPrice, .projectedProfit, .realProfit: 110
     case .margin: 70
-    case .soldUnits: 80
+    case .soldUnits, .listed: 80
     case .usage: 170
     default: 96
     }
@@ -1029,6 +1136,7 @@ enum ProductionJobOverviewLayout {
     case .costPerUnit: "Cost/unit"
     case .minimumSalePrice: "Min. +10 %"
     case .plannedPrice: "Sale/unit"
+    case .listed: "Listed"
     case .projectedProfit: "Proj. profit"
     case .margin: "Margin"
     case .soldUnits: "Sold"
@@ -1150,7 +1258,12 @@ struct ProductionJobOverviewRowView: View {
       cell(.costPerUnit) { amount(row.costPerUnit) }
       cell(.minimumSalePrice) { amount(row.minimumSalePricePerUnit) }
       cell(.plannedPrice) { plannedPriceCell }
-      cell(.projectedProfit) { amount(row.projectedProfit, signed: true) }
+      cell(.listed) { listedCell }
+      cell(.projectedProfit) {
+        amount(
+          row.projectedProfit, help: ProductionJobOverviewText.projectedProfitHelp(row),
+          signed: true)
+      }
       cell(.margin) {
         switch row.margin {
         case .known(let value):
@@ -1394,18 +1507,38 @@ struct ProductionJobOverviewRowView: View {
     }
   }
 
+  @ViewBuilder
+  private var listedCell: some View {
+    switch row.listedUnits {
+    case .known(let units):
+      Text(verbatim: ProductionJobOverviewText.count(units))
+        .help(ProductionJobOverviewText.listedHelp(row))
+    case .unknown:
+      Text(verbatim: "–")
+        .foregroundStyle(DesignTokens.textSecondary)
+        .help(ProductionJobOverviewText.listedHelp(row))
+    case .notApplicable:
+      Text(verbatim: "—").foregroundStyle(DesignTokens.textSecondary)
+    }
+  }
+
   private var usageCell: some View {
-    let text = ProductionJobOverviewText.usage(row.usage.usage)
-    return Text(
-      verbatim: row.usage.isManual ? text : AppLocalization.format("%@ (suggestion)", text)
-    )
-    .foregroundStyle(row.usage.isManual ? DesignTokens.textPrimary : DesignTokens.textSecondary)
-    .help(
-      row.usage.isManual
-        ? AppLocalization.text("Chosen by hand.")
-        : AppLocalization.text(
-          "Suggestion: further production when a later own job or an active plan uses the product.")
-    )
+    Text(verbatim: ProductionJobOverviewText.usageLabel(row.usage))
+      .foregroundStyle(row.usage.isManual ? DesignTokens.textPrimary : DesignTokens.textSecondary)
+      .help(Self.usageHelp(row.usage.source))
+  }
+
+  static func usageHelp(_ source: ProductionJobUsageChoice.Source) -> String {
+    switch source {
+    case .manual:
+      AppLocalization.text("Chosen by hand.")
+    case .sellOrder:
+      AppLocalization.text(
+        "Set automatically: an open sell order at this hub holds units of this row. A choice by hand replaces it.")
+    case .suggestion:
+      AppLocalization.text(
+        "Suggestion: further production when a later own job or an active plan uses the product.")
+    }
   }
 }
 

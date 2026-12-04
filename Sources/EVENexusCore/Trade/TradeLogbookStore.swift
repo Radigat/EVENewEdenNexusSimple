@@ -28,7 +28,7 @@ public enum TradeLogbookStoreError: Error, Equatable, Sendable {
 /// first-in-first-out matching with the logbook writes in one file. Schema 6
 /// (P3, owner decision 04.12.2026) marks contract sales whose fee is unknown.
 public actor TradeLogbookStore {
-  public static let schemaVersion = 6
+  public static let schemaVersion = 7
 
   private let database: TradeLogbookSQLiteDatabase
 
@@ -521,6 +521,20 @@ public actor TradeLogbookStore {
         try database.execute("PRAGMA user_version = 6")
       }
     }
+    if version < 7 {
+      // SELL_ORDER_ZUORDNUNG_PLAN D: who set a stored usage. Every existing
+      // usage stays a manual choice (`NULL`). Added only when missing, like
+      // schema 6.
+      try database.transaction {
+        let columns = try database.query("PRAGMA table_info(production_job_settings)")
+          .compactMap { $0.string("name") }
+        if !columns.contains("usage_origin") {
+          try database.execute(
+            "ALTER TABLE production_job_settings ADD COLUMN usage_origin TEXT")
+        }
+        try database.execute("PRAGMA user_version = 7")
+      }
+    }
   }
 }
 
@@ -937,14 +951,18 @@ extension TradeLogbookStore {
     for row in try database.query("SELECT * FROM production_job_settings ORDER BY job_id") {
       guard let jobID = row.int64("job_id") else { throw TradeLogbookStoreError.invalidRow }
       var usage: ProductionJobUsage?
+      var origin = ProductionJobUsageOrigin.manual
       if let raw = row.string("usage") {
-        guard let parsed = ProductionJobUsage(storageValue: raw)
+        guard let parsed = ProductionJobUsage(storageValue: raw),
+          let parsedOrigin = ProductionJobUsageOrigin(storageValue: row.string("usage_origin"))
         else { throw TradeLogbookStoreError.invalidRow }
         usage = parsed
+        origin = parsedOrigin
       }
       result[jobID] = ProductionJobSettings(
         jobID: jobID,
         usage: usage,
+        usageOrigin: origin,
         plannedUnitPrice: row.double("planned_unit_price"),
         logisticsCostTotal: row.double("logistics_cost_total"),
         allianceFeeRate: row.double("alliance_fee_rate")
@@ -954,16 +972,21 @@ extension TradeLogbookStore {
   }
 
   /// Sets the manual usage of many jobs in one transaction (bulk assignment
-  /// like the logbook); `nil` deletes the manual choice („Vorschlag
+  /// like the logbook); `nil` deletes the stored usage („Vorschlag
   /// wiederherstellen“). A manually chosen „Nicht festgelegt“ is a value of
-  /// its own and stays.
+  /// its own and stays. A usage from a sell order becomes a manual choice;
+  /// deleting the usage deletes its origin too.
   public func setProductionJobUsage(
     _ usage: ProductionJobUsage?,
     jobIDs: [Int64],
     at now: Date = .now
   ) throws {
-    try setProductionJobColumn(
-      "usage", usage.map { .text($0.storageValue) } ?? .null, jobIDs: jobIDs, at: now)
+    try setProductionJobColumns(
+      [
+        ("usage", usage.map { .text($0.storageValue) } ?? .null),
+        ("usage_origin", .null),
+      ],
+      jobIDs: jobIDs, at: now)
   }
 
   /// Manual planned sale price per unit; `nil` = best sell at the target hub.
@@ -1112,24 +1135,54 @@ extension TradeLogbookStore {
       value: date.map { String($0.timeIntervalSince1970) })
   }
 
-  /// Writes one matching run all or nothing: the changed logbook entries
-  /// and the new automatic production sales. Fails without writing when an
-  /// entry or sale is invalid, a sale ID is taken, an automatic sale uses an
-  /// excluded booking, or logbook, production and archive together would
-  /// use more units of a wallet booking than it has (plan D1).
+  /// Writes one matching run all or nothing: the changed logbook entries,
+  /// the usages set from open sell orders and the new automatic production
+  /// sales. Fails without writing when an entry, job ID or sale is invalid,
+  /// a sale ID is taken, an automatic sale uses an excluded booking, or
+  /// logbook, production and archive together would use more units of a
+  /// wallet booking than it has (plan D1).
+  ///
+  /// - Parameter orderUsages: rows that get "sale at this hub" from an open
+  ///   sell order (SELL_ORDER_ZUORDNUNG_PLAN C2). Written only where the
+  ///   row has no stored usage at that moment, so a manual choice made in
+  ///   the meantime is never overwritten.
   public func applyReconciliation(
     changedEntries: [TradeLogbookEntry],
     productionSales: [ProductionJobSale],
     archiveUsage: ProductionSaleArchiveUsage,
+    orderUsages: [Int64: OpportunityHubRole] = [:],
     at now: Date = .now
   ) throws {
     for entry in changedEntries { try entry.validate() }
     for sale in productionSales where !sale.isValid {
       throw TradeLogbookStoreError.invalidProductionValue
     }
-    guard !changedEntries.isEmpty || !productionSales.isEmpty else { return }
+    guard orderUsages.keys.allSatisfy({ $0 > 0 }) else {
+      throw TradeLogbookStoreError.invalidProductionValue
+    }
+    guard !changedEntries.isEmpty || !productionSales.isEmpty || !orderUsages.isEmpty
+    else { return }
     try database.transaction {
       for entry in changedEntries { try write(entry) }
+      for (jobID, role) in orderUsages.sorted(by: { $0.key < $1.key }) {
+        try database.run(
+          """
+          INSERT INTO production_job_settings (job_id, usage, usage_origin, updated_at)
+          VALUES (?, ?, ?, ?)
+          ON CONFLICT(job_id) DO UPDATE SET
+            usage = excluded.usage,
+            usage_origin = excluded.usage_origin,
+            updated_at = excluded.updated_at
+          WHERE production_job_settings.usage IS NULL
+          """,
+          [
+            .integer(jobID),
+            .text(ProductionJobUsage.sale(.hub(role)).storageValue),
+            .optionalText(ProductionJobUsageOrigin.sellOrder.storageValue),
+            .real(now.timeIntervalSince1970),
+          ]
+        )
+      }
       let excluded = try productionSaleExclusions()
       for sale in productionSales where sale.assignment == .fifo {
         if let reference = sale.reference, excluded.contains(reference) {
@@ -1148,21 +1201,34 @@ extension TradeLogbookStore {
     jobIDs: [Int64],
     at now: Date
   ) throws {
+    try setProductionJobColumns([(column, value)], jobIDs: jobIDs, at: now)
+  }
+
+  /// Sets several columns of many jobs in one transaction.
+  private func setProductionJobColumns(
+    _ values: [(column: String, value: TradeLogbookSQLiteValue)],
+    jobIDs: [Int64],
+    at now: Date
+  ) throws {
     guard jobIDs.allSatisfy({ $0 > 0 }) else {
       throw TradeLogbookStoreError.invalidProductionValue
     }
-    guard !jobIDs.isEmpty else { return }
+    guard !jobIDs.isEmpty, !values.isEmpty else { return }
+    let columns = values.map(\.column).joined(separator: ", ")
+    let placeholders = values.map { _ in "?" }.joined(separator: ", ")
+    let updates = values.map { "\($0.column) = excluded.\($0.column)" }
+      .joined(separator: ",\n    ")
     try database.transaction {
       for jobID in Set(jobIDs).sorted() {
         try database.run(
           """
-          INSERT INTO production_job_settings (job_id, \(column), updated_at)
-          VALUES (?, ?, ?)
+          INSERT INTO production_job_settings (job_id, \(columns), updated_at)
+          VALUES (?, \(placeholders), ?)
           ON CONFLICT(job_id) DO UPDATE SET
-            \(column) = excluded.\(column),
+            \(updates),
             updated_at = excluded.updated_at
           """,
-          [.integer(jobID), value, .real(now.timeIntervalSince1970)]
+          [.integer(jobID)] + values.map(\.value) + [.real(now.timeIntervalSince1970)]
         )
         // A row without any manual value is the same as no row.
         try database.run(

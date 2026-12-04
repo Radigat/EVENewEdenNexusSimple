@@ -608,7 +608,157 @@ struct ProductionJobOverviewTests {
     #expect(order(.character) == [1, 3, 5, 6, 2, 4])
   }
 
+  // MARK: Open sell orders (SELL_ORDER_ZUORDNUNG_PLAN O1)
+
+  @Test
+  func listedUnitsCountAtTheirOrderPriceAndOnlyTheRestAtThePlannedPrice() throws {
+    let row = try #require(
+      Self.shipRow(listings: [1: [Self.listing(1, price: 2_500_000, quantity: 3)]]))
+    #expect(row.listedUnits == .known(3))
+    #expect(row.listings.map(\.order.orderID) == [1])
+    // 3 × 2.5 M × 0.94 at the order price, 1 × 2 M × 0.94 at the plan price.
+    expectClose(row.listedNet.amount, 7_050_000)
+    expectClose(row.projectedProfit.amount, 7_050_000 + 1_880_000 - 5_000_000)
+    expectClose(row.margin.amount, 3_930_000 / 8_930_000)
+    // Planned values of the row stay at the planned price.
+    #expect(row.saleTotal == .known(8_000_000))
+    #expect(row.plannedPrice.unitPrice == 2_000_000)
+    #expect(row.openUnits == 4)
+  }
+
+  @Test
+  func whenEveryOpenUnitIsListedTheProjectedProfitNeedsNoPlannedPrice() throws {
+    let noPrice: [OpportunityHubRole: [Int64: ProductionJobMarketPrice]] = [:]
+    let unlisted = try #require(Self.shipRow(prices: noPrice, listings: [:]))
+    #expect(unlisted.listedUnits == .known(0))
+    #expect(unlisted.listedNet == .known(0))
+    #expect(unlisted.projectedProfit == .unknown)
+
+    let listed = try #require(
+      Self.shipRow(
+        prices: noPrice,
+        listings: [
+          1: [
+            Self.listing(1, price: 2_500_000, quantity: 3),
+            Self.listing(2, character: 2, price: 2_400_000, quantity: 1),
+          ]
+        ]))
+    #expect(listed.listedUnits == .known(4))
+    expectClose(listed.listedNet.amount, (7_500_000 + 2_400_000) * 0.94)
+    expectClose(listed.projectedProfit.amount, 9_306_000 - 5_000_000)
+  }
+
+  @Test
+  func soldListedAndRestUnitsAddUpInTheProjectedProfit() throws {
+    let sale = ProductionJobSale(
+      jobID: 1, source: .market, characterID: 9, referenceID: 77,
+      soldAt: Self.now.addingTimeInterval(-Self.day), quantity: 1, grossAmount: 2_100_000,
+      salesTaxPaid: 84_000, brokerFee: 42_000, assignment: .fifo)
+    let row = try #require(
+      Self.shipRow(
+        sales: [sale], listings: [1: [Self.listing(1, price: 2_500_000, quantity: 2)]]))
+    #expect(row.openUnits == 3)
+    #expect(row.listedUnits == .known(2))
+    // Realized 1.974 M + listed 2 × 2.5 M × 0.94 + rest 1 × 2 M × 0.94.
+    expectClose(row.projectedProfit.amount, 1_974_000 + 4_700_000 + 1_880_000 - 5_000_000)
+    expectClose(row.realProfit.amount, 1_974_000 - 5_000_000)
+  }
+
+  @Test
+  func listedUnitsAreUnknownWithoutOrderDataAndNotApplicableOutsideAHubSale() throws {
+    // Without order data the planned price values every open unit as before.
+    let unknown = try #require(Self.shipRow())
+    #expect(unknown.listedUnits == .unknown)
+    #expect(unknown.listedNet == .unknown)
+    expectClose(unknown.projectedProfit.amount, 2_520_000)
+
+    let listings: [Int64: [ProductionJobListing]] = [
+      1: [Self.listing(1, price: 2_500_000, quantity: 3)]
+    ]
+    let consumption = try #require(Self.shipRow(usage: .consumption, listings: listings))
+    #expect(consumption.listedUnits == .notApplicable)
+    #expect(consumption.listedNet == .notApplicable)
+    #expect(consumption.listings.isEmpty)
+    let alliance = try #require(
+      Self.shipRow(
+        settings: ProductionJobSettings(
+          jobID: 1, usage: .sale(.alliance), plannedUnitPrice: 1_900_000),
+        listings: listings))
+    #expect(alliance.listedUnits == .notApplicable)
+    #expect(alliance.listings.isEmpty)
+    expectClose(alliance.projectedProfit.amount, 4 * 1_900_000 - 4_500_000)
+  }
+
+  @Test
+  func aMissingRateMakesTheListedNetAndTheProjectedProfitUnknown() throws {
+    var input = Self.input(
+      records: [
+        Self.record(
+          id: 1, blueprintTypeID: 1_001, productTypeID: 2_001, runs: 4, start: Self.jobStart,
+          blueprintID: 500, cost: 200_000)
+      ],
+      valuations: [1: Self.valuation(jobID: 1, own: 4_000_000, market: 4_400_000)],
+      copyCosts: [1: Self.copyCost(jobID: 1, cost: 300_000)],
+      settings: [1: ProductionJobSettings(jobID: 1, usage: .sale(.hub(.coalition)))],
+      logistics: [ProductionJobLogisticsKey(jobID: 1, role: .coalition): .cost(0)])
+    input.listings = [1: [Self.listing(1, price: 2_500_000, quantity: 4)]]
+    let row = try #require(ProductionJobOverview.rows(input).first)
+    #expect(row.listedUnits == .known(4))
+    #expect(row.listedNet == .unknown)
+    #expect(row.projectedProfit == .unknown)
+  }
+
+  @Test
+  func theUsageKnowsWhetherItCameFromASellOrder() throws {
+    let fromOrder = ProductionJobUsageChoice(
+      manual: .sale(.hub(.main)), origin: .sellOrder, suggestsFurtherProduction: false)
+    #expect(fromOrder.source == .sellOrder && !fromOrder.isManual)
+    #expect(fromOrder.usage == .sale(.hub(.main)) && !fromOrder.acceptsOrderUsage)
+    let open = ProductionJobUsageChoice(manual: nil, suggestsFurtherProduction: false)
+    #expect(open.source == .suggestion && open.acceptsOrderUsage)
+    let further = ProductionJobUsageChoice(manual: nil, suggestsFurtherProduction: true)
+    #expect(!further.acceptsOrderUsage)
+    let manualNotSet = ProductionJobUsageChoice(
+      manual: .unassigned, suggestsFurtherProduction: false)
+    #expect(manualNotSet.source == .manual && !manualNotSet.acceptsOrderUsage)
+
+    let row = try #require(
+      Self.shipRow(
+        settings: ProductionJobSettings(
+          jobID: 1, usage: .sale(.hub(.home)), usageOrigin: .sellOrder)))
+    #expect(row.usage.source == .sellOrder)
+    #expect(row.usage.usage == .sale(.hub(.home)))
+    #expect(!ProductionSaleInflow(row: row).acceptsOrderUsage)
+    let unassigned = try #require(Self.shipRow(settings: ProductionJobSettings(jobID: 1)))
+    #expect(unassigned.usage.source == .suggestion)
+    #expect(ProductionSaleInflow(row: unassigned).acceptsOrderUsage)
+  }
+
+  @Test
+  func theListedColumnSortsKnownUnitsFirstWithTheJobIDAsTieBreaker() {
+    let rows = Self.filterRows(listings: [1: [Self.listing(1, price: 2_500_000, quantity: 3)]])
+    func order(_ order: SortOrder) -> [Int64] {
+      ProductionJobOverviewSorter.sorted(
+        rows, by: ProductionJobOverviewComparator(column: .listed, order: order)
+      ).map(\.jobID)
+    }
+    // Hub sales 2 and 6 list nothing, 1 lists 3; 3, 4, 5 sell at no hub.
+    #expect(order(.forward) == [2, 6, 1, 3, 4, 5])
+    #expect(order(.reverse) == [3, 4, 5, 1, 2, 6])
+  }
+
   // MARK: - Helpers
+
+  private static func listing(
+    _ orderID: Int64, character: Int64 = 1, price: Double, quantity: Int64
+  ) -> ProductionJobListing {
+    ProductionJobListing(
+      order: OpenSellOrder(
+        characterID: character, characterName: "Alpha", orderID: orderID, typeID: 2_001,
+        locationID: 1_035_466_617_946, price: price, volumeRemain: quantity,
+        issued: now.addingTimeInterval(-day)),
+      quantity: quantity)
+  }
 
   private func units(
     _ record: IndustryJobHistoryRecord, _ table: ProductionStatisticsOutputTable
@@ -631,7 +781,9 @@ struct ProductionJobOverviewTests {
   /// price, 3 further production, 4 consumption, 5 not set (unresolved
   /// product), 6 a running Home sale. Characters: 1 "Alpha" (1, 3, 5, 6), 2
   /// "Bravo" (2, 4).
-  private static func filterRows() -> [ProductionJobOverviewRow] {
+  private static func filterRows(
+    listings: [Int64: [ProductionJobListing]]? = nil
+  ) -> [ProductionJobOverviewRow] {
     let early = now.addingTimeInterval(-5 * day)
     let late = now.addingTimeInterval(-day)
     func ship(_ id: Int64, character: Int64, completed: Date, status: String = "delivered")
@@ -682,6 +834,7 @@ struct ProductionJobOverviewTests {
     input.bestSellPrices = [
       .home: [2_001: ProductionJobMarketPrice(unitPrice: 2_000_000, source: .hubScan)]
     ]
+    input.listings = listings
     return ProductionJobOverview.rows(input)
   }
 
@@ -694,7 +847,8 @@ struct ProductionJobOverviewTests {
     sales: [ProductionJobSale] = [],
     logistics: [ProductionJobLogisticsKey: ProductionJobLogisticsEstimate]? = nil,
     place: ProductionFacilityPlace? = nil,
-    prices: [OpportunityHubRole: [Int64: ProductionJobMarketPrice]]? = nil
+    prices: [OpportunityHubRole: [Int64: ProductionJobMarketPrice]]? = nil,
+    listings: [Int64: [ProductionJobListing]]? = nil
   ) -> ProductionJobOverviewRow? {
     let record = record(
       id: 1, blueprintTypeID: 1_001, productTypeID: 2_001, runs: 4, start: jobStart,
@@ -714,6 +868,7 @@ struct ProductionJobOverviewTests {
     ]
     input.bestSellPrices =
       prices ?? [.home: [2_001: ProductionJobMarketPrice(unitPrice: 2_000_000, source: .hubScan)]]
+    input.listings = listings
     return ProductionJobOverview.rows(input).first
   }
 
@@ -798,6 +953,21 @@ struct ProductionJobOverviewTests {
     #expect(inflows.map(\.typeID) == [2_001, 2_001, 2_000, 4_001])
     #expect(inflows.map(\.units) == [2, 1, 100, 200])
     #expect(inflows.map(\.usage) == [.sale(.hub(.home)), .unassigned, .furtherProduction, .unassigned])
+    // Only rows without a stored usage and the suggestion „Nicht festgelegt“
+    // may take a usage from an open sell order (SELL_ORDER_ZUORDNUNG_PLAN O3).
+    #expect(inflows.map(\.acceptsOrderUsage) == [false, true, false, true])
+    let stored = ProductionSaleInflow.inflows(
+      records: records,
+      outputTable: Self.outputTable,
+      settings: [
+        2: ProductionJobSettings(jobID: 2, usage: .unassigned),
+        6: ProductionJobSettings(jobID: 6, usage: .sale(.hub(.main)), usageOrigin: .sellOrder),
+      ],
+      activePlanMaterialTypeIDs: [],
+      startDate: ProductionJobOverview.defaultStartDate,
+      now: Self.now)
+    #expect(stored.map(\.acceptsOrderUsage) == [true, false, false, false])
+    #expect(stored.last?.usage == .sale(.hub(.main)))
     #expect(inflows[0].availableAt == Self.jobStart.addingTimeInterval(Self.day))
     #expect(inflows[1].availableAt == nil)
     #expect(inflows[0].startedAt == Self.jobStart)

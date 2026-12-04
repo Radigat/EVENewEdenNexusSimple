@@ -19,8 +19,10 @@
 		01A0F5500000000000000012 /* ProductionStatistics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0F5500000000000000002 /* ProductionStatistics.swift */; };
 		01A0F70000000000000000B1 /* ProductionJobOverview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0F70000000000000000A1 /* ProductionJobOverview.swift */; };
 		01A0F70000000000000000B4 /* ProductionSaleReconciliation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0F70000000000000000A4 /* ProductionSaleReconciliation.swift */; };
+		01A0F90000000000000000B1 /* OpenSellOrderAllocation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0F90000000000000000A1 /* OpenSellOrderAllocation.swift */; };
 		01A0F5500000000000000013 /* ProductionStatisticsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0F5500000000000000003 /* ProductionStatisticsView.swift */; };
 		01A0F70000000000000000B6 /* ProductionJobDataRefresh.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0F70000000000000000A6 /* ProductionJobDataRefresh.swift */; };
+		01A0F90000000000000000B3 /* StoredOpenOrders.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0F90000000000000000A3 /* StoredOpenOrders.swift */; };
 		01A0F70000000000000000B8 /* CheckboxRangeSelection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0F70000000000000000A8 /* CheckboxRangeSelection.swift */; };
 		01A0F70000000000000000B7 /* ProductionJobOverviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0F70000000000000000A7 /* ProductionJobOverviewView.swift */; };
 		01A0F5500000000000000014 /* IndustryJobHistoryStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0F5500000000000000004 /* IndustryJobHistoryStoreTests.swift */; };
@@ -28,6 +30,7 @@
 		01A0F70000000000000000B2 /* ProductionJobOverviewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0F70000000000000000A2 /* ProductionJobOverviewTests.swift */; };
 		01A0F70000000000000000B3 /* ProductionJobOverviewStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0F70000000000000000A3 /* ProductionJobOverviewStoreTests.swift */; };
 		01A0F70000000000000000B5 /* ProductionSaleReconciliationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0F70000000000000000A5 /* ProductionSaleReconciliationTests.swift */; };
+		01A0F90000000000000000B2 /* OpenSellOrderAllocationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0F90000000000000000A2 /* OpenSellOrderAllocationTests.swift */; };
 		01A0F60000000000000000B4 /* CharacterMarketOrdersTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0F60000000000000000A4 /* CharacterMarketOrdersTests.swift */; };
 		01A0C0030000000000000015 /* MarketStockSchedule.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0C0030000000000000005 /* MarketStockSchedule.swift */; };
 		01A0C0030000000000000016 /* MarketStockScheduleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0C0030000000000000006 /* MarketStockScheduleTests.swift */; };
@@ -307,8 +310,10 @@
 		01A0F5500000000000000002 /* ProductionStatistics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProductionStatistics.swift; sourceTree = "<group>"; };
 		01A0F70000000000000000A1 /* ProductionJobOverview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProductionJobOverview.swift; sourceTree = "<group>"; };
 		01A0F70000000000000000A4 /* ProductionSaleReconciliation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProductionSaleReconciliation.swift; sourceTree = "<group>"; };
+		01A0F90000000000000000A1 /* OpenSellOrderAllocation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenSellOrderAllocation.swift; sourceTree = "<group>"; };
 		01A0F5500000000000000003 /* ProductionStatisticsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProductionStatisticsView.swift; sourceTree = "<group>"; };
 		01A0F70000000000000000A6 /* ProductionJobDataRefresh.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProductionJobDataRefresh.swift; sourceTree = "<group>"; };
+		01A0F90000000000000000A3 /* StoredOpenOrders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoredOpenOrders.swift; sourceTree = "<group>"; };
 		01A0F70000000000000000A8 /* CheckboxRangeSelection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CheckboxRangeSelection.swift; sourceTree = "<group>"; };
 		01A0F70000000000000000A7 /* ProductionJobOverviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProductionJobOverviewView.swift; sourceTree = "<group>"; };
 		01A0F5500000000000000004 /* IndustryJobHistoryStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IndustryJobHistoryStoreTests.swift; sourceTree = "<group>"; };
@@ -316,6 +321,7 @@
 		01A0F70000000000000000A2 /* ProductionJobOverviewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProductionJobOverviewTests.swift; sourceTree = "<group>"; };
 		01A0F70000000000000000A3 /* ProductionJobOverviewStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProductionJobOverviewStoreTests.swift; sourceTree = "<group>"; };
 		01A0F70000000000000000A5 /* ProductionSaleReconciliationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProductionSaleReconciliationTests.swift; sourceTree = "<group>"; };
+		01A0F90000000000000000A2 /* OpenSellOrderAllocationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenSellOrderAllocationTests.swift; sourceTree = "<group>"; };
 		01A0F60000000000000000A4 /* CharacterMarketOrdersTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CharacterMarketOrdersTests.swift; sourceTree = "<group>"; };
 		01A0C0030000000000000005 /* MarketStockSchedule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketStockSchedule.swift; sourceTree = "<group>"; };
 		01A0C0030000000000000006 /* MarketStockScheduleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketStockScheduleTests.swift; sourceTree = "<group>"; };
@@ -638,6 +644,7 @@
 				01A0C001000000000000000A /* TradeWallet.swift */,
 				01A0C001000000000000000B /* TradeWalletReconciler.swift */,
 				01A0F70000000000000000A4 /* ProductionSaleReconciliation.swift */,
+				01A0F90000000000000000A1 /* OpenSellOrderAllocation.swift */,
 			);
 			path = Trade;
 			sourceTree = "<group>";
@@ -831,6 +838,7 @@
 				01A0E4400000000000000005 /* DoctrineStockView.swift */,
 				01A0F5500000000000000003 /* ProductionStatisticsView.swift */,
 				01A0F70000000000000000A6 /* ProductionJobDataRefresh.swift */,
+				01A0F90000000000000000A3 /* StoredOpenOrders.swift */,
 				01A0F70000000000000000A8 /* CheckboxRangeSelection.swift */,
 				01A0F70000000000000000A7 /* ProductionJobOverviewView.swift */,
 				01A0E4400000000000000006 /* DoctrineWikiSession.swift */,
@@ -870,6 +878,7 @@
 				01A0F70000000000000000A2 /* ProductionJobOverviewTests.swift */,
 				01A0F70000000000000000A3 /* ProductionJobOverviewStoreTests.swift */,
 				01A0F70000000000000000A5 /* ProductionSaleReconciliationTests.swift */,
+				01A0F90000000000000000A2 /* OpenSellOrderAllocationTests.swift */,
 				01A0F60000000000000000A4 /* CharacterMarketOrdersTests.swift */,
 				01A0C0030000000000000006 /* MarketStockScheduleTests.swift */,
 				BBBDCD301666D06C8735887C /* MarketPricingTests.swift */,
@@ -1119,6 +1128,7 @@
 				01A0F70000000000000000B2 /* ProductionJobOverviewTests.swift in Sources */,
 				01A0F70000000000000000B3 /* ProductionJobOverviewStoreTests.swift in Sources */,
 				01A0F70000000000000000B5 /* ProductionSaleReconciliationTests.swift in Sources */,
+				01A0F90000000000000000B2 /* OpenSellOrderAllocationTests.swift in Sources */,
 				01A0F60000000000000000B4 /* CharacterMarketOrdersTests.swift in Sources */,
 				01A0C0030000000000000016 /* MarketStockScheduleTests.swift in Sources */,
 				356CA43B1852389B5D0DE060 /* MarketPricingTests.swift in Sources */,
@@ -1206,6 +1216,7 @@
 				01A0E4400000000000000015 /* DoctrineStockView.swift in Sources */,
 				01A0F5500000000000000013 /* ProductionStatisticsView.swift in Sources */,
 				01A0F70000000000000000B6 /* ProductionJobDataRefresh.swift in Sources */,
+				01A0F90000000000000000B3 /* StoredOpenOrders.swift in Sources */,
 				01A0F70000000000000000B8 /* CheckboxRangeSelection.swift in Sources */,
 				01A0F70000000000000000B7 /* ProductionJobOverviewView.swift in Sources */,
 				01A0E4400000000000000016 /* DoctrineWikiSession.swift in Sources */,
@@ -1274,6 +1285,7 @@
 				01A0C001000000000000001A /* TradeWallet.swift in Sources */,
 				01A0C001000000000000001B /* TradeWalletReconciler.swift in Sources */,
 				01A0F70000000000000000B4 /* ProductionSaleReconciliation.swift in Sources */,
+				01A0F90000000000000000B1 /* OpenSellOrderAllocation.swift in Sources */,
 				E5380BF0913F7CD882038A4E /* JitaMarketService.swift in Sources */,
 				01A0D1010000000000000011 /* MarketHistory.swift in Sources */,
 				BC8A106455EAE98782C571DE /* KeychainRefreshTokenStore.swift in Sources */,

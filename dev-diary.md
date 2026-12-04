@@ -11139,3 +11139,138 @@ Nicht geprüft: Hinweis „Mit den Materialien versenden“ in der App; formale 
   - **Sichtprüfung:** eigene Debug-Instanz mit dem isolierten Datenordner aus P5 (erfundene Testjobs: Fertigung, Erfindung, Kopieren; keine Charaktere, keine Nutzerdaten), eigener UserDefaults-Suite und ohne Hintergrunddienste. Bedienung nur über die PID, Aufnahmen nur des eigenen Fensters, danach per PID beendet und die Suite gelöscht; die parallel laufende App des Eigentümers blieb unberührt. Geprüft: Menüeinträge, „Nur Fertigung und Reaktion“ (Erfindung und Kopieren verschwinden, Titel „Fertigung, Reaktion“), Umbruch der Filterzeile, Leerzustand „Keine Kategorie“. Reaktionsjobs enthält der Testdatensatz nicht.
 - **Stand:** implementiert, automatisch geprüft und mit Testdaten sichtgeprüft; nicht live geprüft, Eigentümerabnahme offen.
 - **Offen:** Commit nur auf Auftrag.
+
+## 04.12.2026: Offene Sell-Orders den Produktionen zuordnen – Planung
+
+- **Auftrag des Eigentümers:** Produktionsübersicht und Marktaufträge mit allen Marktorders der Charaktere sollen automatisch zugeordnet werden; daraus soll der potenzielle Gewinn entstehen.
+- **Befund:** Offene Orders liegen je Charakter mit Restmenge, Preis, Ort und Ausgabezeit im SwiftData-Speicher (`AppSettingKey.openOrders`); `wallet_orders` im Logbuch kennt keine Restmenge. Nur der gemeinsame Wallet-FIFO verknüpft abgeschlossene Verkäufe mit Logbuch und Produktion, und zwar nur bei Zeilen mit Handwahl „Verkauf in“. Prog. Gewinn rechnet offene Units allein mit dem Plan-VK.
+- **Eigentümerentscheide per Rückfrage (zwei Runden):** Anzeige in beiden Ansichten; Prog. Gewinn mit Order-Preisen verfeinern; Zeilen ohne Handwahl mit Vorschlag „Nicht festgelegt“ bekommen „Verkauf in <Hub>“ aus der Order gespeichert; Logbuch konkurriert im gemeinsamen FIFO; Broker zum aktuellen Hub-Satz; nur zugeordnete Units bewerten; Spalten „Aus Produktion“, „Aus Logbuch“, „Kosten/Einheit“, „Pot. Gewinn“; Umsetzung als Prompt-Reihe. Vollständig in `DECISIONS.md` (04.12.2026).
+- **Ergebnis:** neue Prompt-Reihe `Documentation/SELL_ORDER_ZUORDNUNG_PLAN.md` (O1 Kernmodell, O2 Speicher mit Logbuch Schema 7, O3 Abgleich, O4 Laufzeit, O5 Oberfläche, O6 Abschluss); Eintrag in `DECISIONS.md`; Punkt unter „Geplant“ in `ROADMAP.md`.
+- **Von Claude festgelegt (zur Abnahme):** acht Punkte in Abschnitt A des Plans, unter anderem charakterunabhängige Zuordnung, nur Orders an Hub-Orten, Zuordnung live und nur die automatische Verwendung gespeichert.
+- **Prüfung:** nur Dokumentation, kein Code geändert; keine Tests ausgeführt.
+- **Stand:** geplant, nichts implementiert.
+- **Offen:** Umsetzung ab O1 auf ausdrücklichen Auftrag; Commit nur auf Auftrag.
+
+## 04.12.2026: Offene Sell-Orders den Produktionen zuordnen – O1 Kernmodell
+
+- **Auftrag des Eigentümers:** Prompt O1 der Reihe `Documentation/SELL_ORDER_ZUORDNUNG_PLAN.md` hier umsetzen: reiner Rechenkern nach C1, C3 und C4, ohne Speicher, Abgleich, Laufzeit und Anzeige.
+- **Umsetzung:**
+  - Neu `Sources/EVENexusCore/Trade/OpenSellOrderAllocation.swift`: `OpenSellOrder` (auch aus den gespeicherten Charakter-Orders, gleiche Zustandsregel wie die Marktaufträge), Allokator `OpenSellOrderAllocation.allocate` mit Anteilen je Order, gelisteten Units je Job und je Logbuch-Eintrag, Rest ohne Zugang mit Grund und `orderUsages` für Zeilen ohne gespeicherte Verwendung.
+  - Die Kandidatenordnung des Wallet-FIFO (`SaleCandidate`) ist jetzt der gemeinsame interne Typ `TradeInflowCandidate` in `TradeWalletReconciler.swift`; Order-Zuordnung und Wallet-Abgleich nutzen dieselbe Reihenfolge. Verhalten des Abgleichs unverändert.
+  - `ProductionJobOverview.swift`: `ProductionJobUsageOrigin` und `ProductionJobSettings.usageOrigin`; `ProductionJobUsageChoice` kennt die Quelle (Hand, aus Order, Vorschlag), `isManual` heißt weiter „von Hand“, neu `acceptsOrderUsage`. `ProductionJobOverviewInput.listings` (Vorgabe `nil` = keine Orderdaten), Zeilenfelder `listedUnits` (bekannt, unbekannt, nicht anwendbar), `listings`, `listedNet`. Prog. Gewinn und Marge rechnen gelistete Units zum Order-Preis und nur den Rest zum Plan-VK; sind alle offenen Units gelistet, braucht die Zeile keinen Plan-VK. Neue Sortierspalte `.listed`.
+  - `ProductionSaleInflow.acceptsOrderUsage` (Vorgabe `false`, aus einer Zeile übernommen). `ProductionSaleInflow.inflows(...)` füllt es erst mit O3.
+  - `CharacterMarketOrders.swift`: `CharacterMarketOrderProfit.evaluate` (Units aus Produktion und Logbuch, Rest ohne Zugang, Kosten/Einheit gewichtet, Pot. Gewinn), `CharacterMarketOrderOverview.withProfits` und `profitSummary`, Sortierspalten für Produktion, Logbuch, Kosten/Einheit und Pot. Gewinn mit fehlenden Werten aufsteigend hinten.
+  - `TradeLogbookEntry.keepFraction(for:)` ist öffentlich, ohne Rechenänderung.
+  - Ansicht: Die Kopfzeile der Produktionsübersicht blendet `.listed` bis O5 aus (`ProductionJobOverviewLayout.shownColumns`); der Titel „Listed“/„Gelistet“ existiert in beiden Sprachen.
+- **Von Claude festgelegt (zur Abnahme):**
+  - Eine Order mit ungültigem Preis verteilt nichts (Grund „ungültiger Preis“); im Plan unter C1 ergänzt.
+  - Ohne Orderdaten zeigen Hub-Verkaufszeilen „Gelistet“ und „Netto gelistet“ als unbekannt; Prog. Gewinn rechnet dann wie bisher alle offenen Units zum Plan-VK.
+  - Produktionsanteile in den Marktaufträgen nutzen die aktuellen Sätze des Hubs, an dem der Anteil verkauft wird; bei Hub-Verkaufszeilen sind das dieselben Sätze wie in der Zeile.
+  - Eine Zeile mit Verwendung „aus Order“ zählt nicht als Handwahl (`isManual` falsch). Bis O5 würde die Ansicht sie mit „(Vorschlag)“ beschriften; solche Zeilen entstehen erst mit O2/O3.
+- **Prüfung:**
+  - 22 neue Tests: `OpenSellOrderAllocationTests` (12), `ProductionJobOverviewTests` (7), `CharacterMarketOrdersTests` (3). Alle bisherigen FIFO-Tests und der Golden Master des Abgleichs grün.
+  - `swift test` grün: 1048 Core-Tests in 71 Suites, 232 App-Tests in 36 Suites, 62 XCTest-Fälle. `swift test --package-path Packages/EVEStaticDataKit` grün (13 Tests).
+  - `xcodebuild build test` (Debug, abgeleitete Daten im Sitzungs-Scratchpad) `BUILD SUCCEEDED` und `TEST SUCCEEDED` mit 1048 Tests in 71 Suites.
+  - `git diff --check` fehlerfrei. PRODUCT.md bleibt unverändert, weil sich das sichtbare Verhalten nicht ändert (wie bei P1 der Produktionsübersicht).
+- **Stand:** O1 implementiert und automatisch geprüft; nicht live geprüft, nichts sichtbar, Eigentümerabnahme offen.
+- **Offen:** O2 Speicher bis O6 Abschluss auf Auftrag; Commit nur auf Auftrag. Die Dateien `ProductionJobOverview.swift`, `ProductionJobOverviewView.swift`, `ProductionJobOverviewTests.swift` enthalten zugleich die noch nicht committeten Änderungen des Jobart-Filters.
+
+## 04.12.2026: Offene Sell-Orders den Produktionen zuordnen – O2 Speicher
+
+- **Auftrag des Eigentümers:** Prompt O2 der Reihe `Documentation/SELL_ORDER_ZUORDNUNG_PLAN.md` hier umsetzen: Handelslogbuch auf Schema 7 mit der Herkunft einer Verwendung.
+- **Umsetzung:**
+  - `TradeLogbookStore` Schema 7: Die Migration fügt `production_job_settings.usage_origin TEXT` hinzu, nur wenn die Spalte fehlt (wie Schema 6). Bestehende Verwendungen bleiben Handwahl (`NULL`).
+  - `ProductionJobUsageOrigin` hat einen stabilen Speicherwert (`NULL` = Hand, `sell-order` = aus Order); ein unbekannter Wert ist eine ungültige Zeile.
+  - `productionJobSettings()` liest die Herkunft. `setProductionJobUsage` schreibt Verwendung und Herkunft (`NULL`) in einem Schritt; eine Wahl von Hand macht eine Verwendung „aus Order“ zur Handwahl, das Löschen entfernt beide. Dafür setzt der interne Helfer jetzt mehrere Spalten in einer Transaktion.
+  - `applyReconciliation(…, orderUsages:)` (Vorgabe leer) schreibt „Verkauf in <Hub>“ mit Herkunft „aus Order“ in derselben Transaktion wie Logbuch und Produktionsverkäufe, per Upsert nur wo `usage IS NULL`. Ungültige Job-IDs scheitern vor dem Schreiben; jeder Fehler im Lauf rollt auch die Verwendungen zurück.
+  - Die App schreibt noch keine Verwendung aus Orders (folgt mit O3/O4).
+- **Von Claude festgelegt (zur Abnahme):**
+  - Setzt eine zweite Order für eine schon „aus Order“ gesetzte Zeile einen anderen Hub, bleibt der erste Hub (die Zeile hat dann eine gespeicherte Verwendung).
+  - Ein unbekannter gespeicherter Herkunftswert gilt wie eine unbekannte Verwendung als ungültige Zeile, statt still als Handwahl gelesen zu werden.
+- **Prüfung:**
+  - 5 neue Tests in `ProductionJobOverviewStoreTests`: Schema 6 → 7 ohne Verlust (Einträge, Wallet, Produktionsverkäufe, Ausschlüsse, Startdatum, Verwendungen bleiben Handwahl), Rundlauf der Herkunft samt Wechsel zur Handwahl und „Vorschlag wiederherstellen“, keine Überschreibung einer gespeicherten Verwendung, unbekannter Herkunftswert, Rücknahme des ganzen Laufs. Die Prüfungen „neueres Schema wird abgelehnt“ (`TradeLogbookTests`, `ProductionJobOverviewStoreTests`) rechnen jetzt mit `schemaVersion + 1`, der Schema-5-Test mit der aktuellen Version.
+  - `swift test` grün: 1053 Core-Tests in 71 Suites, 232 App-Tests in 36 Suites, 62 XCTest-Fälle. `swift test --package-path Packages/EVEStaticDataKit` grün (13 Tests).
+  - `xcodebuild build test` (Debug, abgeleitete Daten im Sitzungs-Scratchpad) `BUILD SUCCEEDED` und `TEST SUCCEEDED` mit 1053 Tests in 71 Suites.
+  - PRODUCT.md (Handelslogbuch Schema 7, Speicher der Produktionsübersicht) und ARCHITECTURE.md (Schema 7, Datenfluss) nachgeführt.
+- **Stand:** O2 implementiert und automatisch geprüft; nicht live geprüft, Eigentümerabnahme offen. Beim ersten Start mit diesem Stand wandert das Handelslogbuch auf Schema 7; ältere App-Stände öffnen es danach nicht mehr.
+- **Offen:** O3 Abgleich bis O6 Abschluss auf Auftrag; Commit nur auf Auftrag.
+
+## 04.12.2026: Offene Sell-Orders den Produktionen zuordnen – O3 Abgleich
+
+- **Auftrag des Eigentümers:** Prompt O3 der Reihe `Documentation/SELL_ORDER_ZUORDNUNG_PLAN.md` hier umsetzen: Verwendung aus offenen Sell-Orders im Wallet-Abgleich (Abschnitt C2).
+- **Umsetzung:**
+  - `ProductionSaleInflow.inflows(...)` füllt `acceptsOrderUsage` aus gespeicherter Verwendung, Herkunft und Vorschlag: nur Zeilen ohne gespeicherte Verwendung mit Vorschlag „Nicht festgelegt“. Eine Verwendung „aus Order“ zählt als gespeichert.
+  - `ProductionSaleReconciliationInput.openSellOrders` (Vorgabe leer).
+  - `TradeWalletReconciler.reconcile`: Nach dem Einkaufsdurchlauf und vor dem Verkaufsdurchlauf läuft die Allokation aus O1 auf dem Stand vor diesem Lauf (Logbuch nach dem Einkaufsdurchlauf, offene Units nach den gespeicherten Verkäufen, dieselbe Hub-Ortszuordnung wie der Abgleich). Die Zeilen aus `orderUsages` sind für den Verkaufs- und den Vertragsdurchlauf Verkaufszeilen ihres Hubs.
+  - `TradeReconciliationResult.orderUsages` für `applyReconciliation(…, orderUsages:)` aus O2. Ist die Jobhistorie nicht lesbar, entsteht keine Verwendung.
+  - Die App übergibt noch keine Orders (folgt mit O4); das sichtbare Verhalten ist unverändert.
+- **Von Claude festgelegt (zur Abnahme):** keine neuen Punkte; es gelten die Regeln aus Abschnitt A und C2 des Plans.
+- **Prüfung:**
+  - 8 neue Tests in `ProductionSaleReconciliationTests`: ohne passende Order (anderer Ort, anderes Item) gleiches Ergebnis wie ohne Orders; nur Zeilen ohne gespeicherte Verwendung mit „Nicht festgelegt“ bekommen eine Verwendung; der Verkauf aus der Order landet im selben Lauf an der neuen Verkaufszeile (Broker zum Home-Satz eingefroren); ein früherer, nicht zugeordneter Verkauf folgt, einer vor der Fertigstellung nicht; ein Logbuch-Einkauf gleichen Datums nimmt die Order zuerst; Ausschlüsse halten; ein zweiter Lauf mit der gespeicherten Verwendung ändert nichts; ohne lesbare Jobs keine Verwendung. `inflowsOfTheSharedFIFOFollowTheRowRules` prüft zusätzlich das Merkmal je Zeile. Golden Master des Abgleichs unverändert grün.
+  - `swift test` grün: 1061 Core-Tests in 71 Suites, 232 App-Tests in 36 Suites, 62 XCTest-Fälle. `swift test --package-path Packages/EVEStaticDataKit` grün (13 Tests).
+  - `xcodebuild build test` (Debug, abgeleitete Daten im Sitzungs-Scratchpad) `BUILD SUCCEEDED` und `TEST SUCCEEDED` mit 1061 Tests in 71 Suites.
+  - PRODUCT.md (Handelslogbuch, Schema 7) und ARCHITECTURE.md (Abgleich) nachgeführt.
+- **Stand:** O3 implementiert und automatisch geprüft; nicht live geprüft, Eigentümerabnahme offen.
+- **Offen:** O4 Laufzeit bis O6 Abschluss auf Auftrag; Commit nur auf Auftrag.
+
+## 04.12.2026: Offene Sell-Orders den Produktionen zuordnen – O4 Laufzeit
+
+- **Auftrag des Eigentümers:** Prompt O4 der Reihe `Documentation/SELL_ORDER_ZUORDNUNG_PLAN.md` hier umsetzen: Kern, Speicher und Abgleich in der App verdrahten.
+- **Umsetzung:**
+  - Neu `Sources/EVENexusSimpleApp/StoredOpenOrders.swift`: ein Decoder der gespeicherten offenen Orders je Charakter (`AppSettingKey.openOrders`, fehlend oder unlesbar = `unavailable` mit `orders.not-synchronized`). `MarketOrdersView` nutzt ihn statt ihres eigenen; `TradeReconciliationInputs.load` liest damit `openOrders`.
+  - `RuntimeState.reconcileTradeLogbook` gibt die nutzbaren Sell-Orders als `openSellOrders` in den Abgleich und `result.orderUsages` an `applyReconciliation`; neue Verwendungen aus Orders lösen wie neue Verkäufe ein Neuladen offener Übersichten aus (`productionJobDataRevision`).
+  - Die Hub-Ortszuordnung des Abgleichs ist jetzt `reconciliationHubLocations()`; Abgleich und Allokation nutzen sie.
+  - `loadProductionJobOverview` liest zusätzlich die Logbuch-Einträge, verteilt die Orders (`OpenSellOrderAllocation`), gibt `listingsByJob` als `input.listings` (`nil` ohne nutzbare Orderdaten) und veröffentlicht `productionOpenSellOrderAllocation`, `productionOpenSellOrderProfits` (Bewertung je Order) und `productionOpenOrderStates`. Ein gescheitertes Laden leert diese Werte.
+  - Kern: öffentliches `ProductionSaleReconciliation.openUnits(inflows:storedSales:)`, `CharacterMarketOrderProfit.evaluate(_ allocation:…)` und `CharacterMarketOrderOverview.withProfits(_:)` mit fertigen Bewertungen.
+  - `ProductionJobDataRefresh.refreshOverviewWithMatching` bündelt Kontext, Abgleich, Laden und Bewertungskette; die Produktionsübersicht nutzt es, die Marktaufträge mit O5.
+- **Sichtbare Wirkung seit O4:** Nach einem Sync bekommen Zeilen ohne gespeicherte Verwendung mit Vorschlag „Nicht festgelegt“ „Verkauf in <Hub>“, wenn eine offene Sell-Order sie erreicht, und nehmen dann Wallet-Verkäufe; Prog. Gewinn rechnet gelistete Units zum Order-Preis. Die Tabelle beschriftet eine solche Verwendung bis O5 noch mit „(Vorschlag)“, die Spalte „Gelistet“ bleibt bis O5 ausgeblendet. In PRODUCT.md so beschrieben.
+- **Von Claude festgelegt (zur Abnahme):**
+  - Die Übersicht nimmt die Orders aus dem beim Laden gelesenen Kontext; eine laufende Ansicht sieht neue Orders mit dem nächsten Aktualisieren (Sync oder Öffnen).
+  - Ohne nutzbare Orderdaten (alle Charaktere ohne Berechtigung oder ohne Sync) bleibt „Gelistet“ unbekannt; gibt es einen Charakter mit Orders, zählen dessen Orders, die übrigen werden als Zustand geführt.
+- **Prüfung:**
+  - 5 neue Tests in `ProductionJobOverviewRuntimeTests` mit eigener Fixture (Golden-Fixture, Amarr als Home Hub): offene Order und Job ohne Handwahl → „Verkauf in Home Hub“ aus Order, Verkauf im selben Lauf zugeordnet, „Gelistet“ 1 zum Order-Preis, Bewertung je Order, zweiter Lauf ändert nichts; Handwahl „Nicht festgelegt“ bleibt; Charakter ohne Berechtigung im Zustand, nur solche Daten → „Gelistet“ unbekannt; unlesbare Jobhistorie → keine Verwendung und kein Verkauf; Decoder (gespeichert, fehlend, unlesbar).
+  - `swift test` grün: 1061 Core-Tests in 71 Suites, 237 App-Tests in 36 Suites, 62 XCTest-Fälle. `swift test --package-path Packages/EVEStaticDataKit` grün (13 Tests).
+  - `xcodebuild build test` (Debug, abgeleitete Daten im Sitzungs-Scratchpad) `BUILD SUCCEEDED` und `TEST SUCCEEDED` mit 1061 Tests in 71 Suites.
+  - PRODUCT.md (Produktionsübersicht: Stand, Verwendung aus Order, Prog. Gewinn; Handelslogbuch: FIFO-Regel, Schema 7) und ARCHITECTURE.md (Datenfluss, Schema 7) nachgeführt.
+- **Stand:** O4 implementiert und automatisch geprüft; nicht sichtgeprüft, nicht live geprüft, Eigentümerabnahme offen.
+- **Offen:** O5 Oberfläche und O6 Abschluss auf Auftrag; Commit nur auf Auftrag.
+
+## 04.12.2026: Offene Sell-Orders den Produktionen zuordnen – O5 Oberfläche
+
+- **Auftrag des Eigentümers:** Prompt O5 der Reihe `Documentation/SELL_ORDER_ZUORDNUNG_PLAN.md` hier umsetzen: Anzeige in Produktionsübersicht und Marktaufträgen (Abschnitt E).
+- **Umsetzung:**
+  - Produktionsübersicht (`ProductionJobOverviewView.swift`): Spalte „Gelistet“ hinter „Verkauf/Einheit“ (die Kopfzeile zeigt wieder alle Spalten), Tooltip mit Ø Order-Preis, je Order Charakter, Ort, Units und Preis und dem Abrufzeitpunkt; Tooltip von „Prog. Gewinn“ mit realisiertem Netto, Gelistet, Rest zum Plan-VK und Prod.-kosten; Verwendung „(aus Order)“ mit eigenem Tooltip; Hinweis, wenn Orders einzelner oder aller Charaktere fehlen; neue Fußnote zu „Gelistet“. Die Texte bauen testbare Helfer in `ProductionJobOverviewText`.
+  - Marktaufträge (`MarketOrdersView.swift`): Die Spalten sind ein gemeinsamer Baustein beider Tabellen; die Sell-Tabelle bekommt „Aus Produktion“, „Aus Logbuch“, „Kosten/Einheit“ und „Pot. Gewinn“ mit Tooltips (Texte in `MarketOrderProfitText`). Unter der Sell-Überschrift steht „Pot. Gewinn ≈ …“ mit „n ohne Wert“ und „n mit Einheiten ohne Zugang“. Beim Öffnen und nach jedem Sync läuft `refreshOverviewWithMatching`; eine Anfrage während eines Laufs folgt direkt danach. Bis dahin „…“ und ein Laufhinweis, bei einem Fehler ein Hinweis und „–“. Die Produktionszeilen je Job für die Tooltips entstehen einmal je Laden, nicht je Zelle.
+  - Texte: 39 neue Schlüssel in beiden `Localizable.strings`; `en.lproj` bekommt zusätzlich „Unresolved location“, das bisher nur im Deutschen stand.
+- **Von Claude festgelegt (zur Abnahme):**
+  - Die vier neuen Spalten stehen hinter „Gesamtwert“; die Summe steht als eigene Zeile unter der Sell-Überschrift.
+  - Kosten/Einheit mit zwei Nachkommastellen wie der Preis, Pot. Gewinn ohne Nachkommastellen wie der Gesamtwert, grün oder rot.
+  - Der Hinweis zu fehlenden Orders nennt Charaktere ohne Berechtigung, ohne geladene oder mit nur teilweise geladenen Orders; veraltete Orders zählen wie im Nettowert und lösen keinen Hinweis aus.
+  - Eine Verwendung „aus Order“ erscheint grau wie ein Vorschlag, aber mit eigener Beschriftung.
+- **Prüfung:**
+  - 7 neue Tests: `ProductionJobOverviewViewTests` (Spaltenfolge, Tooltip „Gelistet“ samt leer, unbekannt und nicht anwendbar, Aufschlüsselung „Prog. Gewinn“, Beschriftung und Tooltip „aus Order“, Hinweis zu fehlenden Orders) und `MarketOrdersViewTests` (Texte zu Anteilen, Rest und Summe; Quelltext-Scan aller Texte der Ansicht in beiden Sprachen). Die bestehenden Scans finden alle Texte in beiden Sprachen; `MarketStockHistoryLinkTests` und `PlannerBuildLinkTests` grün.
+  - `swift test` grün: 1061 Core-Tests in 71 Suites, 244 App-Tests in 36 Suites, 62 XCTest-Fälle. `swift test --package-path Packages/EVEStaticDataKit` grün (13 Tests).
+  - `xcodebuild build test` (Debug, abgeleitete Daten im Sitzungs-Scratchpad) `BUILD SUCCEEDED` und `TEST SUCCEEDED` mit 1061 Tests in 71 Suites.
+  - **Nicht sichtgeprüft:** Die neuen Spalten und Tooltips erscheinen nur mit Charakteren, deren offene Orders gespeichert sind. Eine isolierte Instanz mit Charakteren startet die Dashboard-Aktualisierung mit Schlüsselbund-Zugriff (Eigentümerregel aus der Projekt-Erinnerung); ohne Charaktere zeigen beide Ansichten nur leere Zustände. Die Sichtprüfung gehört deshalb zur Eigentümerabnahme (Abschnitt J des Plans).
+  - PRODUCT.md (Produktionsübersicht: Spalten, Gelistet, Tooltips, „aus Order“, Hinweis; Marktaufträge: neue Spalten, Summe, Laden) und ARCHITECTURE.md nachgeführt.
+- **Stand:** O5 implementiert und automatisch geprüft; nicht sichtgeprüft, nicht live geprüft, Eigentümerabnahme offen.
+- **Offen:** O6 Dokumentation und Abschluss auf Auftrag; Commit nur auf Auftrag.
+
+## 04.12.2026: Offene Sell-Orders den Produktionen zuordnen – O6 Dokumentation und Abschluss
+
+- **Auftrag des Eigentümers:** Prompt O6 der Reihe `Documentation/SELL_ORDER_ZUORDNUNG_PLAN.md` hier umsetzen: Dokumentation abgleichen und die Reihe abschließen.
+- **Umsetzung:**
+  - PRODUCT.md: Übersichtstabelle (Marktaufträge, Produktionsübersicht) um Herkunft, Kosten und Pot. Gewinn bzw. Verwendung aus Order, gelistete Units und Prog. Gewinn zum Order-Preis ergänzt; Grenzen der Produktionsübersicht um Orderstand, FIFO-Annahme, fehlende Relist-Gebühren, Orte ohne Hub und die bleibende Verwendung aus Order. Die Abschnitte Produktionsübersicht, Marktaufträge und Handelslogbuch (Schema 7, FIFO-Regel „von Hand oder aus Order“) waren mit O2–O5 nachgeführt und sind gegengelesen.
+  - ARCHITECTURE.md: neuer Absatz zum Datenfluss Sync → gespeicherte Orders → `StoredOpenOrders` → Abgleich (Verwendung aus Order, Schema 7) → `loadProductionJobOverview` (Allokation, Listings, Bewertung je Order) → Produktionsübersicht und Marktaufträge.
+  - PROJECT_STATE.md: neuer Abschnitt „Offene Sell-Orders den Produktionen zuordnen (04.12.2026)“ und ein offener Punkt zur Abnahme der von Claude festgelegten Punkte.
+  - ROADMAP.md: Eintrag von „Geplant“ nach „Umgesetzt, Abnahme offen“.
+  - Plan: Status „O1 bis O6 implementiert und automatisch geprüft“, Abschnitt F abgehakt, Abschnitt J um die Prüfpunkte 8–15 aus O1–O5 ergänzt (sie ersetzen die ausgelassene Sichtprüfung).
+- **Prüfung:**
+  - `swift test` grün: 1061 Core-Tests in 71 Suites, 244 App-Tests in 36 Suites, 62 XCTest-Fälle. `swift test --package-path Packages/EVEStaticDataKit` grün (13 Tests).
+  - `xcodebuild build test` (Debug, abgeleitete Daten im Sitzungs-Scratchpad) `BUILD SUCCEEDED` und `TEST SUCCEEDED` mit 1061 Tests in 71 Suites.
+  - `Scripts/check_planner_guide.py` ok; keine Planer-Quelle geändert, daher kein Info-Panel-Nachtrag.
+  - `git diff --check` fehlerfrei; alle neuen Links in Plan, DECISIONS, ROADMAP und PRODUCT.md lösen auf.
+- **Stand der Reihe O1–O6:** implementiert und automatisch geprüft; nicht sichtgeprüft (Begründung im Eintrag O5), nicht live geprüft, nicht vom Eigentümer abgenommen.
+- **Offen:**
+  - Sicht-, Live- und Eigentümerabnahme nach Abschnitt J des Plans, einschließlich der von Claude festgelegten Punkte aus Abschnitt A und den Einträgen O1–O5.
+  - Commit nur auf Auftrag. Die Änderungen liegen mit den noch nicht committeten Änderungen des Jobart-Filters im selben Arbeitsbaum, teils in denselben Dateien (`ProductionJobOverview.swift`, `ProductionJobOverviewView.swift`, `ProductionJobOverviewTests.swift`, `ProductionJobOverviewViewTests.swift`, `en.lproj/Localizable.strings`, `PRODUCT.md`, `DECISIONS.md`, `dev-diary.md`).

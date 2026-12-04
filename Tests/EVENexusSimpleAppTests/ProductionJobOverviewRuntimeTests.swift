@@ -191,6 +191,157 @@ struct ProductionJobOverviewRuntimeTests {
     #expect(runtime.productionJobOverviewError != nil)
   }
 
+  // MARK: Open sell orders (SELL_ORDER_ZUORDNUNG_PLAN O4)
+
+  @Test
+  func anOpenSellOrderSetsTheUsageAndListsTheUnitsAtTheOrderPrice() async throws {
+    let fixture = try await GoldenPlannerFixture.make()
+    defer { fixture.remove() }
+    let runtime = fixture.runtime
+    try await prepare(runtime)
+    let context = Self.orderContext([Self.orders(Self.trader, [Self.sellOrder(remain: 1)])])
+
+    // The row without a usage sells at the Home Hub from the order on; the
+    // sale of day 2 lands there in the same run.
+    await runtime.reconcileTradeLogbook(inputs: context.reconciliation)
+    #expect(runtime.tradeWalletError == nil)
+    #expect(runtime.productionJobSales.map(\.quantity) == [2])
+    #expect(runtime.productionUnassignedSales.isEmpty)
+
+    await runtime.loadProductionJobOverview(context: context)
+    #expect(
+      runtime.productionJobSettings[Self.jobID]
+        == ProductionJobSettings(
+          jobID: Self.jobID, usage: .sale(.hub(.home)), usageOrigin: .sellOrder))
+    let row = try #require(runtime.productionJobOverviewRows.first)
+    #expect(row.usage.source == .sellOrder)
+    #expect(row.soldUnits == 2 && row.openUnits == 1)
+    #expect(row.listedUnits == .known(1))
+    #expect(row.listings.map(\.order.price) == [1_200_000])
+    // Home Hub of the fixture: 4.5 % tax, 2 % broker.
+    #expect(row.salesTaxRate == 0.045 && row.brokerFeeRate == 0.02)
+    let listedNet = try #require(row.listedNet.amount)
+    #expect(abs(listedNet - 1_200_000 * 0.935) < 0.001)
+
+    // The values the market orders show.
+    let order = OpenSellOrder.ID(characterID: Self.trader, orderID: 8_001)
+    let profit = try #require(runtime.productionOpenSellOrderProfits[order])
+    #expect(profit.productionUnits == 1 && profit.logbookUnits == 0)
+    #expect(profit.unassignedUnits == 0 && profit.issue == nil)
+    #expect(
+      runtime.productionOpenSellOrderAllocation.listingsByJob[Self.jobID]?.map(\.quantity) == [1])
+    #expect(runtime.productionOpenOrderStates.map(\.state) == [.fresh])
+
+    // A second run changes nothing.
+    await runtime.reconcileTradeLogbook(inputs: context.reconciliation)
+    #expect(runtime.productionJobSales.map(\.quantity) == [2])
+  }
+
+  @Test
+  func aManualChoiceStaysWhenAnOrderAppears() async throws {
+    let fixture = try await GoldenPlannerFixture.make()
+    defer { fixture.remove() }
+    let runtime = fixture.runtime
+    try await prepare(runtime)
+    await runtime.setProductionJobUsage(.unassigned, jobIDs: [Self.jobID], context: Self.context)
+    let context = Self.orderContext([Self.orders(Self.trader, [Self.sellOrder(remain: 1)])])
+
+    await runtime.reconcileTradeLogbook(inputs: context.reconciliation)
+    await runtime.loadProductionJobOverview(context: context)
+    #expect(
+      runtime.productionJobSettings[Self.jobID]
+        == ProductionJobSettings(jobID: Self.jobID, usage: .unassigned))
+    #expect(runtime.productionJobSales.isEmpty)
+    let row = try #require(runtime.productionJobOverviewRows.first)
+    #expect(row.usage.source == .manual)
+    #expect(row.listedUnits == .notApplicable)
+    // The order has no inflow: its units stay without one.
+    let order = OpenSellOrder.ID(characterID: Self.trader, orderID: 8_001)
+    #expect(runtime.productionOpenSellOrderProfits[order]?.issue == .noOpenInflow)
+  }
+
+  @Test
+  func charactersWithoutUsableOrdersAppearInTheStates() async throws {
+    let fixture = try await GoldenPlannerFixture.make()
+    defer { fixture.remove() }
+    let runtime = fixture.runtime
+    try await prepare(runtime)
+    await runtime.setProductionJobUsage(
+      .sale(.hub(.home)), jobIDs: [Self.jobID], context: Self.context)
+
+    // Only a character without permission: the listed units stay unknown.
+    let forbidden = Self.orderContext([
+      Self.orders(Self.trader + 1, [Self.sellOrder(remain: 1)], state: .forbidden)
+    ])
+    await runtime.loadProductionJobOverview(context: forbidden)
+    #expect(runtime.productionOpenOrderStates.map(\.state) == [.forbidden])
+    #expect(runtime.productionJobOverviewRows.first?.listedUnits == .unknown)
+    #expect(runtime.productionOpenSellOrderAllocation.assignments.isEmpty)
+
+    // With a usable character the known units count, the other stays named.
+    let mixed = Self.orderContext([
+      Self.orders(Self.trader, [Self.sellOrder(remain: 1)]),
+      Self.orders(Self.trader + 1, [], state: .forbidden),
+    ])
+    await runtime.loadProductionJobOverview(context: mixed)
+    #expect(runtime.productionOpenOrderStates.map(\.state) == [.fresh, .forbidden])
+    #expect(runtime.productionJobOverviewRows.first?.listedUnits == .known(1))
+  }
+
+  @Test
+  func anUnreadableJobHistorySetsNoUsageFromAnOrder() async throws {
+    let fixture = try await GoldenPlannerFixture.make()
+    defer { fixture.remove() }
+    let runtime = fixture.runtime
+    // A job history of a newer app version is refused before its first use.
+    let url = runtime.industryJobHistoryURL
+    try FileManager.default.createDirectory(
+      at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+    var handle: OpaquePointer?
+    #expect(sqlite3_open(url.path, &handle) == SQLITE_OK)
+    #expect(sqlite3_exec(handle, "PRAGMA user_version = 99", nil, nil, nil) == SQLITE_OK)
+    sqlite3_close(handle)
+    await runtime.setTradeWalletImportStart(Self.dayZero.addingTimeInterval(-10 * Self.day))
+    await runtime.recordTradeWallet(
+      characterID: Self.trader,
+      characterName: "Fixture Trader",
+      transactions: Self.sourced([
+        Self.transaction(
+          9_001, type: GoldenType.module, isBuy: false, quantity: 2, price: 1_000_000,
+          location: Self.amarrStation, date: Self.dayZero.addingTimeInterval(2 * Self.day))
+      ]),
+      journal: Self.sourced([]))
+    let context = Self.orderContext([Self.orders(Self.trader, [Self.sellOrder(remain: 1)])])
+
+    await runtime.reconcileTradeLogbook(inputs: context.reconciliation)
+    #expect(runtime.productionSalesPassIssue != nil)
+    let store = try await TradeLogbookStore.open(url: runtime.tradeLogbookURL)
+    #expect(try await store.productionJobSettings().isEmpty)
+    #expect(try await store.productionJobSales().isEmpty)
+    await store.close()
+  }
+
+  @Test
+  func storedOrdersDecodeAndMissingOnesStayUnavailable() throws {
+    let stored = Sourced(
+      state: .stale,
+      value: [Self.sellOrder(remain: 4)],
+      source: SourceIdentity(
+        provider: "ESI", version: "fixture", capturedAt: Self.dayZero))
+    let encoded = try JSONEncoder().encode(stored).base64EncodedString()
+    let decoded = StoredOpenOrders.decode(encoded, lastSyncAt: nil)
+    #expect(decoded.state == .stale)
+    #expect(decoded.value?.map(\.volumeRemain) == [4])
+    #expect(decoded.source.capturedAt == Self.dayZero)
+
+    for missing in [nil, "not base64", Data("{}".utf8).base64EncodedString()] {
+      let unavailable = StoredOpenOrders.decode(missing, lastSyncAt: Self.dayZero)
+      #expect(unavailable.state == .unavailable && unavailable.value == nil)
+      #expect(unavailable.diagnostics == ["orders.not-synchronized"])
+      #expect(unavailable.source.capturedAt == Self.dayZero)
+    }
+  }
+
   @Test
   func everyNewRuntimeTextIsTranslatedInBothLanguages() throws {
     let keys = [
@@ -220,6 +371,38 @@ struct ProductionJobOverviewRuntimeTests {
 
   private static let context = ProductionJobOverviewContext(
     reconciliation: TradeReconciliationInputs(manufacturingTypeIDs: []))
+
+  private static func orderContext(
+    _ orders: [CharacterMarketOrderInput]
+  ) -> ProductionJobOverviewContext {
+    ProductionJobOverviewContext(
+      reconciliation: TradeReconciliationInputs(manufacturingTypeIDs: [], openOrders: orders))
+  }
+
+  private static func orders(
+    _ characterID: Int64,
+    _ orders: [ESICharacterOrderDTO],
+    state: DataFreshness = .fresh
+  ) -> CharacterMarketOrderInput {
+    CharacterMarketOrderInput(
+      character: CharacterIdentity(
+        id: characterID, name: characterID == trader ? "Fixture Trader" : "Fixture Alt"),
+      orders: Sourced(
+        state: state, value: orders,
+        source: SourceIdentity(
+          provider: "ESI", version: "fixture",
+          capturedAt: dayZero.addingTimeInterval(3 * day))))
+  }
+
+  /// An own sell order of the Golden Module at the Amarr station (Home Hub),
+  /// listed after the job's delivery.
+  private static func sellOrder(remain: Int64) -> ESICharacterOrderDTO {
+    ESICharacterOrderDTO(
+      isBuyOrder: false, locationID: amarrStation, orderID: 8_001, price: 1_200_000,
+      typeID: GoldenType.module, volumeRemain: remain,
+      issued: dayZero.addingTimeInterval(1.5 * day), duration: 90, volumeTotal: 3,
+      locationName: "Amarr VIII (Oris) - Emperor Family Academy")
+  }
 
   /// One delivered Golden Module job (3 runs) at the Amarr station and one
   /// market sale of 2 units there a day after its completion.

@@ -16,8 +16,11 @@ public struct ProductionSaleInflow: Equatable, Sendable {
   public let availableAt: Date?
   /// Produced units; `nil` = unknown, the row takes no sale.
   public let units: Int64?
-  /// Effective usage (manual choice, otherwise the suggestion).
+  /// Effective usage (stored usage, otherwise the suggestion).
   public let usage: ProductionJobUsage
+  /// No stored usage and the suggestion "not set": an open sell order may
+  /// set "sale at its hub" (SELL_ORDER_ZUORDNUNG_PLAN C2).
+  public let acceptsOrderUsage: Bool
 
   public init(
     jobID: Int64,
@@ -25,7 +28,8 @@ public struct ProductionSaleInflow: Equatable, Sendable {
     startedAt: Date,
     availableAt: Date?,
     units: Int64?,
-    usage: ProductionJobUsage
+    usage: ProductionJobUsage,
+    acceptsOrderUsage: Bool = false
   ) {
     self.jobID = jobID
     self.typeID = typeID
@@ -33,6 +37,7 @@ public struct ProductionSaleInflow: Equatable, Sendable {
     self.availableAt = availableAt
     self.units = units
     self.usage = usage
+    self.acceptsOrderUsage = acceptsOrderUsage
   }
 
   /// A delivered row is available from its completion on.
@@ -43,7 +48,8 @@ public struct ProductionSaleInflow: Equatable, Sendable {
       startedAt: row.startDate,
       availableAt: row.status.isDelivered ? row.date : nil,
       units: row.units,
-      usage: row.usage.usage
+      usage: row.usage.usage,
+      acceptsOrderUsage: row.usage.acceptsOrderUsage
     )
   }
 }
@@ -104,6 +110,10 @@ public struct ProductionSaleReconciliationInput: Sendable {
   public var contractItems: [TradeWalletContractItem]
   /// Own characters by ID with their names; their transfers are no sales.
   public var ownCharacters: [Int64: String]
+  /// Open own sell orders of all characters (SELL_ORDER_ZUORDNUNG_PLAN C2):
+  /// rows without a stored usage that take units of one become sales at its
+  /// hub before the sale pass.
+  public var openSellOrders: [OpenSellOrder]
 
   public init(
     isAvailable: Bool = true,
@@ -113,7 +123,8 @@ public struct ProductionSaleReconciliationInput: Sendable {
     exclusions: Set<ProductionSaleReference> = [],
     archiveJournalQuantities: [TradeWalletJournalLink: Int64] = [:],
     contractItems: [TradeWalletContractItem] = [],
-    ownCharacters: [Int64: String] = [:]
+    ownCharacters: [Int64: String] = [:],
+    openSellOrders: [OpenSellOrder] = []
   ) {
     self.isAvailable = isAvailable
     self.startDate = startDate
@@ -123,6 +134,7 @@ public struct ProductionSaleReconciliationInput: Sendable {
     self.archiveJournalQuantities = archiveJournalQuantities
     self.contractItems = contractItems
     self.ownCharacters = ownCharacters
+    self.openSellOrders = openSellOrders
   }
 
   /// No production overview: the logbook matching works exactly as before.
@@ -238,10 +250,18 @@ public enum ProductionSaleReconciliation {
   /// Units each row still has for sales: known units minus every stored
   /// assignment.
   static func openUnits(_ input: ProductionSaleReconciliationInput) -> [Int64: Int64] {
+    openUnits(inflows: input.inflows, storedSales: input.storedSales)
+  }
+
+  /// Units each row still has for sales: known units minus the stored
+  /// assignments; rows with unknown units are missing.
+  public static func openUnits(
+    inflows: [ProductionSaleInflow], storedSales: [ProductionJobSale]
+  ) -> [Int64: Int64] {
     var sold: [Int64: Int64] = [:]
-    for sale in input.storedSales { sold[sale.jobID, default: 0] += sale.quantity }
+    for sale in storedSales { sold[sale.jobID, default: 0] += sale.quantity }
     var result: [Int64: Int64] = [:]
-    for inflow in input.inflows {
+    for inflow in inflows {
       guard let units = inflow.units, units > 0 else { continue }
       result[inflow.jobID] = max(0, units - sold[inflow.jobID, default: 0])
     }
@@ -506,17 +526,19 @@ extension ProductionSaleInflow {
           let status = ProductionJobStatus.resolve(record, now: now),
           let typeID = ProductionJobOverview.productTypeID(of: record, kind: kind)
         else { return nil }
-        let usage = ProductionJobUsageChoice(
+        let choice = ProductionJobUsageChoice(
           manual: settings[record.jobID]?.usage,
+          origin: settings[record.jobID]?.usageOrigin ?? .manual,
           suggestsFurtherProduction: suggested.contains(record.jobID)
-        ).usage
+        )
         return ProductionSaleInflow(
           jobID: record.jobID,
           typeID: typeID,
           startedAt: ProductionJobUsageSuggester.startDate(of: record),
           availableAt: status.isDelivered ? ProductionStatistics.completionDate(of: record) : nil,
           units: ProductionJobOverview.units(of: record, kind: kind, outputTable: outputTable),
-          usage: usage
+          usage: choice.usage,
+          acceptsOrderUsage: choice.acceptsOrderUsage
         )
       }
   }

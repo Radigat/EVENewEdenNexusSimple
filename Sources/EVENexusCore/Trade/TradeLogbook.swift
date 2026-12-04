@@ -408,7 +408,11 @@ public struct TradeLogbookEntry: Identifiable, Equatable, Sendable {
     }
   }
 
-  private func keepFraction(for kind: TradeSaleKind) -> Double? {
+  /// Share of the gross a sale of this entry keeps after the frozen sales
+  /// tax and, for an own sell order, the frozen sell broker fee; `nil` while
+  /// a needed rate is unknown. Also values the units of an open sell order
+  /// (SELL_ORDER_ZUORDNUNG_PLAN C4).
+  public func keepFraction(for kind: TradeSaleKind) -> Double? {
     guard let tax = salesTaxRate else { return nil }
     switch kind {
     case .directToBuyOrder:

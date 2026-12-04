@@ -1810,3 +1810,60 @@ weiter. Entscheide nach Rückfrage:
   Kategorien; die Wahl gilt für die Lebensdauer der Ansicht.
 - **Karten:** Die Kategorien grenzen wie Charakter und Zeitraum auch die
   Karten ein. Nur „Anzeigen“ wirkt weiter allein auf die Tabelle.
+
+## 04.12.2026: Markt – Offene Sell-Orders den Produktionen zuordnen
+
+Anlass: Der Eigentümer möchte, dass die Produktionsübersicht aus ESI-Jobs und
+die Marktaufträge mit allen Marktorders der Charaktere automatisch verknüpft
+werden und daraus der potenzielle Gewinn entsteht. Bisher verbindet nur der
+gemeinsame Wallet-FIFO abgeschlossene Verkäufe mit Logbuch und Produktion;
+offene Orders ordnet nichts zu. Status: geplant, Umsetzung als Prompt-Reihe
+O1–O6 in [SELL_ORDER_ZUORDNUNG_PLAN.md](../SELL_ORDER_ZUORDNUNG_PLAN.md).
+
+Antworten des Eigentümers auf die Rückfragen:
+
+1. **Anzeige in beiden Ansichten:** Die Produktionsübersicht bekommt die
+   Spalte „Gelistet“, die Sell-Tabelle der Marktaufträge neue Spalten und die
+   Summe im Tabellenkopf.
+2. **Prog. Gewinn verfeinern:** Gelistete Units rechnen mit ihrem echten
+   Order-Preis, nur der ungelistete Rest mit dem Plan-VK. Es gibt keine
+   zusätzliche Gewinnspalte; der Tooltip schlüsselt auf.
+3. **Zeilen ohne Handwahl einbeziehen:** Neben Zeilen mit „Verkauf in“ dem
+   Hub der Order nehmen auch Zeilen ohne Handwahl mit Vorschlag „Nicht
+   festgelegt“ Order-Units. Sie bekommen „Verkauf in <Hub>“ automatisch
+   gespeichert, markiert „aus Order“ und änderbar, damit spätere
+   Wallet-Verkäufe ebenfalls folgen. Handwahl und „Weiterproduktion“ bleiben
+   unberührt. Damit ändert sich die Regel vom 03.12.2026, dass eine Zeile nur
+   nach einer Handwahl Verkäufe nimmt: Es zählt jetzt die Verwendung von
+   Hand oder aus einer Sell-Order.
+4. **Logbuch im gemeinsamen FIFO:** Offene Logbuch-Einkäufe desselben Items
+   am selben Ziel-Hub konkurrieren um die Order-Units wie im Wallet-FIFO,
+   damit die Zuordnung der Order zur späteren Zuordnung ihrer Verkäufe passt.
+   Die Marktaufträge zeigen den Logbuch-Anteil mit seinem Gewinn aus den
+   Logbuch-Kosten.
+5. **Broker zum aktuellen Hub-Satz:** Für Units in einer eingestellten Order
+   zieht der potenzielle Gewinn Order-Preis × Units × aktuellen Broker-Satz
+   des Hubs ab, wie die bei der Wallet-Zuordnung eingefrorene Broker-Gebühr.
+   So passen Prog. Gewinn und späterer Real Gewinn zusammen.
+   Relist-Gebühren sind nicht enthalten.
+6. **Units ohne Zugang:** Hat eine Order mehr Units, als Produktion und
+   Logbuch offen haben, bewertet „Pot. Gewinn“ nur die zugeordneten Units.
+   Der Rest steht als „ohne Zugang“ im Tooltip, der Tabellenkopf zählt
+   solche Orders.
+7. **Spalten der Marktaufträge:** „Aus Produktion“ und „Aus Logbuch“ (je
+   Units), „Kosten/Einheit“ (gewichteter Mittelwert) und „Pot. Gewinn“, alle
+   sortierbar.
+8. Umsetzung als nummerierte Prompt-Reihe.
+
+Von Claude festgelegt (zur Abnahme, Einzelheiten im Plan, Abschnitt A):
+- Charakterunabhängige Zuordnung wie im Wallet-FIFO.
+- Orders im Zustand fresh, partial oder stale zählen; fehlende Orderdaten
+  einzelner Charaktere werden genannt.
+- Orders nach Ausgabezeit, Kandidaten nach der bestehenden FIFO-Ordnung; ein
+  Zugang zählt nur, wenn er vor der Ausgabe der Order bestand.
+- Nur Orders an konfigurierten Hub-Orten werden zugeordnet.
+- Die Order-Zuordnung wird live berechnet; gespeichert wird nur die
+  automatische Verwendung (Logbuch Schema 7, `usage_origin`). Sie bleibt nach
+  dem Ende der Order und entsteht im Abgleich vor dem Verkaufsdurchlauf.
+- Lage und Inhalt der Spalte „Gelistet“; die Marktaufträge laden die
+  Produktionsübersicht beim Öffnen und nach jedem Sync.

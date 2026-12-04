@@ -62,19 +62,72 @@ public enum ProductionJobUsage: Hashable, Sendable {
   }
 }
 
-/// The usage a row works with: a manual choice wins, otherwise the
+/// Who set a stored usage (SELL_ORDER_ZUORDNUNG_PLAN C2).
+public enum ProductionJobUsageOrigin: Hashable, Sendable {
+  /// Chosen by hand in the overview.
+  case manual
+  /// Set by the matching because an open own sell order at a hub offers the
+  /// product of a row without a manual choice; changeable like a manual one.
+  case sellOrder
+
+  /// Stable value for the storage (`production_job_settings.usage_origin`,
+  /// trade logbook schema 7); `nil` = a manual choice, as in every row
+  /// stored before.
+  public var storageValue: String? {
+    switch self {
+    case .manual: nil
+    case .sellOrder: "sell-order"
+    }
+  }
+
+  /// `nil` for an unknown stored value.
+  public init?(storageValue: String?) {
+    switch storageValue {
+    case nil: self = .manual
+    case "sell-order": self = .sellOrder
+    default: return nil
+    }
+  }
+}
+
+/// The usage a row works with: a stored usage wins, otherwise the
 /// suggestion. A manual "not set" is a choice of its own (owner decision
 /// 03.12.2026); only "restore suggestion" removes it.
 public struct ProductionJobUsageChoice: Hashable, Sendable {
+  /// Where the effective usage comes from.
+  public enum Source: Hashable, Sendable {
+    case manual
+    /// Stored automatically from an open sell order („aus Order“).
+    case sellOrder
+    case suggestion
+  }
+
   public let usage: ProductionJobUsage
-  public let isManual: Bool
+  public let source: Source
   /// Further production or not set; never a sale.
   public let suggestion: ProductionJobUsage
 
-  public init(manual: ProductionJobUsage?, suggestsFurtherProduction: Bool) {
+  /// A manual choice; a usage from a sell order is no manual choice.
+  public var isManual: Bool { source == .manual }
+
+  public init(
+    manual: ProductionJobUsage?,
+    origin: ProductionJobUsageOrigin = .manual,
+    suggestsFurtherProduction: Bool
+  ) {
     suggestion = suggestsFurtherProduction ? .furtherProduction : .unassigned
     usage = manual ?? suggestion
-    isManual = manual != nil
+    switch (manual, origin) {
+    case (nil, _): source = .suggestion
+    case (.some, .manual): source = .manual
+    case (.some, .sellOrder): source = .sellOrder
+    }
+  }
+
+  /// A row without a stored usage whose suggestion is "not set": an open
+  /// sell order may set its usage (owner decision 04.12.2026).
+  public var acceptsOrderUsage: Bool {
+    source == .suggestion && usage == .unassigned
   }
 }
 
@@ -354,8 +407,10 @@ public enum ProductionJobUsageSuggester {
 /// Manual values of one job (stored from P2 on).
 public struct ProductionJobSettings: Hashable, Sendable {
   public let jobID: Int64
-  /// Manual usage; `nil` = no manual choice (the suggestion applies).
+  /// Stored usage; `nil` = none (the suggestion applies).
   public var usage: ProductionJobUsage?
+  /// Who set `usage`; without a usage it has no meaning.
+  public var usageOrigin: ProductionJobUsageOrigin
   /// Manual planned sale price per unit; `nil` = best sell at the target.
   public var plannedUnitPrice: Double?
   /// Manual logistics cost of the whole job; `nil` = route estimate.
@@ -366,12 +421,14 @@ public struct ProductionJobSettings: Hashable, Sendable {
   public init(
     jobID: Int64,
     usage: ProductionJobUsage? = nil,
+    usageOrigin: ProductionJobUsageOrigin = .manual,
     plannedUnitPrice: Double? = nil,
     logisticsCostTotal: Double? = nil,
     allianceFeeRate: Double? = nil
   ) {
     self.jobID = jobID
     self.usage = usage
+    self.usageOrigin = usageOrigin
     self.plannedUnitPrice = plannedUnitPrice
     self.logisticsCostTotal = logisticsCostTotal
     self.allianceFeeRate = allianceFeeRate
@@ -633,6 +690,10 @@ public struct ProductionJobOverviewInput: Sendable {
   public var blueprintEfficiencies: [Int64: ProductionJobBlueprintEfficiency]
   /// Product type ID → ME preset of the planner hammer.
   public var materialEfficiencyPresets: [Int64: Int]
+  /// Units of open own sell orders per job (SELL_ORDER_ZUORDNUNG_PLAN C1,
+  /// `OpenSellOrderAllocation.listingsByJob`); `nil` without any usable
+  /// order data, so the listed units stay unknown.
+  public var listings: [Int64: [ProductionJobListing]]?
   /// Jobs started before this date are not shown (owner decision 03.12.2026).
   public var startDate: Date
   public var now: Date
@@ -654,6 +715,7 @@ public struct ProductionJobOverviewInput: Sendable {
     logisticsEstimates: [ProductionJobLogisticsKey: ProductionJobLogisticsEstimate] = [:],
     blueprintEfficiencies: [Int64: ProductionJobBlueprintEfficiency] = [:],
     materialEfficiencyPresets: [Int64: Int] = [:],
+    listings: [Int64: [ProductionJobListing]]? = nil,
     startDate: Date,
     now: Date
   ) {
@@ -673,6 +735,7 @@ public struct ProductionJobOverviewInput: Sendable {
     self.logisticsEstimates = logisticsEstimates
     self.blueprintEfficiencies = blueprintEfficiencies
     self.materialEfficiencyPresets = materialEfficiencyPresets
+    self.listings = listings
     self.startDate = startDate
     self.now = now
   }
@@ -737,6 +800,20 @@ public enum ProductionJobLogistics: Hashable, Sendable {
   }
 }
 
+/// Units of a row in open own sell orders (SELL_ORDER_ZUORDNUNG_PLAN A7).
+public enum ProductionJobListedUnits: Hashable, Sendable {
+  case known(Int64)
+  /// No usable order data of any character.
+  case unknown
+  /// No sale at a hub: the row cannot be in a market order.
+  case notApplicable
+
+  public var value: Int64? {
+    if case .known(let units) = self { return units }
+    return nil
+  }
+}
+
 public struct ProductionJobOverviewRow: Identifiable, Hashable, Sendable {
   public var id: Int64 { jobID }
   public let jobID: Int64
@@ -783,6 +860,13 @@ public struct ProductionJobOverviewRow: Identifiable, Hashable, Sendable {
   /// Units still for sale; 0 for rows without a sale usage, `nil` when the
   /// units are unknown.
   public let openUnits: Int64?
+  /// Open units in open own sell orders.
+  public let listedUnits: ProductionJobListedUnits
+  /// The orders holding them, in allocation order.
+  public let listings: [ProductionJobListing]
+  /// Σ order price × listed units × (1 − tax − broker) at the target hub's
+  /// current rates (owner decision 04.12.2026).
+  public let listedNet: ProductionJobAmount
   public let realizedNet: ProductionJobAmount
   public let realProfit: ProductionJobAmount
   /// Gross amount per sold unit over all assigned sales.
@@ -858,7 +942,8 @@ public enum ProductionJobOverview {
     else { return nil }
     let settings = input.settings[record.jobID]
     let usage = ProductionJobUsageChoice(
-      manual: settings?.usage, suggestsFurtherProduction: suggestsFurtherProduction)
+      manual: settings?.usage, origin: settings?.usageOrigin ?? .manual,
+      suggestsFurtherProduction: suggestsFurtherProduction)
     let typeID = Self.productTypeID(of: record, kind: kind) ?? record.blueprintTypeID
     let units = Self.units(of: record, kind: kind, outputTable: input.outputTable)
     let place = input.places[record.jobID] ?? .unknown
@@ -983,6 +1068,7 @@ public enum ProductionJobOverview {
         saleTotal: .notApplicable, minimumSalePricePerUnit: .notApplicable,
         plannedPrice: .notApplicable, projectedProfit: .notApplicable,
         margin: .notApplicable, soldUnits: soldUnits, openUnits: 0,
+        listedUnits: .notApplicable, listings: [], listedNet: .notApplicable,
         realizedNet: .notApplicable, realProfit: .notApplicable,
         averageSaleUnitPrice: averageSaleUnitPrice, sales: sales)
     }
@@ -1001,14 +1087,35 @@ public enum ProductionJobOverview {
     let realProfit = realizedNet.flatMap { net in
       calculation.productionCost.map { net - $0 }
     }
+    // Open units in sell orders count at their order price, only the rest
+    // at the planned price (SELL_ORDER_ZUORDNUNG_PLAN C3).
+    let listings: [ProductionJobListing]
+    let listedUnits: ProductionJobListedUnits
+    if case .hub = target {
+      listings = input.listings?[record.jobID] ?? []
+      listedUnits =
+        input.listings == nil
+        ? .unknown
+        : .known(listings.reduce(Int64(0)) { saturatedAdd($0, max($1.quantity, 0)) })
+    } else {
+      listings = []
+      listedUnits = .notApplicable
+    }
+    let listedNet: Double? =
+      listedUnits == .notApplicable
+      ? 0
+      : Self.listedNet(
+        listings, salesTaxRate: salesTaxRate, brokerFeeRate: brokerFeeRate,
+        brokerFeeIsApplicable: brokerFeeIsApplicable)
+    let restUnits = openUnits.map { max(0, $0 - (listedUnits.value ?? 0)) }
     let plannedOpenNet = plannedNet(
-      openUnits: openUnits, price: plannedPrice.unitPrice,
+      openUnits: restUnits, price: plannedPrice.unitPrice,
       salesTaxRate: salesTaxRate, brokerFeeRate: brokerFeeRate,
       brokerFeeIsApplicable: brokerFeeIsApplicable)
     var projectedProfit: Double?
     var margin: Double?
-    if let realizedNet, let plannedOpenNet, let cost = calculation.productionCost {
-      let proceeds = realizedNet + plannedOpenNet
+    if let realizedNet, let listedNet, let plannedOpenNet, let cost = calculation.productionCost {
+      let proceeds = realizedNet + listedNet + plannedOpenNet
       let profit = proceeds - cost
       if profit.isFinite {
         projectedProfit = profit
@@ -1041,6 +1148,8 @@ public enum ProductionJobOverview {
       projectedProfit: amount(projectedProfit),
       margin: amount(margin),
       soldUnits: soldUnits, openUnits: openUnits,
+      listedUnits: listedUnits, listings: listings,
+      listedNet: Self.listedNetAmount(listedUnits: listedUnits, net: listedNet),
       realizedNet: amount(realizedNet), realProfit: amount(realProfit),
       averageSaleUnitPrice: averageSaleUnitPrice, sales: sales)
   }
@@ -1070,6 +1179,39 @@ public enum ProductionJobOverview {
     guard retained > 0 else { return nil }
     let net = price * Double(openUnits) * retained
     return net.isFinite ? net : nil
+  }
+
+  /// The row value of the listed net: not applicable and unknown follow the
+  /// listed units; the profit still counts unknown order data as no listing.
+  static func listedNetAmount(
+    listedUnits: ProductionJobListedUnits, net: Double?
+  ) -> ProductionJobAmount {
+    switch listedUnits {
+    case .notApplicable: .notApplicable
+    case .unknown: .unknown
+    case .known: amount(net)
+    }
+  }
+
+  /// Net proceeds of the listed units at their order prices; 0 without a
+  /// listing, `nil` when a needed price or rate is missing.
+  static func listedNet(
+    _ listings: [ProductionJobListing],
+    salesTaxRate: Double?,
+    brokerFeeRate: Double?,
+    brokerFeeIsApplicable: Bool
+  ) -> Double? {
+    var total = 0.0
+    for listing in listings where listing.quantity > 0 {
+      guard
+        let net = plannedNet(
+          openUnits: listing.quantity, price: listing.order.price,
+          salesTaxRate: salesTaxRate, brokerFeeRate: brokerFeeRate,
+          brokerFeeIsApplicable: brokerFeeIsApplicable)
+      else { return nil }
+      total += net
+    }
+    return total.isFinite ? total : nil
   }
 
   /// Delivered: the frozen valuation of the current rule. Not delivered: the
@@ -1356,6 +1498,8 @@ public enum ProductionJobOverviewColumn: String, CaseIterable, Hashable, Sendabl
   case costPerUnit
   case minimumSalePrice
   case plannedPrice
+  /// Units in open sell orders (SELL_ORDER_ZUORDNUNG_PLAN A7).
+  case listed
   case projectedProfit
   case margin
   case soldUnits
@@ -1392,6 +1536,7 @@ extension ProductionJobOverviewRow {
     case .costPerUnit: costPerUnit.amount
     case .minimumSalePrice: minimumSalePricePerUnit.amount
     case .plannedPrice: plannedPrice.unitPrice
+    case .listed: listedUnits.value.map(Double.init)
     case .projectedProfit: projectedProfit.amount
     case .margin: margin.amount
     case .soldUnits: Double(soldUnits)
