@@ -10964,3 +10964,18 @@ Nicht geprüft: Hinweis „Mit den Materialien versenden“ in der App; formale 
 - **Ergebnis:** neue Prompt-Reihe `Documentation/PRODUKTIONSUEBERSICHT_ESI_PLAN.md` (P1 Kernmodell, P2 Speicher, P3 FIFO, P4 Laufzeit, P5 Oberfläche, P6 Planer aufräumen, P7 Abschluss); Eintrag in `DECISIONS.md`; Punkt unter „Geplant“ in `ROADMAP.md`.
 - **Prüfung:** nur Dokumentation, kein Code geändert; keine Tests ausgeführt.
 - **Offen:** Umsetzung ab P1 auf ausdrücklichen Auftrag; Commit nur auf Auftrag.
+
+## 03.12.2026: Produktionsübersicht aus ESI-Jobs – P1 Kernmodell
+
+- **Auftrag des Eigentümers:** P1 der Prompt-Reihe `Documentation/PRODUKTIONSUEBERSICHT_ESI_PLAN.md` umsetzen (reiner Rechenkern nach C1–C4 und C6, ohne Speicher, Laufzeit und UI).
+- **Umsetzung:** neue Datei `Sources/EVENexusCore/Industry/ProductionJobOverview.swift`:
+  - `ProductionJobUsage` (Verkauf Main/Home/Coalition/Allianz, Weiterproduktion, Verbrauch, Nicht festgelegt; `storageValue`, `sortRank`, `isSale`), `ProductionJobUsageChoice` (Handwahl vor Vorschlag, auch ein von Hand gesetztes „Nicht festgelegt“), `ProductionJobKind`, `ProductionJobStatus.resolve` (Läuft, Pausiert, Fertig, Ausgeliefert; `active` nach Ende = Fertig; abgebrochen, zurückgesetzt und unbekannt werden nicht gezeigt).
+  - `ProductionJobUsageSuggester`: „Weiterproduktion“, wenn ein später gestarteter eigener, nicht abgebrochener Job das Produkt als Material (SDE) oder Blaupause nutzt oder es Material eines aktiven Plans ist.
+  - `ProductionFacilityResolver`: gespeichertes System, konfigurierte Struktur, Hub-Station, sonst nur Anlagenname; dazu die Hubs am Ort.
+  - `ProductionJobOverview.rows`: eine Zeile je Job ab Startdatum (Vorgabe 20.11.2026, Jobstart). Kosten nach C3 über das unveränderte `ProductionOverviewCalculation`; Real und Prog. Gewinn walletbasiert nach C4 (volle Prod.-kosten); Zeilen ohne Verkaufsverwendung „—“ in allen Verkaufs- und Gewinnspalten; Allianz mit Gebühr der Zeile (Vorgabe 0 %), ohne Broker, Logistik 0 und nur Handpreis; laufende Jobs mit vorläufiger Bewertung, ausgelieferte nur mit eingefrorener Bewertung der aktuellen Regel.
+  - Filter (Charakter, Zeitraum, „Anzeigen“), Karten-Summary (nur ausgelieferte Verkaufszeilen, laufende getrennt gezählt) und `ProductionJobOverviewComparator`/`Sorter` (typisierte Werte, Fehlendes aufsteigend zuletzt, Job-ID als letzter Schlüssel).
+  - Xcode-Projekt um Quelle und Testdatei ergänzt.
+- **Von Claude festgelegt (zur Abnahme):** Material einer Erfindung ist der Eigenkostenwert der Bewertung, ohne diesen ihr Marktwert (Datacores werden gekauft). Eine ungültige Handangabe (negativ, nicht endlich) wird ignoriert; ihre Prüfung beim Speichern folgt in P2.
+- **Prüfung:** neue `Tests/EVENexusCoreTests/ProductionJobOverviewTests.swift` mit 22 Tests (Einheiten je Art, Status, Sichtbarkeit, Verwendung und Vorschlag, Kosten und Gewinn mit und ohne Verkauf, Allianz, Handwerte, fehlende Strecke, vorläufige und eingefrorene Bewertung, Erfindung und Kopieren, ME/TE, Anlagenauflösung, Filter, Summary, Sortierung). `swift test` grün (990 Core-Tests in 68 Suites, 220 App-Tests in 34 Suites, 62 XCTest-Fälle), `swift test --package-path Packages/EVEStaticDataKit` grün (13 Tests), `xcodebuild build test` (Debug, arm64, unsigniert, eigener DerivedData-Pfad) `BUILD SUCCEEDED` und `TEST SUCCEEDED` mit 990 Tests, `git diff --check` sauber.
+- **PRODUCT.md:** unverändert, weil die App noch kein neues Verhalten zeigt; der Kern wird erst ab P4 genutzt.
+- **Offen:** P2 (Speicher) auf Auftrag; die Startsortierung der Tabelle wird in P5 mit dem Eigentümer geklärt; Commit nur auf Auftrag.
