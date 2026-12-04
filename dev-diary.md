@@ -11090,3 +11090,31 @@ Nicht geprüft: Hinweis „Mit den Materialien versenden“ in der App; formale 
 - **Prüfung:** `PlannerFlowGuideTests`, `IndustryPlannerTests` und `PlannerPersistencePerformanceTests` grün. Die Regel von `Scripts/check_planner_guide.py` ist auf die Änderungen angewandt (Planer-Quelle und Info-Panel ändern sich gemeinsam), `--self-test` grün. `swift test` grün (1025 Core-Tests in 70 Suites, ein Test weniger durch den entfernten Blocker-Test; 231 App-Tests in 36 Suites; 62 XCTest-Fälle). `swift test --package-path Packages/EVEStaticDataKit` grün (13 Tests). `xcodebuild build test` (Debug) `BUILD SUCCEEDED` und `TEST SUCCEEDED` mit 1025 Tests.
 - **Stand:** implementiert und automatisch geprüft; nicht live geprüft.
 - **Offen:** P7 (Dokumentation und Abschluss) auf Auftrag; nach dem Commit `python3 Scripts/check_planner_guide.py 145d636 HEAD`; Commit nur auf Auftrag.
+
+## 04.12.2026: Produktionsübersicht aus ESI-Jobs – P7 Dokumentation und Abschluss
+
+- **Auftrag des Eigentümers:** P6 committen (`7352eaa`, Info-Panel-Check `ok`) und P7, den Abschluss der Prompt-Reihe, umsetzen.
+- **Umsetzung (nur Dokumentation):**
+  - PRODUCT.md:
+    - Abschnitt „Produktionsübersicht“ mit dem tatsächlichen Verhalten: Zeilen, Einheiten, System, Verwendung und Vorschlag, Kosten, Plan-VK, Gewinn, Verkäufe aus der Wallet, Filter und Karten, Speicher, Grenzen.
+    - Handelslogbuch: gemeinsames FIFO und Sperre durch „Lösen“.
+    - Verkaufsbelege: Gegenrichtung zu den ESI-Zeilen.
+    - Bereichstabelle nachgeführt; Archiv-Absätze sprechen vom „Planer-Archiv“.
+  - ARCHITECTURE.md: Datenfluss Sync → Jobhistorie → Bewertungskette → Abgleich (FIFO) → Übersicht. Die Absätze zu „Record production“ und zur Planer-Darstellung sind auf das Archiv umgestellt.
+  - PROJECT_STATE.md: neuer Abschnitt und offener Eigentümerentscheid zu `applyingSuggestedSales()`.
+  - ROADMAP.md: von „Geplant“ nach „Umgesetzt, Abnahme offen“.
+  - Plan: Status oben, Checkliste F, Owner-Testleitfaden J mit 20 Prüfpunkten.
+  - DECISIONS.md: Richtigstellung des Befunds zur Allianzgebühr.
+- **Allianzgebühr im Planer:** Der Auftrag lautete, PRODUCT.md „auf die 0 %-Annahme des Codes“ zu korrigieren. Geprüft gegen den Code: Die Allianztabelle in Schritt 4 füllt das Feld einer neuen Zeile mit 2 % vor (`PlannerAllianceSaleRow.defaultFeePercent`); nur ein leeres Feld nutzt den bestätigten Vertragssatz oder 0 %. PRODUCT.md stimmte damit im Kern schon. Es ist jetzt präzisiert und nicht pauschal auf 0 % gesetzt, die Rechenregel blieb unverändert. Der Planungsbefund vom 03.12.2026 war ungenau.
+- **Aus PRODUCT.md verschoben (überholt seit P6):**
+  - „Die Materialkosten je Planzeile in der Produktionsübersicht werden nach den Zweigwerten gewichtet und auf die Materialkosten des Plans skaliert, sodass ihre Summe dem Planwert entspricht.“
+  - „Plan, Produktionsübersicht und neue Produktionsaufzeichnungen verwenden denselben Materialkostenbeitrag“ (jetzt: Plan und Planer-Archiv).
+  - „Beim Öffnen lädt der Planner … höchstens die fünf neuesten Produktionszeilen …“ und „Die nächste Produktionsnummer wird aus genau dem höchsten gespeicherten Wert ermittelt.“
+  - „Produktionsübersicht: Neue Zeilen übernehmen Kostenanteile, Zielmarkt und Szenario des Produkts.“ (jetzt: Jede früher erfasste Zeile im Planer-Archiv trägt …)
+  - Bereichstabelle: „Production Overview | gespeicherte Produktionshistorie mit editierbaren Verkaufsdaten und explizit unbekannten Kosten“.
+- **Prüfung:** `swift test` grün (1025 Core-Tests in 70 Suites, 231 App-Tests in 36 Suites, 62 XCTest-Fälle). `swift test --package-path Packages/EVEStaticDataKit` grün (13 Tests). `xcodebuild build test` (Debug) `BUILD SUCCEEDED` und `TEST SUCCEEDED` mit 1025 Tests. `git diff --check` sauber.
+- **Stand der Reihe P1–P7:** implementiert und automatisch geprüft, mit isolierten Testdaten sichtgeprüft. Nicht live geprüft, keine Eigentümerabnahme.
+- **Offen:**
+  - Live- und Eigentümerabnahme nach Abschnitt J des Plans, einschließlich der von Claude festgelegten Punkte aus P1–P7.
+  - Entscheid zu `applyingSuggestedSales()`.
+  - Commit nur auf Auftrag.

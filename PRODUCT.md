@@ -50,6 +50,9 @@ Charaktere und ordnet sie mit einem Klick einer Produktion zu; ohne Bestätigung
   Teilzuordnung, kein Überverkauf); Kostenstände und ursprüngliche manuelle Werte bleiben erhalten.
 - Kein Doppelverbrauch: Im Handelslogbuch verbuchte Units eines Marktverkaufs werden nicht
   angeboten, und das Handelslogbuch nimmt Units nicht, die einer Produktion zugeordnet sind.
+  Units und Buchungen, die Zeilen der Produktionsübersicht aus ESI-Jobs genommen haben (Markt,
+  Vertrag, Überweisung), bieten die Verkaufsbelege ebenfalls nicht an; umgekehrt nimmt die
+  Übersicht keine Units, die ein Beleg verwendet.
 - Der Knopf „Verkaufsbelege“ zeigt die Zahl der Verkäufe mit Vorschlag.
 - Grenze: Verkaufssteuer und Brokergebühr der Zeile folgen weiter den gespeicherten Sätzen, auch
   bei Vertragsverkäufen.
@@ -276,7 +279,7 @@ Die Navigation bildet die folgenden Arbeitsbereiche ab:
 | All items | faktische persönliche und optional autorisierte Corporation-Bestände an allen bekannten Orten |
 | Warehouse | nur planungsfähiger Bestand an exakt konfigurierten Produktionsorten, abzüglich Schutzbeständen und Reservierungen |
 | Blueprints | persönliche BPO/BPC-Instanzen, Runs, ME/TE und belegte Forschungskostenschätzung |
-| Production Overview | gespeicherte Produktionshistorie mit editierbaren Verkaufsdaten und explizit unbekannten Kosten |
+| Production Overview | Produktionsübersicht: eine Zeile je ESI-Industriejob mit Verwendung, Kosten, Plan-VK und Verkäufen aus der Wallet; umschaltbar auf das Planer-Archiv der früher im Planer erfassten Zeilen (Abschnitt „Produktionsübersicht“) |
 | Production statistics | Produktionsstatistik: dauerhafte Summe der laut ESI tatsächlich produzierten Items aus den ausgelieferten Industriejobs der Charaktere, ohne Planerdaten (Abschnitt „Produktionsstatistik“) |
 | Net Worth | tägliche lokale Bewertung von Wallet, Assets, laufender Produktion, Orders, Contracts und zugänglichen Corporation-Anteilen |
 | Data & Settings | allgemeine Darstellung, SDE, ESI, Industrie- und Marktkonfiguration |
@@ -364,7 +367,7 @@ Netzwerkgrenze, Fehlerverhalten, Barrierefreiheit und aktuelle Abdeckung sind in
 festgehalten. Im Produktionsbuch stammt das Icon aus dem produzierenden
 Top-Level-Knoten der unveränderlichen historischen Anfrage. Derselbe gemeinsame
 Resolver versorgt die BPC/BPO-Kostenzeile, die historische Planner-Darstellung,
-Produktionsentwürfe und die Produktionsübersicht. Rekursiv vorangestellte
+Produktionsentwürfe und das Planer-Archiv der Produktionsübersicht. Rekursiv vorangestellte
 Material-, Kauf-, Lager- oder Zwischenproduktknoten werden nicht als
 Fertigprodukt dargestellt; Blueprintzeilen behalten dagegen bewusst die
 Type-ID des sichtbaren Blueprints.
@@ -1187,10 +1190,9 @@ SwiftData-Datenbank bleibt unberührt.
   einschließlich SQLite-Snapshots sichert.
 - Eine Datei einer neueren App-Version wird nicht geöffnet und nicht
   verändert.
-- **Schema 5** (03.12.2026) legt zusätzlich die Tabellen der geplanten
-  Produktionsübersicht aus ESI-Jobs an. Die App zeigt und nutzt sie noch
-  nicht; Regeln und Stand stehen im
-  [Plan](Documentation/PRODUKTIONSUEBERSICHT_ESI_PLAN.md), Abschnitt D1.
+- **Schema 5** (03.12.2026) legt zusätzlich die Tabellen der
+  Produktionsübersicht an (Abschnitt „Produktionsübersicht“; Schema im
+  [Plan](Documentation/PRODUKTIONSUEBERSICHT_ESI_PLAN.md), Abschnitt D1).
   - Inhalt: Verwendung, Plan-VK, Logistik und Allianzgebühr je Job, die
     einem Job zugeordneten Verkäufe, die von der Automatik ausgeschlossenen
     Wallet-Buchungen und das Startdatum der Übersicht (Vorgabe 20.11.2026).
@@ -1206,9 +1208,12 @@ SwiftData-Datenbank bleibt unberührt.
   läuft als gemeinsames FIFO mit der Produktionsübersicht aus ESI-Jobs; Regeln
   im [Plan](Documentation/PRODUKTIONSUEBERSICHT_ESI_PLAN.md), Abschnitt C5.
   - Eine Produktionszeile nimmt erst Verkäufe, wenn ihre Verwendung von Hand
-    auf einen Verkauf gesetzt ist (Abschnitt „Produktionsübersicht aus
-    ESI-Jobs“). Ohne solche Zeilen ordnet das Logbuch wie unten beschrieben
-    zu.
+    auf einen Verkauf gesetzt ist (Abschnitt „Produktionsübersicht“). Ohne
+    solche Zeilen ordnet das Logbuch wie unten beschrieben zu.
+  - Eine Wallet-Buchung, die in der Produktionsübersicht gelöst oder als
+    „Keine Produktion“ markiert ist, nimmt auch das Logbuch nicht
+    automatisch; sie steht unter „Nicht zugeordnete Verkäufe“ und bleibt von
+    Hand zuordenbar (Eigentümerentscheid 04.12.2026).
   - Ist die Jobhistorie nicht lesbar, übernimmt der Abgleich die Einkäufe,
     ordnet aber keine Verkäufe zu. Das Logbuch zeigt dann einen Hinweis, und
     „Nicht zugeordnete Verkäufe“ bleibt auf dem letzten Stand.
@@ -1324,8 +1329,10 @@ SwiftData-Datenbank bleibt unberührt.
     - Ohne Orderdaten: Sofortkauf bzw. eigene Sell-Order, markiert als
       angenommen.
   - **Verkäufe:** Verkaufstransaktionen werden nach FIFO je Gegenstand und
-    Ziel-Hub den ältesten offenen Einkäufen zugeordnet. Sind alle Einheiten
-    verkauft, wechselt der Eintrag auf „verkauft“.
+    Ziel-Hub den ältesten offenen Zugängen zugeordnet: Einkäufen des Logbuchs
+    und ausgelieferten Zeilen der Produktionsübersicht mit „Verkauf in“ diesem
+    Hub. Der ältere Zugang geht vor, bei gleichem Datum das Logbuch. Sind alle
+    Einheiten verkauft, wechselt der Eintrag auf „verkauft“.
   - **Steuer und Broker:** Die Umsatzsteuer gilt als belegt, aus dem Journal
     (`transaction_tax` zur Transaktion, anteilig je Menge). Die Broker-Gebühr
     bleibt berechnet.
@@ -2535,10 +2542,7 @@ ihren Verbrauchern berechnet, sodass Rundungsänderungen an die Vorprodukte
 weitergegeben werden. Lagerbestand, Einkaufsliste, Herstellungsmengen, Kosten,
 Installationskosten und Bauauftragsliste verwenden diese Werte; die
 Bauauftragsliste zeigt je Teil „Auftrag k von n“ und die Dauer. Der
-Produktionsbaum zeigt weiter den Bedarf je Zweig. Die Materialkosten je
-Planzeile in der Produktionsübersicht werden nach den Zweigwerten gewichtet und
-auf die Materialkosten des Plans skaliert, sodass ihre Summe dem Planwert
-entspricht.
+Produktionsbaum zeigt weiter den Bedarf je Zweig.
 
 Abhängigkeiten: EVE verbraucht Materialien beim Start. Ein Teilauftrag wartet
 deshalb nur auf seinen **Anteil** an im Plan selbst hergestellten Vorprodukten:
@@ -3090,9 +3094,9 @@ ausdrücklich 0 %.
 Bei teilweise gelagerten Zwischenprodukten werden nur die gekauften und aus
 dem Lager verbrauchten Einheiten mit dem gewichteten Stückpreis der vollständigen
 Bedarfsquote bewertet. Die zusätzlich hergestellte Menge verursacht ihre
-rekursiven Zutatenkosten und keinen zweiten Zwischenproduktwert. Plan,
-Produktionsübersicht und neue Produktionsaufzeichnungen verwenden denselben
-Materialkostenbeitrag; bestehende historische Werte werden nicht umgerechnet.
+rekursiven Zutatenkosten und keinen zweiten Zwischenproduktwert. Plan und
+Planer-Archiv verwenden denselben Materialkostenbeitrag; bestehende
+historische Werte werden nicht umgerechnet.
 
 Vor der endgültigen Berechnung löst die Planner-Fläche **BPO/BPC** jeden
 tatsächlich gebauten Blueprinttyp gegen persönliche Besitz-Snapshots, den
@@ -3141,14 +3145,14 @@ Schritt 4: Main Hub, Home Hub, Coalition Hub oder Allianzmarkt.
     `planner.target-market.draft.v1`;
   - im Plan-Snapshot als optionales Feld `targetMarket`; neue Berechnungen
     übernehmen die Entwurfswahl;
-  - in der Snapshot-Kopie der Produktionsübersicht.
+  - in der Snapshot-Kopie früher erfasster Zeilen im Planer-Archiv.
 
   Eine SwiftData-Schemaänderung ist dafür nicht nötig.
 - **Rechnung:** Der Zielmarkt ist eine Entscheidungsmarkierung und ändert
   keine Rechnung.
 - **Ältere Pläne und Produktionszeilen** bleiben lesbar und zeigen „Nicht
   gewählt“.
-- **Produktionsübersicht:** Die neue, sortierbare Spalte **Ziel** sortiert
+- **Planer-Archiv:** Die sortierbare Spalte **Ziel** sortiert
   nach dem festen Rang Main, Home, Coalition, Allianzmarkt, Aufgeteilt;
   „Nicht gewählt“ steht aufsteigend am Ende. Historische Pläne zeigen den gespeicherten Zielmarkt nur lesend.
 
@@ -3169,9 +3173,12 @@ die Detailkarte zeigt das Ergebnis und den Angebotstext zum Kopieren.
   - Erlös = Preis × verkaufte Menge, höchstens die produzierte Menge.
   - Davon geht die Gebühr ab: ein eingetragener Satz hat Vorrang; sonst gilt
     die bestätigte öffentliche Vertragsgebühr des Handelsorts des Lieferhubs
-    (Daten & Einstellungen → Markteinstellungen). Das Feld ist mit 2 % vorbelegt,
-    diese Regel greift also nur bei geleertem Feld. Am Produktionsort oder ohne bestätigten Satz gilt 0 %, ausdrücklich
-    als manuelle Annahme mit Hinweis.
+    (Daten & Einstellungen → Markteinstellungen). Die Allianztabelle füllt das
+    Feld einer neuen Zeile mit 2 % vor; diese Regel greift also nur bei
+    geleertem Feld. Am Produktionsort oder ohne bestätigten Satz gilt dann
+    0 %, ausdrücklich als Annahme mit Hinweis. Die Produktionsübersicht aus
+    ESI-Jobs rechnet Allianzverkäufe dagegen mit 0 %, solange in der Zeile
+    keine Gebühr eingetragen ist.
   - Kosten = Produktionskosten inklusive Lieferung Main Hub → Home Hub, plus
     der vorhandene Ausgangstransport des Lieferhubs aus dem Plan.
   - Gewinn = Erlös − Gebühr − Kosten; ROI = Gewinn ÷ Kosten. Die Karte zeigt
@@ -3189,7 +3196,7 @@ die Detailkarte zeigt das Ergebnis und den Angebotstext zum Kopieren.
   Gleichstand gewinnen die Marktszenarien.
 - **Speicherung:** Die Eingaben stehen im Entwurf
   (`planner.alliance-sale.draft.v1`), das Ergebnis im Plan-Snapshot
-  (`allianceSale`) und in dessen Kopie in der Produktionsübersicht. Neue
+  (`allianceSale`) und in der Kopie früher erfasster Zeilen im Planer-Archiv. Neue
   Berechnungen übernehmen die Eingaben.
 - **Slack-Text:** Ein Angebotstext („WTS Menge× Item @ Preis …“) ist über die
   gemeinsame Kopierrückmeldung kopierbar. Eine Slack-Anbindung gibt es nicht.
@@ -3200,63 +3207,120 @@ Preisschritt; Handel, Logbuch-Vorbefüllung und Lagerverkauf liegen dagegen eine
 Preisschritt darunter. Der Unterschied ist gewollt
 ([Entscheidung vom 02.11.2026](Documentation/Consolidation/DECISIONS.md)).
 
-### Produktionsübersicht aus ESI-Jobs
+### Produktionsübersicht
 
-Stand 04.12.2026: implementiert und automatisch geprüft (Prompt-Reihe P1–P6).
-Sichtgeprüft nur mit isolierten Testdaten; Live- und Eigentümerabnahme offen.
-Regeln und Entscheide stehen im
-[Plan](Documentation/PRODUKTIONSUEBERSICHT_ESI_PLAN.md).
+Stand 04.12.2026: implementiert und automatisch geprüft (Prompt-Reihe P1–P7).
+Sichtgeprüft nur mit isolierten Testdaten; Live- und Eigentümerabnahme offen
+(Prüfpunkte im [Plan](Documentation/PRODUKTIONSUEBERSICHT_ESI_PLAN.md),
+Abschnitt J). Entscheide in
+[DECISIONS.md](Documentation/Consolidation/DECISIONS.md) vom 03. und
+04.12.2026.
 
-- **Umschalter:** Die Toolbar der Produktionsübersicht schaltet zwischen
-  **ESI-Jobs** (Vorgabe) und **Planer-Archiv**. Das Archiv ist die bisherige
-  Übersicht der vom Planer erfassten Zeilen; **Verkaufsbelege** steht nur
-  dort. Der Planer erfasst keine Produktion mehr, das Archiv wächst nicht
-  weiter. Bearbeiten, Verkaufsbelege und der Doppelklick in den historischen
-  Plan bleiben.
+- **Umschalter:** Die Toolbar schaltet zwischen **ESI-Jobs** (Vorgabe) und
+  **Planer-Archiv**. Das Archiv zeigt die früher im Planer erfassten Zeilen
+  mit Bearbeiten, **Verkaufsbelege** und Doppelklick in den historischen
+  Plan. Der Planer erfasst keine Produktion mehr, das Archiv wächst nicht
+  weiter.
 - **Zeilen:** eine je ESI-Industriejob der Charaktere: Fertigung, Reaktion,
-  Erfindung und Kopieren, laufend, pausiert, fertig oder ausgeliefert. Es
-  zählen Jobs, die ab **Jobs ab** gestartet sind (Vorgabe 20.11.2026,
-  „Startdatum zurücksetzen“). Ältere Jobs bleiben gespeichert.
-  - Laufende Jobs zeigen das erwartete Ende kursiv und ihre Werte mit „~“:
-    bewertet zu den Preisen des Starttags, eingefroren erst bei Auslieferung.
+  Erfindung und Kopieren, laufend, pausiert, fertig oder ausgeliefert.
+  Corporation-Jobs, ME/TE-Forschung sowie abgebrochene und zurückgesetzte Jobs
+  fehlen. Es zählen Jobs, die ab **Jobs ab** gestartet sind (Vorgabe
+  20.11.2026, „Startdatum zurücksetzen“); ältere bleiben gespeichert.
+  - Einheiten: Fertigung und Reaktion Runs × Ausbringung je Run laut SDE,
+    Erfindung die erfolgreichen Runs, Kopieren die Runs. Unbekannt bleibt „–“.
+  - System: gespeichertes System des Jobs, sonst die konfigurierte Struktur,
+    sonst die Hub-Station, sonst nur der Anlagenname mit „System nicht
+    zugeordnet“.
+  - Laufende Jobs zeigen das erwartete Ende kursiv und ihre Werte mit „~“.
   - Spalten: Datum, Status, Charakter, Produkt (mit Bestandsverlauf und
     Hammer), Runs, ME, TE, System, Einheiten, Material, Install., Logistik,
     BPO/BPC, Steuer, Broker, Prod.-kosten, Verkauf ges., Kosten/Einheit,
     Min. +10 %, Verkauf/Einheit, Prog. Gewinn, Marge, Verkauft, Real Gewinn
-    und Verwendung. Jede Spalte sortiert nach ihrem Wert. Beim Öffnen gilt
-    Datum, neueste zuerst (Eigentümerentscheid 04.12.2026).
-  - Unbekannte Werte stehen als „–“, nicht anwendbare als „—“. Ein System,
-    das weder gespeichert noch über eine Struktur oder einen Hub bekannt ist,
-    zeigt den Anlagennamen mit „System nicht zugeordnet“.
-- **Filter und Karten:** Charakter, Zeitraum und **Anzeigen** (Alle, Verkauf,
-  Weiterproduktion, Verbrauch, Nicht festgelegt, Laufend). Die Karten
-  Produktionen, Einheiten, Prog. Gewinn und Real Gewinn zählen ausgelieferte
-  Zeilen mit Verkaufsverwendung in Charakter und Zeitraum, unabhängig von
-  „Anzeigen“. Dazu kommen „n ohne Wert“ und „+ n laufend“; ohne einen
-  bekannten Wert zeigt eine Karte „–“.
-- **Verwendung:** Über die Kästchen (Umschalt-Klick für einen Bereich) erhält
-  eine Auswahl Weiterproduktion, Verbrauch, „Verkauf in“ Main, Home oder
-  Coalition Hub, „Verkauf an Allianz“ oder „Nicht festgelegt“.
-  - „Vorschlag wiederherstellen“ löscht die Handwahl. Ohne Handwahl steht
-    der Vorschlag mit „(Vorschlag)“ da.
-  - Es ändern sich nur sichtbare Zeilen; ein Filterwechsel leert die
-    Auswahl.
-- **Klick-Felder:** Verkauf/Einheit und Logistik jeder Verkaufszeile. Bei
-  Allianzzeilen ein Klick auf die Steuer für die Allianzgebühr in Prozent
-  (Eigentümerentscheid 04.12.2026). Ein leeres Feld kehrt zum Marktpreis,
-  zur Streckenschätzung oder zu 0 % zurück.
-- **Verkauft:** Das Popover listet die zugeordneten Verkäufe (Datum, Bezug,
-  Menge, Brutto, Steuer, Broker, Netto). „Lösen“ entfernt eine Zuordnung, und
-  die Wallet-Buchung nimmt danach an keiner automatischen Zuordnung mehr
-  teil. „Manueller Verkauf“ erfasst einen Verkauf ohne Wallet-Buchung.
+    und Verwendung. Jede Spalte sortiert nach ihrem Wert; beim Öffnen gilt
+    Datum, neueste zuerst.
+  - Unbekannte Werte stehen als „–“, nicht anwendbare als „—“.
+- **Verwendung:** Weiterproduktion, Verbrauch, „Verkauf in“ Main, Home oder
+  Coalition Hub, „Verkauf an Allianz“ oder „Nicht festgelegt“, gesetzt über
+  die Kästchen (Umschalt-Klick für einen Bereich). Es ändern sich nur
+  sichtbare Zeilen, ein Filterwechsel leert die Auswahl.
+  - Ohne Handwahl gilt der Vorschlag, markiert mit „(Vorschlag)“:
+    „Weiterproduktion“, wenn ein später gestarteter eigener Job das Produkt
+    als Material oder Blaupause nutzt oder es Material eines aktiven Plans
+    ist, sonst „Nicht festgelegt“. Er wird bei jedem Laden neu berechnet.
+  - Eine Handwahl bleibt, auch ein von Hand gesetztes „Nicht festgelegt“.
+    „Vorschlag wiederherstellen“ löscht sie.
+- **Kosten:**
+  - Material: Eigenkosten der Produktionskette, der Marktwert steht im
+    Tooltip. Ausgelieferte Jobs sind eingefroren. Nicht ausgelieferte werden
+    zu den Preisen des Starttags nur im Speicher bewertet, einmal je UTC-Tag.
+    Erfindung zählt ihre Inputs laut SDE × Versuche zum 30-Tage-Preis am
+    Starttag, ohne Decryptor; Kopieren hat kein Material.
+  - Install.: das ESI-Feld `cost` des Jobs. BPO/BPC: die BPC-Kosten der
+    Fertigung (bei einer Kopie ohne Vertragsangebot 0 ISK mit Warnsymbol).
+  - Logistik: Ausgangstransport von einem Hub am Produktionsort zum Ziel-Hub
+    nach Volumen aus den Logistik-Einstellungen. Liegt der Ziel-Hub am
+    Produktionsort oder in dessen System, kostet er 0. Ohne bekanntes System
+    oder ohne Strecke steht „—“ mit Grund. Allianz: 0, Übergabe am
+    Produktionsort.
+  - Steuer und Broker: die aktuellen Sätze des Ziel-Hubs. Allianz: die
+    Allianzgebühr der Zeile in der Steuerspalte (Vorgabe 0 %), kein Broker.
+  - Fehlt ein Bestandteil, bleiben Prod.-kosten und alles Abgeleitete
+    unbekannt.
+- **Verkauf/Einheit (Plan-VK):** ein Handpreis, sonst der beste Sell am
+  Ziel-Hub aus dem Hub-Scan der Sitzung, ohne Scan der letzte
+  Marktbestand-Punkt (Tooltip mit Zeit). Allianzverkäufe nutzen nur einen
+  Handpreis.
+- **Klick-Felder:** Verkauf/Einheit und Logistik jeder Verkaufszeile, bei
+  Allianzzeilen auch die Steuer für die Gebühr in Prozent. Ein leeres Feld
+  kehrt zum Marktpreis, zur Streckenschätzung oder zu 0 % zurück.
+- **Gewinn:**
+  - Netto eines Verkaufs: Markt = Brutto − gezahlte Umsatzsteuer (Anteil aus
+    dem Journal, sonst Satz) − bei der Zuordnung eingefrorene Broker-Gebühr;
+    Vertrag = Brutto − Maklergebühr und Vertragssteuer des Vertrags
+    (anteilig); Überweisung und manueller Verkauf = Brutto. Verbirgt eine
+    Sammelbuchung aus Kaution und Steuer die Vertragsgebühr, bleibt das Netto
+    unbekannt.
+  - Real Gewinn = Netto aller zugeordneten Verkäufe − volle Prod.-kosten.
+    Prog. Gewinn = dieses Netto + Plan-VK × offene Einheiten × (1 − Steuer −
+    Broker) − Prod.-kosten. Marge = Prog. Gewinn ÷ (realisiertes + geplantes
+    Netto).
+  - Zeilen ohne Verkaufsverwendung zeigen in Verkaufs- und Gewinnspalten „—“.
+- **Verkäufe aus der Wallet:** gemeinsames FIFO mit dem Handelslogbuch
+  (Abschnitt „Handelslogbuch“) bei jedem Abgleich.
+  - Ein Marktverkauf geht an ausgelieferte Zeilen mit „Verkauf in“ dem Hub
+    des Verkaufsorts, die vor dem Verkauf fertig wurden. Der ältere Zugang
+    geht vor, bei gleichem Datum das Logbuch.
+  - Ein Vertrag mit genau einer Item-Sorte geht an Zeilen „Verkauf an
+    Allianz“. Verträge mit mehreren Sorten oder ohne gespeicherten Inhalt und
+    Überweisungen fremder Charaktere werden nur von Hand zugeordnet, als
+    Ganzes an eine Zeile.
+  - Gespeicherte Zuordnungen ändern sich nie. Units, die das Logbuch oder ein
+    Verkaufsbeleg des Archivs nutzt, nimmt die Übersicht nicht.
+  - Ist die Jobhistorie nicht lesbar, wartet der Verkaufsdurchlauf mit
+    Hinweis.
+- **Verkauft:** Das Popover listet die Zuordnungen (Datum, Bezug, Menge,
+  Brutto, Steuer, Broker, Netto). „Lösen“ entfernt eine Zuordnung; die
+  Wallet-Buchung nimmt danach an keiner automatischen Zuordnung mehr teil,
+  auch nicht im Logbuch. „Manueller Verkauf“ erfasst einen Verkauf ohne
+  Wallet-Buchung.
 - **Nicht zugeordnete Verkäufe:** Wallet-Verkäufe produzierter Items, Verträge
   ohne eindeutige Sorte und fremde Überweisungen, die keine Zeile automatisch
   übernommen hat. „Zuordnen …“ wählt Produktion und Menge; „Keine Produktion“
   schließt eine Buchung von der Automatik aus. Ausgeschlossene stehen
   aufklappbar darunter und bleiben zuordenbar.
-- **Hinweise:** Fehler beim Lesen oder Speichern, der wartende
-  Verkaufsdurchlauf sowie wartende Bewertungen und BPC-Kosten stehen über den
-  Filtern.
+- **Filter und Karten:** Charakter, Zeitraum und **Anzeigen** (Alle, Verkauf,
+  Weiterproduktion, Verbrauch, Nicht festgelegt, Laufend). Die Karten
+  Produktionen, Einheiten, Prog. Gewinn und Real Gewinn zählen ausgelieferte
+  Zeilen mit Verkaufsverwendung in Charakter und Zeitraum, unabhängig von
+  „Anzeigen“, mit „n ohne Wert“ und „+ n laufend“. Ohne einen bekannten Wert
+  zeigt eine Karte „–“.
+- **Speicher:** Verwendungen, Handwerte, Zuordnungen, Ausschlüsse und das
+  Startdatum liegen im Handelslogbuch (Schema 5 und 6), System und
+  Anlagenname der Jobs in der Jobhistorie (Schema 7).
+- **Grenzen:** ESI liefert abgeschlossene Jobs nur etwa 90 Tage rückwirkend.
+  ESI nennt keinen Decryptor. TE zeigt den aktuellen Stand der Blaupause. Ein
+  Verkauf zwischen Fertigstellung im Spiel und dem nächsten Sync kann einem
+  anderen Zugang zufallen; das lässt sich von Hand korrigieren.
 
 ### Produktionsstatistik
 
@@ -3461,9 +3525,9 @@ Kaufmengen, die kein ausgewählter Markt deckt, bleiben unverfügbar. Der tatsä
 - Kosten werden nach Verursachung verteilt: Material und Installation nach dem Bedarf des Produkts im Produktionsbaum, eingetragene Blueprint-Kosten bei ihrer Zeile, automatisch ermittelte nach der gebauten Menge der Produkte, die dieses Item bauen, und die Lieferung nach der Fracht der Transportverträge bzw. Flüge und den Kaufmengen der Produkte. Am Home Hub Gekauftes bekommt also keinen Lieferanteil. Die Anteile ergeben exakt die Plansumme. Gespeicherte Pläne behalten ihre Anteile bis zur nächsten Berechnung.
 - Für das markierte Produkt stehen dort Vorschlag, die Szenarien und der Allianzverkauf; bei einem aufgeteilten Stapel sind alle genutzten Verkäufe hervorgehoben. Der Entwurf liegt in `planner.product-decisions.draft.v1`, das Ergebnis im Plan-Snapshot (`productEconomics`, `productDecisions`).
 
-**Produktionsübersicht:** Neue Zeilen übernehmen Kostenanteile, Zielmarkt und Szenario des Produkts. Beim eingestellten Verkauf gelten Steuer, Broker, Preis und Ausgangstransport des Hubs, beim Sofortverkauf Preis und Steuer ohne Broker, beim Vertragshandel Preis und Vertragsgebühr in der Steuerspalte. Eine Wahl ohne Szenario bleibt beim eingestellten Verkauf. Beim Allianzmarkt gelten der Allianzpreis, die Allianzgebühr (Steuerspalte, Broker nicht anwendbar) und die Lieferung als Logistik, und der erwartete Erlös gilt nur für die abgenommene Menge. Der Haken „Vollständig verkauft“ setzt die abgenommene Menge, das Feld „Verkauft“ bleibt bis zur produzierten Menge frei editierbar. Allianzmarkt ohne Preis und, bei mehreren Produkten, ein Produkt ohne Zielmarkt zeigen die Kosten, aber keinen Vorschlagspreis und keinen erwarteten Gewinn; ein von Hand eingetragener Preis gilt weiter. Einzelne Produkte ohne Zielmarkt behalten den Main-Hub-Vorschlag. Steht ein manueller Transport oder eine Vertragsgebühr aus, steht vor dem Gewinn „~“ mit einem Hinweis auf das vorläufige Ergebnis. Zeilen aus älteren Snapshots behalten ihre Werte.
+**Planer-Archiv:** Jede früher erfasste Zeile trägt Kostenanteile, Zielmarkt und Szenario ihres Produkts. Beim eingestellten Verkauf gelten Steuer, Broker, Preis und Ausgangstransport des Hubs, beim Sofortverkauf Preis und Steuer ohne Broker, beim Vertragshandel Preis und Vertragsgebühr in der Steuerspalte. Eine Wahl ohne Szenario bleibt beim eingestellten Verkauf. Beim Allianzmarkt gelten der Allianzpreis, die Allianzgebühr (Steuerspalte, Broker nicht anwendbar) und die Lieferung als Logistik, und der erwartete Erlös gilt nur für die abgenommene Menge. Der Haken „Vollständig verkauft“ setzt die abgenommene Menge, das Feld „Verkauft“ bleibt bis zur produzierten Menge frei editierbar. Allianzmarkt ohne Preis und, bei mehreren Produkten, ein Produkt ohne Zielmarkt zeigen die Kosten, aber keinen Vorschlagspreis und keinen erwarteten Gewinn; ein von Hand eingetragener Preis gilt weiter. Einzelne Produkte ohne Zielmarkt behalten den Main-Hub-Vorschlag. Steht ein manueller Transport oder eine Vertragsgebühr aus, steht vor dem Gewinn „~“ mit einem Hinweis auf das vorläufige Ergebnis. Zeilen aus älteren Snapshots behalten ihre Werte.
 
-Die Übersicht behält eine Zeile je Eingabezeile, auch wenn Schritt 4 sie zu einem Stapel zusammenfasst. Jede Zeile trägt ihre eigenen Kosten und ihren Anteil nach Einheiten am Erlös des Stapels. Ist der Stapel aufgeteilt oder geht ein Stapel aus mehreren Zeilen an den Allianzmarkt, gilt je Zeile der Bruttoerlös je produzierter Einheit über alle Teile, die effektive Gebührenquote in der Steuerspalte (Broker nicht anwendbar) und der Transportanteil nach Einheiten; das Ziel heißt bei Aufteilung „Aufgeteilt“.
+Das Archiv hat eine Zeile je Eingabezeile, auch wo Schritt 4 sie zu einem Stapel zusammenfasste. Jede Zeile trägt ihre eigenen Kosten und ihren Anteil nach Einheiten am Erlös des Stapels. Ist der Stapel aufgeteilt oder geht ein Stapel aus mehreren Zeilen an den Allianzmarkt, gilt je Zeile der Bruttoerlös je produzierter Einheit über alle Teile, die effektive Gebührenquote in der Steuerspalte (Broker nicht anwendbar) und der Transportanteil nach Einheiten; das Ziel heißt bei Aufteilung „Aufgeteilt“.
 
 Die Verkaufsstrategien bestehen an Main Hub, Home Hub und Koalitions-Hub jeweils
 aus Sofortverkauf in vorhandene Buy Orders, eingestelltem Verkauf über Sell
@@ -3916,14 +3980,12 @@ Klick lässt den bisherigen Plan stehen. Die universumsweite öffentliche
 Vertragsreferenz wird einmal geladen und für die drei Vertragskarten gemeinsam
 verwendet. JSON-Dekodierung bestehender Reservierungen und die
 Kodierung des fertigen Plans laufen außerhalb des Main-Actors.
-Beim Öffnen lädt der Planner nur aktive Pläne, den primären Entwurf, höchstens
-die fünf neuesten Produktionszeilen und genau einen benötigten
-Legacy-Fallback. Ein aus der Produktionsübersicht angeforderter historischer
-Plan wird direkt über seine eindeutige ID gelesen; die vollständige Historie
-wird dafür nicht in den Planner-Kontext geladen. Die nächste Produktionsnummer
-wird aus genau dem höchsten gespeicherten Wert ermittelt.
+Beim Öffnen lädt der Planner nur aktive Pläne, den primären Entwurf und genau
+einen benötigten Legacy-Fallback. Ein aus dem Planer-Archiv angeforderter
+historischer Plan wird direkt über seine eindeutige ID gelesen; die
+vollständige Historie wird dafür nicht in den Planner-Kontext geladen.
 
-Die Produktionsübersicht lädt die unveränderliche Historie in stabil nach
+Das Planer-Archiv lädt die unveränderliche Historie in stabil nach
 Produktionsnummer geordneten Seiten zu höchstens 100 Zeilen. Sortieren und
 Bearbeiten gelten für die sichtbare Seite. Anzahl, Units, prognostizierter und
 realer Gewinn werden separat außerhalb des UI-Kontexts über die vollständige
@@ -3953,7 +4015,7 @@ Steuersatz zuerst aus ihren eigenen belegten Home-/Coalition-Szenarien ableiten.
 
 Hat eine Produktion ihren Verkaufssteuer- oder Brokergebührensatz nicht
 gespeichert (z. B. weil der Main Hub bei der Aufzeichnung noch keinen
-Händlercharakter hatte), verwendet die Produktionsübersicht für genau diesen
+Händlercharakter hatte), verwendet das Planer-Archiv für genau diesen
 fehlenden Satz den aktuell für den Main Hub wirksamen Satz. Gespeicherte Sätze
 haben immer Vorrang, eine nicht anwendbare Brokergebühr bleibt nicht anwendbar.
 Ergänzte Beträge erscheinen kursiv und nennen ihre Herkunft im Tooltip. Die

@@ -41,13 +41,6 @@ Prompts liegen fertig vor; umgesetzt wird nur auf ausdrücklichen Auftrag
   (13.11.2026): zuerst O1, die Messung mit dem Eigentümer; danach
   Dashboard-Darstellung, Dashboard-Hauptthread, gemeinsame Bausteine und
   Hub-Chancen. O8 (Schema) und O9 (Hub-Scan) nur nach Messung und Entscheid.
-- Prompt-Reihe P1–P7
-  [Produktionsübersicht aus ESI-Jobs](Documentation/PRODUKTIONSUEBERSICHT_ESI_PLAN.md)
-  (03.12.2026): eine Zeile je ESI-Industriejob, Verwendung je Produkt
-  (Verkauf, Weiterproduktion, Verbrauch) mit Sammelzuordnung, Verkäufe per
-  gemeinsamem FIFO mit dem Handelslogbuch, bisherige Planerzeilen als
-  „Planer-Archiv“. Eigentümerentscheide in
-  [DECISIONS.md](Documentation/Consolidation/DECISIONS.md).
 
 Offene Eigentümerentscheidungen und Befunde ohne Auftrag stehen gesammelt in
 [PROJECT_STATE.md](PROJECT_STATE.md), Abschnitt „Offene Punkte“.
@@ -65,6 +58,15 @@ Offene Eigentümerentscheidungen und Befunde ohne Auftrag stehen gesammelt in
 
 ## Umgesetzt, Abnahme offen
 
+- [Produktionsübersicht aus ESI-Jobs](Documentation/PRODUKTIONSUEBERSICHT_ESI_PLAN.md)
+  (03./04.12.2026, P1–P7 implementiert und automatisch geprüft, mit
+  isolierten Testdaten sichtgeprüft): eine Zeile je ESI-Industriejob,
+  Verwendung je Produkt mit Sammelzuordnung und Vorschlag, Kosten und Gewinn,
+  Verkäufe per gemeinsamem FIFO mit dem Handelslogbuch, bisherige
+  Planerzeilen als „Planer-Archiv“; im Planer kein „Produktion erfassen“
+  mehr. Live- und Eigentümerabnahme offen (Leitfaden in Abschnitt J).
+  Eigentümerentscheide in
+  [DECISIONS.md](Documentation/Consolidation/DECISIONS.md).
 - [Oberflächenstil „New Eden HUD“](Documentation/DESIGN_HUD_2026-11-07.md)
   (07.11.2026, D1–D8 implementiert und automatisch geprüft): Umschalter,
   gemeinsame Bausteine, Seitenleiste in Gruppen, HUD-Fassung aller Bereiche.

@@ -1785,3 +1785,15 @@ Antworten des Eigentümers vor dem Bau der Ansicht:
 2. **Allianzgebühr:** Bei Zeilen „Verkauf an Allianz“ öffnet ein Klick in die
    Steuerspalte das Feld für den Satz in Prozent; angezeigt wird der
    ISK-Betrag, der Satz steht im Tooltip. Keine eigene Spalte.
+
+## 04.12.2026: Industrie – Produktionsübersicht aus ESI-Jobs, P7 (Richtigstellung)
+
+Der Planungsbefund vom 03.12.2026 („PRODUCT.md nennt 2 %, der Code verwendet
+0 %“) war ungenau. Beides stimmt für verschiedene Stellen: Die Allianztabelle
+in Schritt 4 füllt das Gebührenfeld einer neuen Zeile mit 2 % vor
+(`PlannerAllianceSaleRow.defaultFeePercent`). Erst ein leeres Feld nutzt den
+bestätigten öffentlichen Vertragssatz des Lieferhubs oder die 0 %-Annahme
+(`PlannerAllianceSaleInput.feeRate == nil`). PRODUCT.md beschreibt das jetzt
+genau so; die Rechenregel bleibt unverändert. Die Produktionsübersicht aus
+ESI-Jobs rechnet Allianzverkäufe ohne eingetragene Gebühr mit 0 %
+(Eigentümerentscheid 03.12.2026).

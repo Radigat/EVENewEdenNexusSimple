@@ -52,6 +52,9 @@ Vorhaben in [ROADMAP.md](ROADMAP.md), „Umgesetzt, Abnahme offen“.
   - Planner-Kosten auf Abruf in der Hub-Chancen-Ansicht: braucht eine
     Herauslösung der Planner-Endrechnung aus dem Planner-Fenster (dev-diary
     24.10.2026).
+  - Produktionsübersicht aus ESI-Jobs: Soll `applyingSuggestedSales()` im
+    Kern entfallen? Es diente nur „Produktion erfassen“ und hat seit P6 nur
+    noch einen Test (dev-diary 04.12.2026).
   - Dashboard-Top-5 mit denselben ME/TE-Annahmen wie die Hub-Tabelle? Heute
     rechnet das Top-5 mit ME 0/TE 0, die Tabelle mit ME 10/TE 20 (T1-Module)
     und ME 3/TE 2 (T2); im Code gesehen, nicht in der App nachgestellt
@@ -1052,3 +1055,34 @@ Entscheide: [DECISIONS.md](Documentation/Consolidation/DECISIONS.md).
 - **Offen:** neuer Messpunkt in der laufenden App, Eigentümerabnahme; die
   Messpunkte vom 29. und 30.11.2026 bleiben unverändert (Löschen nur durch
   den Eigentümer).
+
+## Produktionsübersicht aus ESI-Jobs (03./04.12.2026)
+
+Beschreibung: [PRODUCT.md](PRODUCT.md), Abschnitt „Produktionsübersicht“;
+Plan mit Prompt-Reihe P1–P7 und Abnahme-Leitfaden:
+[PRODUKTIONSUEBERSICHT_ESI_PLAN.md](Documentation/PRODUKTIONSUEBERSICHT_ESI_PLAN.md);
+Entscheide: [DECISIONS.md](Documentation/Consolidation/DECISIONS.md)
+(03.12.2026 und zweimal 04.12.2026).
+
+- **Eigentümerentscheide:** ESI ersetzt die Planerzeilen (Planer-Archiv
+  bleibt), eine Zeile je Job, Verwendungen mit Vorschlag, Material zu
+  Eigenkosten der Kette, Plan-VK aus dem Hub-Scan oder dem Marktbestand,
+  Logistik nach Strecke, Gebühren des Ziel-Hubs, gemeinsames FIFO mit dem
+  Handelslogbuch, Startdatum 20.11.2026. Am 04.12.2026: Sammelbuchung aus
+  Kaution und Steuer macht die Vertragsgebühr unbekannt, „Lösen“ sperrt fürs
+  ganze FIFO, Startsortierung Datum absteigend, Allianzgebühr in der
+  Steuerspalte.
+- **Implementiert (P1–P7):** Rechenkern `ProductionJobOverview`, Speicher
+  (Handelslogbuch Schema 6, Jobhistorie Schema 7), gemeinsames FIFO
+  (`TradeWalletReconciler`, `ProductionSaleReconciliation`), Laufzeit in
+  `RuntimeState` mit `ProductionJobDataRefresh`, Ansicht
+  `ProductionJobOverviewView` mit Umschalter zum Planer-Archiv; im Planer ohne
+  „Produktion erfassen“ und „Letzte fünf Produktionen“.
+- **Automatisch geprüft:** `swift test` (1025 Core-, 231 App-Tests, 62
+  XCTest-Fälle), EVEStaticDataKit (13 Tests), `xcodebuild build test`
+  (Debug) `BUILD SUCCEEDED` und `TEST SUCCEEDED`; Golden Master
+  `trade-reconciliation.json` unverändert. Sichtprüfung nur in einer
+  isolierten Instanz mit erfundenen Testjobs.
+- **Offen:** Live-Abnahme mit echten Jobs und Wallet-Daten (Leitfaden im
+  Plan, Abschnitt J), Eigentümerabnahme der von Claude festgelegten Punkte
+  (dev-diary 03./04.12.2026), Entscheid zu `applyingSuggestedSales()`.

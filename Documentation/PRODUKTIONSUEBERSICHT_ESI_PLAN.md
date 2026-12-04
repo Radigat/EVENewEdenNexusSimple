@@ -1,10 +1,10 @@
 # Plan: Produktionsübersicht aus ESI-Industriejobs
 
-Stand: 04.12.2026 · Status: **P1 bis P6 implementiert und automatisch
-geprüft** (Rechenkern, Speicher, gemeinsames FIFO, Laufzeit, Ansicht und
-Planer ohne „Produktion erfassen“; Sichtprüfung nur mit isolierten
-Testdaten). P7 geplant; umgesetzt wird nur über die Prompts in Abschnitt H,
-einzeln und in der Reihenfolge aus Abschnitt G.
+Stand: 04.12.2026 · Status: **P1 bis P7 implementiert und automatisch
+geprüft**, die Reihe ist abgeschlossen. Sichtprüfung nur mit isolierten
+Testdaten; Live- und Eigentümerabnahme offen (Abschnitt J). Das tatsächliche
+Verhalten beschreibt [PRODUCT.md](../PRODUCT.md), Abschnitt
+„Produktionsübersicht“.
 
 Die Produktionsübersicht zeigt heute nur Zeilen, die „Produktion erfassen“ im
 Planer schreibt. Der Eigentümer möchte dort stattdessen die echten
@@ -306,7 +306,7 @@ Vertragsverkäufe mit unbekannter Gebühr.
 - [x] P4 Laufzeit (04.12.2026, `RuntimeState`, `ProductionJobDataRefresh.swift`, 8 Tests)
 - [x] P5 Oberfläche (04.12.2026, `ProductionJobOverviewView.swift`, `CheckboxRangeSelection.swift`, 6 Tests, Sichtprüfung isoliert)
 - [x] P6 Planer aufräumen (04.12.2026, Info-Panel nachgeführt)
-- [ ] P7 Dokumentation und Abschluss
+- [x] P7 Dokumentation und Abschluss (04.12.2026)
 
 ## G. Reihenfolge
 
@@ -544,15 +544,83 @@ es nur auf ausdrücklichen Auftrag.
 
 ## J. Owner-Testleitfaden
 
-Wird in P7 vervollständigt. Mindestens:
+Live-Abnahme mit echten Jobs und Wallet-Daten in der eigenen App. Vorher den
+Stand sichern (Daten & Einstellungen → Allgemein → Sicherung). Beim ersten
+Start mit diesem Stand wandern das Handelslogbuch auf Schema 6 und die
+Jobhistorie auf Schema 7; ältere App-Stände öffnen die Dateien danach nicht
+mehr. Ergebnisse je Punkt bitte mit „i. O.“ oder Befund melden.
 
-1. Charakter-Sync; die Übersicht zeigt die Jobs ab dem Startdatum, laufende
-   mit Status und „~“.
-2. Komponenten- und Reaktionsjobs tragen den Vorschlag „Weiterproduktion“.
-3. Sammelzuordnung „Verkauf in Home Hub“ für Endprodukte; Plan-VK, Logistik
-   und Prog. Gewinn erscheinen.
-4. Nach einem Marktverkauf und Sync steht der Verkauf an der ältesten offenen
-   Zeile bzw. im Logbuch, nie doppelt.
-5. Allianzvertrag mit einer Item-Sorte landet an der Allianzzeile;
-   Überweisung unter „Nicht zugeordnete Verkäufe“.
-6. „Planer-Archiv“ zeigt die bisherigen Zeilen unverändert.
+**Daten und Zeilen**
+
+1. Charakter-Sync aller Charaktere. Die Produktionsübersicht steht auf
+   „ESI-Jobs“ und zeigt jeden Job ab 20.11.2026 als eigene Zeile: Fertigung,
+   Reaktion, Erfindung, Kopieren. Corporation-Jobs, ME/TE-Forschung,
+   abgebrochene und zurückgesetzte Jobs fehlen.
+2. Laufende, pausierte und fertige Jobs: Status stimmt, Datum kursiv
+   (erwartetes Ende), Werte mit „~“. Nach Auslieferung und Sync wird die
+   Zeile „Ausgeliefert“ ohne „~“.
+3. Einheiten je Zeile gegen das Spiel: Fertigung und Reaktion Runs ×
+   Ausbringung, Erfindung erfolgreiche Runs, Kopieren Runs.
+4. System: Jobs in einer konfigurierten Struktur oder an einem Hub zeigen das
+   richtige System; nach dem nächsten Sync auch die übrigen (Anlagenname und
+   System aus ESI). „System nicht zugeordnet“ nur, wo das System wirklich
+   fehlt.
+5. „Jobs ab“ auf ein späteres Datum setzen: frühere Zeilen verschwinden;
+   „Startdatum zurücksetzen“ holt sie zurück.
+
+**Verwendung**
+
+6. Komponenten, Reaktionsprodukte und erfundene Blaupausen, die ein späterer
+   eigener Job verbraucht, tragen „Weiterproduktion (Vorschlag)“.
+7. Mehrere Endprodukte per Kästchen und Umschalt-Klick auswählen, „Verkauf
+   in …“ Home Hub setzen. Nur sichtbare Zeilen ändern sich; ein
+   Filterwechsel leert die Auswahl. „Vorschlag wiederherstellen“ setzt eine
+   Zeile zurück.
+8. Filter „Anzeigen“ (Verkauf, Weiterproduktion, Verbrauch, Nicht
+   festgelegt, Laufend), Charakter und Zeitraum; die Karten bleiben
+   unabhängig von „Anzeigen“.
+
+**Kosten und Preise**
+
+9. Material einer ausgelieferten Fertigung gegen die eigenen Kosten der
+   Vorprodukte (Tooltip: Marktwert); Install. gegen die Jobkosten im Spiel;
+   BPO/BPC wie in der Produktionsstatistik.
+10. Verkauf/Einheit: bester Sell am Ziel-Hub nach einem Hub-Scan; ohne Scan
+    der letzte Marktbestand-Punkt mit Zeit im Tooltip. Ein Handpreis bleibt
+    nach Neustart; ein leeres Feld kehrt zum Marktpreis zurück.
+11. Logistik: bei Produktion im Home-System 0, sonst die Streckenschätzung
+    oder „—“ mit Grund. Ein Handwert bleibt.
+12. Steuer und Broker: Sätze des Ziel-Hubs. Eine Allianzzeile zeigt in der
+    Steuerspalte die Gebühr (Vorgabe 0 %); ein Klick setzt den Satz.
+
+**Verkäufe**
+
+13. Ein Marktverkauf eines Endprodukts am Home Hub: nach dem nächsten Sync
+    steht er an der ältesten offenen Zeile mit „Verkauf in Home Hub“ oder an
+    einem älteren Logbuch-Einkauf desselben Items, nie an beiden. „Verkauft“
+    und Real Gewinn passen; das Popover zeigt Brutto, Steuer (aus dem
+    Journal), Broker und Netto.
+14. Ein Verkauf vor der Fertigstellung des Jobs bleibt dort, wo er war.
+15. „Lösen“ im Popover: Die Zuordnung verschwindet, der Verkauf steht unter
+    „Nicht zugeordnete Verkäufe“ als ausgeschlossen und wird auch vom Logbuch
+    nicht mehr automatisch genommen. „Zuordnen …“ ordnet ihn von Hand zu.
+16. Ein Vertrag an die Allianz mit genau einer Item-Sorte landet an der
+    Allianzzeile, abzüglich Maklergebühr und Vertragssteuer, wenn das Journal
+    sie zum Vertrag nennt. Ein Vertrag mit mehreren Sorten und eine
+    ISK-Überweisung stehen unter „Nicht zugeordnete Verkäufe“.
+17. „Keine Produktion“ bei einem fremden Verkauf: Er wandert zu den
+    Ausgeschlossenen.
+18. Im Planer-Archiv bieten die „Verkaufsbelege“ keine Units an, die eine
+    ESI-Zeile genommen hat; die Archivzeilen sind unverändert.
+
+**Planer und Statistik**
+
+19. Planer Schritt 8 zeigt nur noch die Zusammenfassung, ohne „Produktion
+    erfassen“; Schritt 1 ohne „Letzte fünf Produktionen“. Das Info-Panel
+    beschreibt das.
+20. Die Produktionsstatistik zeigt dieselben Zahlen wie vorher; nach dem
+    Öffnen kann sie Preisreihen für Erfindungsinputs laden.
+
+**Von Claude festgelegt, zur Bestätigung:** die Punkte in
+[dev-diary.md](../dev-diary.md) unter „Von Claude festgelegt“ der Einträge
+P1–P7 vom 03./04.12.2026.

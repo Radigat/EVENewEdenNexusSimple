@@ -340,9 +340,12 @@ The same formatter also creates a separate replenishment payload from positive
 `fromStock` quantities. The Planner displays those warehouse-consumption lines
 with quantity, weighted Main Hub unit price and replacement value; they do not alter
 the immediate purchase list or add a second cost.
-Explicit **Record production** creates one
-`StoredProductionOverviewRow` per requested product and retains the complete
-original plan as the row's source snapshot. The row stores the spreadsheet
+The planner archive of the Production Overview holds the rows the Planner's
+explicit **Record production** created until 04.12.2026 (removed in
+PRODUKTIONSUEBERSICHT_ESI_PLAN P6; `PlannerPersistenceController.recordProductionOverview`
+stays for the archive and tests): one `StoredProductionOverviewRow` per
+requested product, retaining the complete original plan as the row's source
+snapshot. The row stores the spreadsheet
 inputs and provenance needed for the `EVE-indu- Delve.xlsx`
 `Produktionsübersicht`: date, product, runs, ME/TE, system, units, source costs,
 sale price and sold units. `ProductionOverviewCalculation` owns the derived
@@ -438,8 +441,8 @@ to known material cost, or equally when no positive material cost exists. The
 active/saved `IndustryPlanSnapshot` retains the authoritative complete
 breakdown. Blueprint cost, sale price per unit and sold units remain editable
 business inputs. `PlannerPersistenceController` owns SwiftData commands;
-SwiftUI presents the draft, active plan, last five overview rows and the full
-table.
+SwiftUI presents the draft and active plan in the Planner and the full table
+in the planner archive.
 
 Recursive reconstruction remains session-only until the user deliberately
 publishes it. Its Production Overview preview is built from the same immutable
@@ -616,6 +619,18 @@ refused untouched.
   rule (`contractContent`), skips journal units the overview took
   (`journalAssigned`) and reports the archive's journal units
   (`walletJournalSaleQuantities`).
+- Data flow of the production overview from ESI jobs: the character sync
+  resolves job facilities and systems (`MarketOrderLocationService`) and
+  stores every job in `industry-job-history.sqlite` (schema 7); the shared
+  valuation chain (`ProductionJobDataRefresh`) freezes valuations and blueprint
+  copy costs of delivered jobs there and values running ones in memory; the
+  wallet hand-over stores transactions, journal and contract items in
+  `trade-logbook.sqlite` (schema 6); every matching run
+  (`reconcileTradeLogbook(inputs:)`) builds `ProductionSaleInflow`s from the
+  job history and the stored usages, runs the shared FIFO and writes logbook
+  entries and production sales through `applyReconciliation`;
+  `loadProductionJobOverview` combines job history, valuations, settings and
+  sales into `ProductionJobOverview.rows` for the view.
 - View of the production overview (P5): `ProductionBookView` switches
   between `ProductionJobOverviewView` (default, `@AppStorage`
   `production-book.mode`) and the unchanged `ProductionPlannerArchiveView`;
