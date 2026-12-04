@@ -150,8 +150,13 @@ public enum ProductionSaleDetector {
     public var transactions: [TradeWalletTransaction]
     public var journal: [TradeWalletJournalEntry]
     public var contractItems: [TradeWalletContractItem]
-    /// Units of a wallet sale the trade logbook already assigned.
+    /// Units of a wallet sale the trade logbook or the production overview
+    /// from ESI jobs already assigned.
     public var tradeAssigned: [TradeWalletLink: Int64]
+    /// Units of a contract or transfer booking the production overview from
+    /// ESI jobs already took (PRODUKTIONSUEBERSICHT_ESI_PLAN C5). A booking
+    /// without item units is not offered once it took any.
+    public var journalAssigned: [TradeWalletJournalLink: Int64]
     /// Own characters by ID with their names.
     public var ownCharacters: [Int64: String]
 
@@ -162,6 +167,7 @@ public enum ProductionSaleDetector {
       journal: [TradeWalletJournalEntry],
       contractItems: [TradeWalletContractItem] = [],
       tradeAssigned: [TradeWalletLink: Int64] = [:],
+      journalAssigned: [TradeWalletJournalLink: Int64] = [:],
       ownCharacters: [Int64: String] = [:]
     ) {
       self.rows = rows
@@ -170,8 +176,32 @@ public enum ProductionSaleDetector {
       self.journal = journal
       self.contractItems = contractItems
       self.tradeAssigned = tradeAssigned
+      self.journalAssigned = journalAssigned
       self.ownCharacters = ownCharacters
     }
+  }
+
+  /// Item content of a contract by its stored lines (one character).
+  public enum ContractContent: Equatable, Sendable {
+    /// No line is stored.
+    case unavailable
+    /// Several item types or requested items; the included units.
+    case several(includedQuantity: Int64)
+    /// Exactly one handed-over item type.
+    case single(typeID: Int64, quantity: Int64)
+  }
+
+  /// The single-type rule of sale receipts and the production overview: a
+  /// contract names an item only when every line is handed over and all
+  /// lines are one type.
+  public static func contractContent(_ items: [TradeWalletContractItem]) -> ContractContent {
+    guard !items.isEmpty else { return .unavailable }
+    let types = Set(items.map(\.typeID))
+    if types.count != 1 || items.contains(where: { !$0.isIncluded }) {
+      return .several(
+        includedQuantity: items.filter(\.isIncluded).reduce(Int64(0)) { $0 + $1.quantity })
+    }
+    return .single(typeID: items[0].typeID, quantity: items.reduce(Int64(0)) { $0 + $1.quantity })
   }
 
   public static func transactionEvidenceID(characterID: Int64, transactionID: Int64)
@@ -195,6 +225,25 @@ public enum ProductionSaleDetector {
       else { continue }
       result[
         TradeWalletLink(characterID: characterID, transactionID: transactionID),
+        default: 0] += sale.quantity
+    }
+    return result
+  }
+
+  /// Units of contract and transfer bookings assigned to productions of the
+  /// planner archive, for the production overview from ESI jobs so it does
+  /// not take the same booking again.
+  public static func walletJournalSaleQuantities(in workspace: ConsolidationWorkspace)
+    -> [TradeWalletJournalLink: Int64]
+  {
+    var result: [TradeWalletJournalLink: Int64] = [:]
+    for sale in workspace.sales {
+      let parts = sale.evidenceID.split(separator: ":")
+      guard parts.count == 3, parts[1] == "journal",
+        let characterID = Int64(parts[0]), let journalID = Int64(parts[2])
+      else { continue }
+      result[
+        TradeWalletJournalLink(characterID: characterID, journalID: journalID),
         default: 0] += sale.quantity
     }
     return result
@@ -277,14 +326,14 @@ public enum ProductionSaleDetector {
           contractID.flatMap {
             itemsByContract[ContractKey(characterID: entry.characterID, contractID: $0)]
           } ?? []
-        let types = Set(items.map(\.typeID))
-        if items.isEmpty {
+        switch contractContent(items) {
+        case .unavailable:
           issue = .contractItemsUnavailable
-        } else if types.count != 1 || items.contains(where: { !$0.isIncluded }) {
+        case .several:
           issue = .contractHasSeveralItems
-        } else {
-          typeID = types.first
-          quantity = items.reduce(Int64(0)) { $0 + $1.quantity }
+        case .single(let singleType, let units):
+          typeID = singleType
+          quantity = units
         }
       case "player_donation":
         source = .transfer
@@ -306,12 +355,15 @@ public enum ProductionSaleDetector {
         quantity = stored.quantity
         issue = nil
       }
+      let journalLink = TradeWalletJournalLink(
+        characterID: entry.characterID, journalID: entry.journalID)
+      let takenByOverview = input.journalAssigned[journalLink, default: 0]
       var remaining: Int64?
       if let typeID, let quantity {
-        let left = quantity - allocated[id, default: 0]
+        let left = quantity - allocated[id, default: 0] - takenByOverview
         guard left > 0, knownTypes.contains(typeID) else { continue }
         remaining = left
-      } else if allocated[id, default: 0] > 0 {
+      } else if allocated[id, default: 0] > 0 || takenByOverview > 0 {
         continue
       }
       pending.append(

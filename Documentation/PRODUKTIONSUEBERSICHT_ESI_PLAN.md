@@ -1,9 +1,9 @@
 # Plan: Produktionsübersicht aus ESI-Industriejobs
 
-Stand: 04.12.2026 · Status: **P1 und P2 implementiert und automatisch
-geprüft** (Rechenkern und Speicher ohne Laufzeit und UI; in der App noch nicht
-sichtbar). P3–P7 geplant; umgesetzt wird nur über die Prompts in Abschnitt H,
-einzeln und in der Reihenfolge aus Abschnitt G.
+Stand: 04.12.2026 · Status: **P1 bis P3 implementiert und automatisch
+geprüft** (Rechenkern, Speicher und gemeinsames FIFO ohne Laufzeit und UI; in
+der App noch nicht sichtbar). P4–P7 geplant; umgesetzt wird nur über die
+Prompts in Abschnitt H, einzeln und in der Reihenfolge aus Abschnitt G.
 
 Die Produktionsübersicht zeigt heute nur Zeilen, die „Produktion erfassen“ im
 Planer schreibt. Der Eigentümer möchte dort stattdessen die echten
@@ -187,6 +187,18 @@ Teilsumme.
   fremder Charaktere:** nie automatisch; Liste „Nicht zugeordnete Verkäufe“.
 - Gespeicherte Zuordnungen ändern sich nie; ein zweiter Lauf fügt nichts
   hinzu. „Lösen“ trägt den Verkauf in die Ausschlussliste ein.
+- Eine ausgeschlossene Buchung („Lösen“, „Keine Produktion“) nimmt am ganzen
+  gemeinsamen FIFO nicht teil, auch nicht am Logbuch. Sie bleibt in „Nicht
+  zugeordnete Verkäufe“ als ausgeschlossen markiert und ist von Hand
+  zuordenbar (Eigentümerentscheid 04.12.2026).
+- Vertragsgebühr: negative `contract_brokers_fee` und `contract_sales_tax`
+  des Verkäufers mit derselben Vertrags-ID (ESI-Ref-Typen 72 und 73 tragen
+  die Vertrags-ID), anteilig je Unit; Kaution und Erstattung zählen nicht.
+  Eine Sammelbuchung `contract_deposit_sales_tax` macht die Gebühr unbekannt,
+  Netto und Real Gewinn zeigen dann „—“ (Eigentümerentscheid 04.12.2026).
+- Buchungen ohne Units je Sorte (Mehrsorten-Vertrag, Vertrag ohne
+  Positionen, Überweisung) gehen von Hand als Ganzes an eine Zeile; danach
+  erscheinen sie nicht mehr in der Liste.
 - Gegenrichtung: Die Verkaufsbelege des Archivs bieten keine Units an, die
   ESI-Zeilen genommen haben (Markt und Journal).
 - Ist die Jobhistorie nicht lesbar, werden Einkäufe trotzdem importiert; der
@@ -248,7 +260,9 @@ Logbuch-Einträge und Produktionsverkäufe in einer Transaktion und prüft je
 Wallet-Referenz, dass Logbuch, Produktion und Archiv zusammen höchstens die
 Transaktionsmenge nutzen. Eine neuere Schema-Version wird unverändert
 abgelehnt (vorhandene Regel). Hinweis: Ältere App-Stände können die Datei ab
-Schema 5 nicht mehr öffnen.
+Schema 5 nicht mehr öffnen. Schema 6 (P3, 04.12.2026) ergänzt
+`production_job_sales.contract_fee_unknown INTEGER NOT NULL DEFAULT 0` für
+Vertragsverkäufe mit unbekannter Gebühr.
 
 ### D2. `industry/industry-job-history.sqlite`, Schema 7
 
@@ -285,7 +299,7 @@ Schema 5 nicht mehr öffnen.
 
 - [x] P1 Kernmodell (03.12.2026, `ProductionJobOverview.swift`, 22 Tests)
 - [x] P2 Speicher (04.12.2026, Logbuch Schema 5, Jobhistorie Schema 7, 17 Tests)
-- [ ] P3 Gemeinsames FIFO und Verkaufsbelege
+- [x] P3 Gemeinsames FIFO und Verkaufsbelege (04.12.2026, `ProductionSaleReconciliation.swift`, Logbuch Schema 6, 16 Tests)
 - [ ] P4 Laufzeit
 - [ ] P5 Oberfläche
 - [ ] P6 Planer aufräumen

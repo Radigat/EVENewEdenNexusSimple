@@ -15,7 +15,7 @@ struct ProductionJobOverviewStoreTests {
   // MARK: Migration and schema
 
   @Test
-  func aSchemaFourLogbookMigratesToFiveWithoutLoss() async throws {
+  func aSchemaFourLogbookMigratesToTheCurrentSchemaWithoutLoss() async throws {
     let url = temporaryStoreURL()
     defer { removeStore(url) }
     let entry = logbookEntry(sales: [
@@ -43,7 +43,7 @@ struct ProductionJobOverviewStoreTests {
     #expect(try userVersion(url) == 4)
 
     let store = try await TradeLogbookStore.open(url: url)
-    #expect(try userVersion(url) == 5)
+    #expect(try userVersion(url) == Int64(TradeLogbookStore.schemaVersion))
     #expect(try await store.entries() == [entry])
     #expect(try await store.walletTransactions().map(\.transactionID) == [1, 2])
     #expect(try await store.walletJournal().map(\.journalID) == [7, 8])
@@ -73,12 +73,53 @@ struct ProductionJobOverviewStoreTests {
       try await store.setProductionJobUsage(.furtherProduction, jobIDs: [5])
       await store.close()
     }
-    try execute(url, "PRAGMA user_version = 6")
-    await #expect(throws: TradeLogbookStoreError.unsupportedSchemaVersion(6)) {
+    try execute(url, "PRAGMA user_version = 7")
+    await #expect(throws: TradeLogbookStoreError.unsupportedSchemaVersion(7)) {
       _ = try await TradeLogbookStore.open(url: url)
     }
-    #expect(try userVersion(url) == 6)
+    #expect(try userVersion(url) == 7)
     #expect(try count(url, "production_job_settings") == 1)
+  }
+
+  @Test
+  func aSchemaFiveFileGetsTheUnknownFeeMarkWithoutLoss() async throws {
+    let url = temporaryStoreURL()
+    defer { removeStore(url) }
+    let contract = sale(
+      jobID: 100, source: .contract, reference: 7, contractID: 55, quantity: 2,
+      gross: 2_000, contractFee: 30, assignment: .manual)
+    do {
+      let store = try await TradeLogbookStore.open(url: url)
+      try await recordWallet(store)
+      try await store.saveManualProductionSale(contract, archiveUsage: .init())
+      await store.close()
+    }
+    try execute(
+      url,
+      """
+      ALTER TABLE production_job_sales DROP COLUMN contract_fee_unknown;
+      PRAGMA user_version = 5;
+      """)
+    let store = try await TradeLogbookStore.open(url: url)
+    #expect(try userVersion(url) == 6)
+    #expect(try await store.productionJobSales() == [contract])
+    // A contract with a combined deposit and sales tax booking.
+    let unknown = ProductionJobSale(
+      jobID: 101, source: .contract, characterID: Self.seller, referenceID: 7, contractID: 55,
+      soldAt: Self.soldAt, quantity: 1, grossAmount: 1_000, contractFeeUnknown: true,
+      assignment: .manual)
+    try await store.saveManualProductionSale(unknown, archiveUsage: .init())
+    #expect(Set(try await store.productionJobSales()) == [contract, unknown])
+    // The mark only belongs to a contract without a known fee.
+    await #expect(throws: TradeLogbookStoreError.invalidProductionValue) {
+      try await store.saveManualProductionSale(
+        ProductionJobSale(
+          jobID: 102, source: .contract, characterID: Self.seller, referenceID: 7,
+          contractID: 55, soldAt: Self.soldAt, quantity: 1, grossAmount: 1_000,
+          contractFee: 10, contractFeeUnknown: true, assignment: .manual),
+        archiveUsage: .init())
+    }
+    await store.close()
   }
 
   // MARK: Settings

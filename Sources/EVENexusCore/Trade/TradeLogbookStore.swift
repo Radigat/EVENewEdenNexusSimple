@@ -25,9 +25,10 @@ public enum TradeLogbookStoreError: Error, Equatable, Sendable {
 /// the SwiftData store or its migration chain. Schema 5
 /// (PRODUKTIONSUEBERSICHT_ESI_PLAN D1) adds the usages, manual values and
 /// sale assignments of the production overview from ESI jobs, so the shared
-/// first-in-first-out matching with the logbook writes in one file.
+/// first-in-first-out matching with the logbook writes in one file. Schema 6
+/// (P3, owner decision 04.12.2026) marks contract sales whose fee is unknown.
 public actor TradeLogbookStore {
-  public static let schemaVersion = 5
+  public static let schemaVersion = 6
 
   private let database: TradeLogbookSQLiteDatabase
 
@@ -500,6 +501,24 @@ public actor TradeLogbookStore {
           PRAGMA user_version = 5;
           """
         )
+      }
+    }
+    if version < 6 {
+      // P3: contract sales whose fee is unknown. The column is only added
+      // when missing, so a file whose tables are already newer than its
+      // version number still opens.
+      try database.transaction {
+        let columns = try database.query("PRAGMA table_info(production_job_sales)")
+          .compactMap { $0.string("name") }
+        if !columns.contains("contract_fee_unknown") {
+          try database.execute(
+            """
+            ALTER TABLE production_job_sales
+              ADD COLUMN contract_fee_unknown INTEGER NOT NULL DEFAULT 0;
+            """
+          )
+        }
+        try database.execute("PRAGMA user_version = 6")
       }
     }
   }
@@ -999,6 +1018,7 @@ extension TradeLogbookStore {
         salesTaxPaid: row.double("sales_tax_paid"),
         brokerFee: row.double("broker_fee"),
         contractFee: row.double("contract_fee"),
+        contractFeeUnknown: (row.int64("contract_fee_unknown") ?? 0) != 0,
         kind: row.string("kind").flatMap(TradeSaleKind.init(rawValue:)),
         kindSource: row.string("kind_source").flatMap(TradeValueSource.init(rawValue:)),
         assignment: assignment
@@ -1169,8 +1189,9 @@ extension TradeLogbookStore {
         INSERT INTO production_job_sales (
           id, job_id, source, character_id, reference_id, contract_id,
           sold_at, quantity, gross_amount, sales_tax_paid, broker_fee,
-          contract_fee, kind, kind_source, assignment, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          contract_fee, kind, kind_source, assignment, created_at,
+          contract_fee_unknown
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         [
           .text(sale.id.uuidString),
@@ -1189,6 +1210,7 @@ extension TradeLogbookStore {
           .optionalText(sale.kindSource?.rawValue),
           .text(sale.assignment.rawValue),
           .real(now.timeIntervalSince1970),
+          .integer(sale.contractFeeUnknown ? 1 : 0),
         ]
       )
     }

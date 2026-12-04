@@ -1752,3 +1752,26 @@ Befund bei der Planung: PRODUCT.md nennt für den Allianzverkauf im Planer eine
 vorausgefüllte Gebühr von 2 %. Der Code verwendet ohne Handrate und ohne
 bestätigten Vertragsgebührensatz 0 % (`PlannerAllianceSaleInput.feeRate`).
 Die Doku wird in P7 an den Code angepasst.
+
+## 04.12.2026: Industrie – Produktionsübersicht aus ESI-Jobs, P3
+
+Vor der Umsetzung des gemeinsamen FIFO (P3) geprüft: In der Zuordnung der
+ESI-Journal-Ref-Typen (`esi/eve-glue`, `wallet_journal_ref.py`) tragen alle
+Vertrags-Ref-Typen 63–84 die Vertrags-ID, darunter `contract_price` (71),
+`contract_brokers_fee` (72), `contract_sales_tax` (73), `contract_deposit` (74),
+`contract_deposit_sales_tax` (75) und `contract_deposit_refund` (82). Die
+Zuordnung einer Vertragsgebühr zum Vertrag ist damit eindeutig; das Projekt
+verknüpft sie bei öffentlichen Verträgen schon über die exakte Vertrags-ID.
+
+Antworten des Eigentümers:
+
+1. **Sammelbuchung aus Kaution und Steuer** (`contract_deposit_sales_tax`):
+   Die Vertragsgebühr gilt als unbekannt. Netto und Real Gewinn der Zeile
+   zeigen „—“ mit Hinweis; nichts wird geschätzt.
+2. **Sperre durch „Lösen“ und „Keine Produktion“:** Sie gilt für das ganze
+   gemeinsame FIFO. Weder Logbuch noch Produktion nehmen die Buchung
+   automatisch; sie bleibt in „Nicht zugeordnete Verkäufe“ von Hand
+   zuordenbar.
+
+Folge: Das Handelslogbuch bekommt Schema 6 mit der Markierung
+`production_job_sales.contract_fee_unknown`.

@@ -1200,6 +1200,12 @@ SwiftData-Datenbank bleibt unberührt.
     nicht. Er scheitert ohne Änderung, wenn Logbuch, Produktionsübersicht und
     Verkaufsbelege zusammen mehr Units einer Wallet-Buchung nutzen würden,
     als sie hat.
+- **Schema 6** (04.12.2026) markiert Vertragsverkäufe, deren Gebühr unbekannt
+  ist. Bestehende Daten bleiben bei der Migration unverändert.
+- Das gemeinsame FIFO von Logbuch und Produktionsübersicht ist im Rechenkern
+  umgesetzt, die App ruft es noch ohne Produktionszeilen auf. Der Abgleich im
+  Logbuch arbeitet deshalb unverändert wie unten beschrieben; Regeln im
+  [Plan](Documentation/PRODUKTIONSUEBERSICHT_ESI_PLAN.md), Abschnitt C5.
 
 - **Eintrag:**
   - Gegenstand, Kaufzeitpunkt, Menge, Preis je Einheit (ohne Broker),

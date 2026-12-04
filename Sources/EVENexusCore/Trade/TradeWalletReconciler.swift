@@ -97,15 +97,29 @@ public struct TradeReconciliationResult: Equatable, Sendable {
   public let unassignedSales: [TradeUnassignedSale]
   /// Purchases skipped because the catalog could not name their type.
   public let unresolvedTypePurchases: Int
+  /// New automatic assignments of the production overview from ESI jobs;
+  /// stored ones are not repeated.
+  public let productionSales: [ProductionJobSale]
+  /// Sales with units (or an amount) no production row took.
+  public let unassignedProductionSales: [ProductionUnassignedSale]
+  /// The job history was not readable: purchases were imported, the sale
+  /// pass waits.
+  public let salesPassSkipped: Bool
 
   public init(
     changedEntries: [TradeLogbookEntry],
     unassignedSales: [TradeUnassignedSale],
-    unresolvedTypePurchases: Int
+    unresolvedTypePurchases: Int,
+    productionSales: [ProductionJobSale] = [],
+    unassignedProductionSales: [ProductionUnassignedSale] = [],
+    salesPassSkipped: Bool = false
   ) {
     self.changedEntries = changedEntries
     self.unassignedSales = unassignedSales
     self.unresolvedTypePurchases = unresolvedTypePurchases
+    self.productionSales = productionSales
+    self.unassignedProductionSales = unassignedProductionSales
+    self.salesPassSkipped = salesPassSkipped
   }
 }
 
@@ -126,13 +140,24 @@ public struct TradeReconciliationResult: Equatable, Sendable {
 /// - an own order is detected from the character's orders; without order
 ///   data a purchase counts as instant and a sale as own sell order
 ///   ("assumed").
+///
+/// Shared FIFO with the production overview from ESI jobs
+/// (PRODUKTIONSUEBERSICHT_ESI_PLAN C5): the purchase pass is unchanged; the
+/// sale pass offers each market sale to open logbook entries (from the
+/// logbook import start) and open delivered production rows (from the
+/// production start, usage „Verkauf in“ the sale's hub) together, ordered by
+/// inflow date, then logbook before production, then ID. Excluded bookings
+/// take part in no automatic assignment. Contracts and transfers follow in
+/// `ProductionSaleReconciliation`. Without production input the result is
+/// exactly the logbook matching as before.
 public enum TradeWalletReconciler {
   public static func reconcile(
     entries: [TradeLogbookEntry],
     transactions: [TradeWalletTransaction],
     journal: [TradeWalletJournalEntry],
     orders: [TradeWalletOrder],
-    context: TradeReconciliationContext
+    context: TradeReconciliationContext,
+    production: ProductionSaleReconciliationInput = .none
   ) -> TradeReconciliationResult {
     var working = Dictionary(uniqueKeysWithValues: entries.map { ($0.id, $0) })
     var changed = Set<UUID>()
@@ -238,6 +263,15 @@ public enum TradeWalletReconciler {
       changed.insert(entry.id)
     }
 
+    guard production.isAvailable else {
+      return TradeReconciliationResult(
+        changedEntries: order.filter(changed.contains).compactMap { working[$0] },
+        unassignedSales: [],
+        unresolvedTypePurchases: unresolved,
+        salesPassSkipped: true
+      )
+    }
+
     var assignedBySale = context.productionSaleQuantities
     for entry in working.values {
       for sale in entry.sales {
@@ -246,11 +280,24 @@ public enum TradeWalletReconciler {
         }
       }
     }
+    for sale in production.storedSales where sale.source == .market {
+      if let reference = sale.reference {
+        assignedBySale[
+          TradeWalletLink(characterID: reference.characterID, transactionID: reference.referenceID),
+          default: 0] += sale.quantity
+      }
+    }
     let loggedTypeIDs = Set(working.values.map(\.typeID))
+    let productionTypeIDs = Set(production.inflows.map(\.typeID))
+    var openUnits = ProductionSaleReconciliation.openUnits(production)
     var unassigned: [TradeUnassignedSale] = []
+    var productionSales: [ProductionJobSale] = []
+    var unassignedProduction: [ProductionUnassignedSale] = []
 
     for transaction in sorted where !transaction.isBuy {
-      guard transaction.date >= context.startDate else { continue }
+      let logbookEligible = transaction.date >= context.startDate
+      let productionEligible = transaction.date >= production.startDate
+      guard logbookEligible || productionEligible else { continue }
       let link = TradeWalletLink(
         characterID: transaction.characterID,
         transactionID: transaction.transactionID
@@ -262,38 +309,85 @@ public enum TradeWalletReconciler {
       let kind: TradeSaleKind =
         detection.isOwnOrder ? .listedSellOrder : .directToBuyOrder
       let tax = taxByTransaction[link]
-      let candidates = working.values.filter {
-        $0.typeID == transaction.typeID
-          && roles.contains($0.targetRole)
-          && $0.openQuantity > 0
-          && $0.purchasedAt <= transaction.date
-      }.sorted {
-        $0.purchasedAt != $1.purchasedAt
-          ? $0.purchasedAt < $1.purchasedAt
-          : $0.id.uuidString < $1.id.uuidString
+      let reference = ProductionSaleReference(
+        source: .market,
+        characterID: transaction.characterID,
+        referenceID: transaction.transactionID
+      )
+      let excluded = production.exclusions.contains(reference)
+      var candidates: [SaleCandidate] = []
+      if !excluded, logbookEligible {
+        candidates += working.values.filter {
+          $0.typeID == transaction.typeID
+            && roles.contains($0.targetRole)
+            && $0.openQuantity > 0
+            && $0.purchasedAt <= transaction.date
+        }.map { .logbook(id: $0.id, date: $0.purchasedAt) }
       }
+      if !excluded, productionEligible {
+        for inflow in production.inflows {
+          guard case .sale(.hub(let role)) = inflow.usage, roles.contains(role),
+            ProductionSaleReconciliation.isOpen(
+              inflow, typeID: transaction.typeID, at: transaction.date,
+              startDate: production.startDate, openUnits: openUnits),
+            let availableAt = inflow.availableAt
+          else { continue }
+          candidates.append(.production(jobID: inflow.jobID, date: availableAt, role: role))
+        }
+      }
+      candidates.sort(by: SaleCandidate.precedes)
       for candidate in candidates where remaining > 0 {
-        guard var entry = working[candidate.id] else { continue }
-        let take = min(remaining, entry.openQuantity)
-        guard take > 0 else { continue }
-        entry.sales.append(
-          TradeLogbookSale(
-            soldAt: transaction.date,
-            quantity: take,
-            unitPrice: transaction.unitPrice,
-            kind: kind,
-            kindSource: detection.source,
-            salesTaxPaid: tax.map { $0 * Double(take) / Double(transaction.quantity) },
-            walletLink: link
+        switch candidate {
+        case .logbook(let id, _):
+          guard var entry = working[id] else { continue }
+          let take = min(remaining, entry.openQuantity)
+          guard take > 0 else { continue }
+          entry.sales.append(
+            TradeLogbookSale(
+              soldAt: transaction.date,
+              quantity: take,
+              unitPrice: transaction.unitPrice,
+              kind: kind,
+              kindSource: detection.source,
+              salesTaxPaid: tax.map { $0 * Double(take) / Double(transaction.quantity) },
+              walletLink: link
+            )
           )
-        )
-        if entry.soldQuantity >= entry.quantity { entry.status = .sold }
-        entry.updatedAt = context.now
-        working[entry.id] = entry
-        changed.insert(entry.id)
-        remaining -= take
+          if entry.soldQuantity >= entry.quantity { entry.status = .sold }
+          entry.updatedAt = context.now
+          working[entry.id] = entry
+          changed.insert(entry.id)
+          remaining -= take
+        case .production(let jobID, _, let role):
+          let take = min(remaining, openUnits[jobID, default: 0])
+          let gross = transaction.unitPrice * Double(take)
+          guard take > 0, gross.isFinite else { continue }
+          // The broker fee of an own sell order is frozen now from the
+          // target hub's current rate (owner decision 03.12.2026).
+          let brokerFee: Double? =
+            kind == .listedSellOrder
+            ? context.fees[role]?.brokerFeeRate.map { gross * $0 } : 0
+          productionSales.append(
+            ProductionJobSale(
+              jobID: jobID,
+              source: .market,
+              characterID: transaction.characterID,
+              referenceID: transaction.transactionID,
+              soldAt: transaction.date,
+              quantity: take,
+              grossAmount: gross,
+              salesTaxPaid: tax.map { $0 * Double(take) / Double(transaction.quantity) },
+              brokerFee: brokerFee,
+              kind: kind,
+              kindSource: detection.source,
+              assignment: .fifo
+            )
+          )
+          openUnits[jobID, default: 0] -= take
+          remaining -= take
+        }
       }
-      if remaining > 0, loggedTypeIDs.contains(transaction.typeID) {
+      if remaining > 0, logbookEligible, loggedTypeIDs.contains(transaction.typeID) {
         unassigned.append(
           TradeUnassignedSale(
             link: link,
@@ -310,12 +404,41 @@ public enum TradeWalletReconciler {
           )
         )
       }
+      if remaining > 0, productionEligible, productionTypeIDs.contains(transaction.typeID) {
+        unassignedProduction.append(
+          ProductionUnassignedSale(
+            reference: reference,
+            date: transaction.date,
+            typeID: transaction.typeID,
+            totalQuantity: transaction.quantity,
+            remainingQuantity: remaining,
+            unitPrice: transaction.unitPrice,
+            hubRoles: roles,
+            kind: kind,
+            kindSource: detection.source,
+            salesTaxPaid: tax,
+            isExcluded: excluded
+          )
+        )
+      }
+    }
+
+    let journalPass = ProductionSaleReconciliation.journalPass(
+      journal: journal,
+      input: production,
+      openUnits: &openUnits,
+      productionTypeIDs: productionTypeIDs
+    )
+    let listed = (unassignedProduction + journalPass.unassigned).sorted {
+      $0.date != $1.date ? $0.date < $1.date : $0.id < $1.id
     }
 
     return TradeReconciliationResult(
       changedEntries: order.filter(changed.contains).compactMap { working[$0] },
       unassignedSales: unassigned,
-      unresolvedTypePurchases: unresolved
+      unresolvedTypePurchases: unresolved,
+      productionSales: productionSales + journalPass.sales,
+      unassignedProductionSales: listed
     )
   }
 
@@ -346,6 +469,27 @@ public enum TradeWalletReconciler {
     if updated.soldQuantity >= updated.quantity { updated.status = .sold }
     updated.updatedAt = now
     return updated
+  }
+
+  /// A purchase or production row that may take units of a sale.
+  private enum SaleCandidate {
+    case logbook(id: UUID, date: Date)
+    case production(jobID: Int64, date: Date, role: OpportunityHubRole)
+
+    /// Inflow date, then logbook before production, then ID (plan C5).
+    static func precedes(_ left: Self, _ right: Self) -> Bool {
+      switch (left, right) {
+      case (.logbook(let leftID, let leftDate), .logbook(let rightID, let rightDate)):
+        return leftDate != rightDate
+          ? leftDate < rightDate : leftID.uuidString < rightID.uuidString
+      case (.production(let leftJob, let leftDate, _), .production(let rightJob, let rightDate, _)):
+        return leftDate != rightDate ? leftDate < rightDate : leftJob < rightJob
+      case (.logbook(_, let leftDate), .production(_, let rightDate, _)):
+        return leftDate <= rightDate
+      case (.production(_, let leftDate, _), .logbook(_, let rightDate)):
+        return leftDate < rightDate
+      }
+    }
   }
 
   private struct OrderKey: Hashable {

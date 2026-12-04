@@ -428,8 +428,13 @@ public struct ProductionJobSale: Identifiable, Hashable, Sendable {
   /// Broker fee frozen at assignment (0 for a sale into a buy order); `nil`
   /// = unknown.
   public let brokerFee: Double?
-  /// Contract fee attributable to the contract; `nil` = none attributable.
+  /// Contract fee attributable to the contract (share of broker fee and
+  /// contract sales tax); `nil` = none attributable.
   public let contractFee: Double?
+  /// The contract has a combined deposit and sales tax booking
+  /// (`contract_deposit_sales_tax`), so its fee is unknown and the net
+  /// proceeds stay unavailable (owner decision 04.12.2026).
+  public let contractFeeUnknown: Bool
   /// Order type of a market sale (own sell order or sale into a buy order)
   /// and how it was obtained; `nil` for other sources or when unknown.
   public let kind: TradeSaleKind?
@@ -449,6 +454,7 @@ public struct ProductionJobSale: Identifiable, Hashable, Sendable {
     salesTaxPaid: Double? = nil,
     brokerFee: Double? = nil,
     contractFee: Double? = nil,
+    contractFeeUnknown: Bool = false,
     kind: TradeSaleKind? = nil,
     kindSource: TradeValueSource? = nil,
     assignment: ProductionJobSaleAssignment
@@ -465,6 +471,7 @@ public struct ProductionJobSale: Identifiable, Hashable, Sendable {
     self.salesTaxPaid = salesTaxPaid
     self.brokerFee = brokerFee
     self.contractFee = contractFee
+    self.contractFeeUnknown = contractFeeUnknown
     self.kind = kind
     self.kindSource = kindSource
     self.assignment = assignment
@@ -495,6 +502,7 @@ public struct ProductionJobSale: Identifiable, Hashable, Sendable {
       guard characterID == nil, referenceID == nil, contractID == nil else { return false }
     }
     if assignment == .fifo, source != .market, source != .contract { return false }
+    if contractFeeUnknown, source != .contract || contractFee != nil { return false }
     return true
   }
 
@@ -520,6 +528,7 @@ public struct ProductionJobSale: Identifiable, Hashable, Sendable {
       guard let brokerFee, brokerFee.isFinite, brokerFee >= 0 else { return nil }
       net = grossAmount - tax - brokerFee
     case .contract:
+      guard !contractFeeUnknown else { return nil }
       let fee = contractFee ?? 0
       guard fee.isFinite, fee >= 0 else { return nil }
       net = grossAmount - fee

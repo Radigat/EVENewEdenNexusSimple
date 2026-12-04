@@ -57,13 +57,60 @@ struct ProductionSaleDetectorTests {
     transactions: [TradeWalletTransaction] = [],
     journal: [TradeWalletJournalEntry] = [],
     items: [TradeWalletContractItem] = [],
-    tradeAssigned: [TradeWalletLink: Int64] = [:]
+    tradeAssigned: [TradeWalletLink: Int64] = [:],
+    journalAssigned: [TradeWalletJournalLink: Int64] = [:]
   ) -> [DetectedProductionSale] {
     ProductionSaleDetector.detect(
       ProductionSaleDetector.Input(
         rows: rows, workspace: workspace, transactions: transactions, journal: journal,
-        contractItems: items, tradeAssigned: tradeAssigned,
+        contractItems: items, tradeAssigned: tradeAssigned, journalAssigned: journalAssigned,
         ownCharacters: [owner: "Owner", alt: "Alt Pilot"]))
+  }
+
+  @Test func bookingsTakenByTheESIOverviewAreNotOfferedAgain() throws {
+    let rows = [row(1, type: rhea, units: 10)]
+    let journal = [
+      journal(1, refType: "contract_price", amount: 300, contract: 55),
+      journal(2, refType: "contract_price", amount: 400, contract: 56),
+      journal(3, refType: "player_donation", amount: 500, sender: 777),
+      journal(4, refType: "player_donation", amount: 600, sender: 777),
+    ]
+    let items = [item(contract: 55, type: rhea, quantity: 3)]
+    func link(_ id: Int64) -> TradeWalletJournalLink {
+      TradeWalletJournalLink(characterID: owner, journalID: id)
+    }
+    let before = detect(rows: rows, journal: journal, items: items)
+    #expect(before.map(\.referenceID) == [1, 2, 3, 4])
+    // Two contract units, the item-less contract and one transfer are taken.
+    let after = detect(
+      rows: rows, journal: journal, items: items,
+      journalAssigned: [link(1): 2, link(2): 1, link(3): 1])
+    #expect(after.map(\.referenceID) == [1, 4])
+    #expect(after.first?.remainingQuantity == 1)
+    // Market units of ESI rows arrive with the logbook's units.
+    let market = detect(
+      rows: rows, transactions: [sale(9, type: rhea, quantity: 3)],
+      tradeAssigned: [TradeWalletLink(characterID: owner, transactionID: 9): 3])
+    #expect(market.isEmpty)
+  }
+
+  @Test func theSingleTypeRuleNamesOnlyFullyHandedOverOneTypeContracts() {
+    #expect(ProductionSaleDetector.contractContent([]) == .unavailable)
+    #expect(
+      ProductionSaleDetector.contractContent([
+        item(contract: 1, record: 1, type: rhea, quantity: 2),
+        item(contract: 1, record: 2, type: rhea, quantity: 1),
+      ]) == .single(typeID: rhea, quantity: 3))
+    #expect(
+      ProductionSaleDetector.contractContent([
+        item(contract: 1, record: 1, type: rhea, quantity: 2),
+        item(contract: 1, record: 2, type: ark, quantity: 1),
+      ]) == .several(includedQuantity: 3))
+    #expect(
+      ProductionSaleDetector.contractContent([
+        item(contract: 1, record: 1, type: rhea, quantity: 2),
+        item(contract: 1, record: 2, type: rhea, quantity: 5, included: false),
+      ]) == .several(includedQuantity: 2))
   }
 
   @Test func contractWithOneItemTypeIsSuggestedForItsProduction() throws {
@@ -199,10 +246,15 @@ struct ProductionSaleDetectorTests {
     #expect(
       ProductionSaleDetector.walletSaleQuantities(in: workspace)
         == [TradeWalletLink(characterID: owner, transactionID: 1): 1])
+    #expect(ProductionSaleDetector.walletJournalSaleQuantities(in: workspace).isEmpty)
 
     // With every unit covered by receipts nothing of the type is offered.
     try workspace.allocateSale(
       rowID: production.id, evidenceID: "91:journal:8", quantity: 2, switchToEvidence: true)
     #expect(detect(rows: [production], workspace: workspace, transactions: transactions).isEmpty)
+    // The archive's journal units, for the production overview from ESI jobs.
+    #expect(
+      ProductionSaleDetector.walletJournalSaleQuantities(in: workspace)
+        == [TradeWalletJournalLink(characterID: owner, journalID: 8): 2])
   }
 }

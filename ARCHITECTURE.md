@@ -592,7 +592,30 @@ refused untouched.
   logbook, production and the SwiftData archive receipts
   (`ProductionSaleArchiveUsage`, handed in by the caller) together use more
   units of a market transaction or contract than it has. Transfers carry no
-  units and are only checked for existence. Not used by the app yet (P3–P5).
+  units and are only checked for existence. Not used by the app yet (P4–P5).
+- Schema 6 adds `production_job_sales.contract_fee_unknown` (contract with a
+  combined deposit and sales tax booking); the column is only added when
+  missing.
+- Shared FIFO (PRODUKTIONSUEBERSICHT_ESI_PLAN C5, pure core):
+  `TradeWalletReconciler.reconcile` takes `production:
+  ProductionSaleReconciliationInput` (default `.none`, which keeps the
+  logbook matching unchanged; `.unavailable` imports purchases and skips the
+  sale pass). The purchase pass is unchanged. The sale pass offers every
+  market sale to open logbook entries (from the logbook import start) and
+  delivered `ProductionSaleInflow` rows (from the production start, usage
+  „Verkauf in“ a hub of the sale location) ordered by inflow date, logbook
+  before production, then ID; the broker fee of a production sale is frozen
+  from the hub rate. Excluded bookings take part in no automatic assignment.
+  `ProductionSaleReconciliation.journalPass` then gives single-type contracts
+  to alliance rows with their fee share (`contractFees`: negative
+  `contract_brokers_fee` and `contract_sales_tax` with the exact contract ID;
+  `contract_deposit_sales_tax` makes the fee unknown) and lists contracts
+  without one type and transfers of other characters.
+  `ProductionSaleAssigner` builds manual assignments. Stored assignments are
+  input and never change. `ProductionSaleDetector` shares the single-type
+  rule (`contractContent`), skips journal units the overview took
+  (`journalAssigned`) and reports the archive's journal units
+  (`walletJournalSaleQuantities`).
 - `RuntimeState` opens the store lazily (`loadTradeLogbook`) and publishes
   the entries.
 - `TradeLogbookView` and the Trade row action write through
