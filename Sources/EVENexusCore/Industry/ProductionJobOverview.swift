@@ -338,7 +338,7 @@ public enum ProductionJobUsageSuggester {
     return result
   }
 
-  static func startDate(of record: IndustryJobHistoryRecord) -> Date {
+  public static func startDate(of record: IndustryJobHistoryRecord) -> Date {
     record.startDate ?? record.endDate
   }
 
@@ -1458,5 +1458,87 @@ public enum ProductionJobOverviewSorter {
     by comparator: ProductionJobOverviewComparator
   ) -> [ProductionJobOverviewRow] {
     rows.sorted { comparator.compare($0, $1) == .orderedAscending }
+  }
+}
+
+// MARK: - Runtime helpers (P4)
+
+/// Outbound transport of a job to a target hub (plan C3): 0 when the target
+/// hub is at the production place or in its system, otherwise the trade
+/// route from a hub at the production place to the target by volume with
+/// the planned price as collateral. Without a known system or a route the
+/// estimate stays unavailable with its reason; nothing is guessed.
+public enum ProductionJobLogisticsEstimator {
+  public static func estimate(
+    place: ProductionFacilityPlace,
+    target: OpportunityHubRole,
+    typeID: Int64,
+    name: String?,
+    units: Int64?,
+    packagedVolumePerUnit: Double?,
+    unitCollateral: Double?,
+    transportBases: [TradeRoute: TradeTransportBasis]
+  ) -> ProductionJobLogisticsEstimate {
+    guard place.isSystemKnown else { return .unavailable(.productionSystemUnknown) }
+    if place.hubRoles.contains(target) { return .cost(0) }
+    guard
+      let basis = place.hubRoles.lazy.compactMap({
+        transportBases[TradeRoute(source: $0, target: target)]
+      }).first
+    else { return .unavailable(.routeMissing) }
+    guard let units, units > 0 else { return .unavailable(.quoteUnavailable) }
+    let quote = TradeCalculator.transportQuote(
+      typeID: typeID,
+      name: name,
+      quantity: units,
+      packagedVolumePerUnit: packagedVolumePerUnit,
+      unitCollateral: unitCollateral,
+      transport: basis)
+    guard let total = quote.total, total.isFinite, total >= 0 else {
+      return .unavailable(.quoteUnavailable)
+    }
+    return .cost(total)
+  }
+}
+
+extension ProductionJobValuator {
+  /// Material value of an invention job (plan C3): the invention inputs of
+  /// the source blueprint per attempt (SDE) × attempts at the 30-day
+  /// volume-weighted price ending on the start day. ESI names no decryptor,
+  /// so none is included. `nil` while a price series is not loaded (valued
+  /// again later); a series without trades leaves the value unknown.
+  public static func inventionValuation(
+    record: IndustryJobHistoryRecord,
+    materialsPerAttempt: [Int64: Int64],
+    prices: MarketDailyPriceSnapshot,
+    valuedAt: Date
+  ) -> IndustryJobValuation? {
+    guard !materialsPerAttempt.isEmpty,
+      materialsPerAttempt.keys.allSatisfy({ prices.pricesByType[$0] != nil })
+    else { return nil }
+    let start = record.startDate ?? ProductionStatistics.completionDate(of: record)
+    let attempts = Double(max(record.runs, 0))
+    var value = 0.0
+    var missing = 0
+    for (typeID, perAttempt) in materialsPerAttempt.sorted(by: { $0.key < $1.key }) {
+      guard let price = prices.pricesByType[typeID]?.volumeWeightedAverage(endingOn: start)
+      else {
+        missing += 1
+        continue
+      }
+      value += Double(max(perAttempt, 0)) * attempts * price
+    }
+    return IndustryJobValuation(
+      jobID: record.jobID,
+      regionID: prices.regionID,
+      valuedAt: valuedAt,
+      productUnitPrice: nil,
+      productPriceDay: nil,
+      materialValue: missing == 0 && value.isFinite ? value : nil,
+      materialsWithoutPrice: missing,
+      materialEfficiency: 0,
+      materialEfficiencySource: .invention,
+      ruleVersion: ruleVersion
+    )
   }
 }

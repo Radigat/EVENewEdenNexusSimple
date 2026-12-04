@@ -705,24 +705,11 @@ struct ProductionStatisticsView: View {
   // MARK: Loading
 
   private func load() async {
-    let snapshots =
-      didTakeOverStoredSnapshots
-      ? [] : ProductionStatisticsStoredSnapshot.load(from: modelContext)
+    let takeOver = !didTakeOverStoredSnapshots
     didTakeOverStoredSnapshots = true
-    await runtime.loadProductionStatistics(storedSnapshots: snapshots)
-    await runtime.loadProductionStatisticsPrices()
-    let blueprints = ProductionStatisticsBlueprintInventory.load(from: modelContext)
-    // Blueprint copy costs first: own intermediate products need them before
-    // a job that used them can be valued at own production costs.
-    await runtime.valueProductionStatisticsBlueprintCopies(
-      blueprintKinds: blueprints.kinds,
-      blueprintEfficiencies: blueprints.efficiencies,
-      blueprintTypes: blueprints.types,
-      capabilities: blueprints.capabilities)
-    await runtime.valueProductionStatisticsJobs(
-      regionID: runtime.tradeLocation(for: .main)?.regionID,
-      blueprintMaterialEfficiency: blueprints.materialEfficiency
-    )
+    await ProductionJobDataRefresh(runtime: runtime, modelContext: modelContext).run(
+      takeOverStoredSnapshots: takeOver,
+      beforeValuation: { await runtime.loadProductionStatisticsPrices() })
   }
 
   private func rebuild() {

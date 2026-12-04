@@ -3513,3 +3513,10 @@
 "A stack of at least two units can be split while its main sale keeps units." = "A stack of at least two units can be split while its main sale keeps units.";
 "Sells part of this stack another way. The main sale keeps the rest." = "Sells part of this stack another way. The main sale keeps the rest.";
 "Units and price come from the alliance market table." = "Units and price come from the alliance market table.";
+
+/* Production overview from ESI jobs (PRODUKTIONSUEBERSICHT_ESI_PLAN P4) */
+"The industry jobs could not be read, so sales were not matched; purchases were imported. Sales are matched once the jobs can be read again." = "The industry jobs could not be read, so sales were not matched; purchases were imported. Sales are matched once the jobs can be read again.";
+"The production overview could not read the industry jobs. Stored jobs were not changed." = "The production overview could not read the industry jobs. Stored jobs were not changed.";
+"The production overview could not read its settings and sales from the trade logbook. Nothing was changed." = "The production overview could not read its settings and sales from the trade logbook. Nothing was changed.";
+"This sale cannot be assigned to the chosen production. Nothing was changed." = "This sale cannot be assigned to the chosen production. Nothing was changed.";
+"The change could not be stored. Nothing was changed." = "The change could not be stored. Nothing was changed.";

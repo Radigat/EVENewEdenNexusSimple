@@ -4123,3 +4123,10 @@
 "A stack of at least two units can be split while its main sale keeps units." = "Ein Stapel ab zwei Einheiten lässt sich aufteilen, solange sein Hauptverkauf Einheiten behält.";
 "Sells part of this stack another way. The main sale keeps the rest." = "Verkauft einen Teil dieses Stapels auf einem anderen Weg. Der Hauptverkauf behält den Rest.";
 "Units and price come from the alliance market table." = "Einheiten und Preis kommen aus der Allianzmarkt-Tabelle.";
+
+/* Production overview from ESI jobs (PRODUKTIONSUEBERSICHT_ESI_PLAN P4) */
+"The industry jobs could not be read, so sales were not matched; purchases were imported. Sales are matched once the jobs can be read again." = "Die Industriejobs konnten nicht gelesen werden, deshalb wurden keine Verkäufe zugeordnet; Einkäufe wurden übernommen. Verkäufe werden zugeordnet, sobald die Jobs wieder lesbar sind.";
+"The production overview could not read the industry jobs. Stored jobs were not changed." = "Die Produktionsübersicht konnte die Industriejobs nicht lesen. Gespeicherte Jobs blieben unverändert.";
+"The production overview could not read its settings and sales from the trade logbook. Nothing was changed." = "Die Produktionsübersicht konnte ihre Einstellungen und Verkäufe nicht aus dem Handelslogbuch lesen. Es wurde nichts geändert.";
+"This sale cannot be assigned to the chosen production. Nothing was changed." = "Dieser Verkauf lässt sich der gewählten Produktion nicht zuordnen. Es wurde nichts geändert.";
+"The change could not be stored. Nothing was changed." = "Die Änderung konnte nicht gespeichert werden. Es wurde nichts geändert.";

@@ -7,9 +7,13 @@ struct ProductionSaleWalletData: Sendable {
   let transactions: [TradeWalletTransaction]
   let journal: [TradeWalletJournalEntry]
   let contractItems: [TradeWalletContractItem]
-  /// Units of a wallet sale the trade logbook already assigned.
+  /// Units of a wallet sale the trade logbook or the production overview
+  /// from ESI jobs already assigned.
   let tradeAssigned: [TradeWalletLink: Int64]
   let statuses: [TradeWalletSyncStatus]
+  /// Units of contract and transfer bookings the production overview from
+  /// ESI jobs took.
+  var journalAssigned: [TradeWalletJournalLink: Int64] = [:]
 }
 
 /// Bridges the production book and the pure sale detection.
@@ -57,6 +61,7 @@ enum ProductionSaleReceipts {
         journal: data.journal,
         contractItems: data.contractItems,
         tradeAssigned: data.tradeAssigned,
+        journalAssigned: data.journalAssigned,
         ownCharacters: Dictionary(
           data.statuses.map { ($0.characterID, $0.characterName) },
           uniquingKeysWith: { first, _ in first })))
@@ -65,12 +70,25 @@ enum ProductionSaleReceipts {
   /// Units of wallet sales assigned to productions, read from the stored
   /// workspace so the trade logbook does not take the same sale again.
   static func walletSaleQuantities(in context: ModelContext) -> [TradeWalletLink: Int64] {
+    storedWorkspace(in: context).map { ProductionSaleDetector.walletSaleQuantities(in: $0) }
+      ?? [:]
+  }
+
+  /// Units of contract and transfer bookings assigned to productions, so
+  /// the production overview from ESI jobs does not take them again.
+  static func walletJournalSaleQuantities(
+    in context: ModelContext
+  ) -> [TradeWalletJournalLink: Int64] {
+    storedWorkspace(in: context).map {
+      ProductionSaleDetector.walletJournalSaleQuantities(in: $0)
+    } ?? [:]
+  }
+
+  private static func storedWorkspace(in context: ModelContext) -> ConsolidationWorkspace? {
     guard
-      let stored = try? context.fetch(FetchDescriptor<StoredConsolidationWorkspace>()).first,
-      let workspace = try? JSONDecoder().decode(
-        ConsolidationWorkspace.self, from: stored.payload)
-    else { return [:] }
-    return ProductionSaleDetector.walletSaleQuantities(in: workspace)
+      let stored = try? context.fetch(FetchDescriptor<StoredConsolidationWorkspace>()).first
+    else { return nil }
+    return try? JSONDecoder().decode(ConsolidationWorkspace.self, from: stored.payload)
   }
 
   /// Number of detected sales with a suggested production; `nil` while the

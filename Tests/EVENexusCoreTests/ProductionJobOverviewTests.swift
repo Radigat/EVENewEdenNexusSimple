@@ -715,6 +715,120 @@ struct ProductionJobOverviewTests {
       cost: cost)
   }
 
+  // MARK: Runtime helpers (P4)
+
+  @Test
+  func inflowsOfTheSharedFIFOFollowTheRowRules() {
+    let records = [
+      Self.record(id: 1, blueprintTypeID: 1_001, productTypeID: 2_001, runs: 2),
+      // Running (ready, not delivered): nothing to sell yet.
+      Self.record(id: 2, blueprintTypeID: 1_001, productTypeID: 2_001, status: "active"),
+      // Started before the overview start.
+      Self.record(
+        id: 3, blueprintTypeID: 1_001, productTypeID: 2_001,
+        start: ProductionJobOverview.defaultStartDate.addingTimeInterval(-Self.day)),
+      Self.record(id: 4, blueprintTypeID: 1_001, productTypeID: 2_001, status: "cancelled"),
+      // Its product is the material of the later reaction 6.
+      Self.record(id: 5, blueprintTypeID: 1_000, productTypeID: 2_000),
+      Self.record(
+        id: 6, activityID: 11, blueprintTypeID: 4_000, productTypeID: 4_001,
+        start: Self.jobStart.addingTimeInterval(Self.day)),
+    ]
+    let inflows = ProductionSaleInflow.inflows(
+      records: records,
+      outputTable: Self.outputTable,
+      settings: [1: ProductionJobSettings(jobID: 1, usage: .sale(.hub(.home)))],
+      activePlanMaterialTypeIDs: [],
+      startDate: ProductionJobOverview.defaultStartDate,
+      now: Self.now)
+    #expect(inflows.map(\.jobID) == [1, 2, 5, 6])
+    #expect(inflows.map(\.typeID) == [2_001, 2_001, 2_000, 4_001])
+    #expect(inflows.map(\.units) == [2, 1, 100, 200])
+    #expect(inflows.map(\.usage) == [.sale(.hub(.home)), .unassigned, .furtherProduction, .unassigned])
+    #expect(inflows[0].availableAt == Self.jobStart.addingTimeInterval(Self.day))
+    #expect(inflows[1].availableAt == nil)
+    #expect(inflows[0].startedAt == Self.jobStart)
+  }
+
+  @Test
+  func logisticsEstimatesNeedASystemAndARoute() {
+    let atMain = ProductionFacilityPlace(
+      solarSystemID: 30_000_142, systemName: "Jita", facilityName: "Factory",
+      hubRoles: [.main], source: .storedSystem)
+    let elsewhere = ProductionFacilityPlace(
+      solarSystemID: 30_000_001, systemName: "Elsewhere", facilityName: "Factory",
+      hubRoles: [], source: .storedSystem)
+    let courier = TradeTransportBasis(
+      legs: [.courier(TradeCourierLeg(origin: "Jita", destination: "Home", iskPerCubicMeter: 1_000))])
+    let bases = [TradeRoute(source: .main, target: .home): courier]
+    func estimate(
+      _ place: ProductionFacilityPlace, _ target: OpportunityHubRole, units: Int64? = 3
+    ) -> ProductionJobLogisticsEstimate {
+      ProductionJobLogisticsEstimator.estimate(
+        place: place, target: target, typeID: 2_001, name: "Ship", units: units,
+        packagedVolumePerUnit: 10, unitCollateral: 1_000_000, transportBases: bases)
+    }
+    #expect(estimate(.unknown, .home) == .unavailable(.productionSystemUnknown))
+    #expect(estimate(atMain, .main) == .cost(0))
+    let expected = TradeCalculator.transportQuote(
+      typeID: 2_001, name: "Ship", quantity: 3, packagedVolumePerUnit: 10,
+      unitCollateral: 1_000_000, transport: courier
+    ).total
+    #expect(expected.map { $0 > 0 } == true)
+    #expect(estimate(atMain, .home) == expected.map { .cost($0) })
+    #expect(estimate(atMain, .coalition) == .unavailable(.routeMissing))
+    #expect(estimate(elsewhere, .home) == .unavailable(.routeMissing))
+    #expect(estimate(atMain, .home, units: nil) == .unavailable(.quoteUnavailable))
+  }
+
+  @Test
+  func inventionInputsAreValuedAtTheStartDayPrice() throws {
+    let invention = Self.record(id: 7, activityID: 8, blueprintTypeID: 1_000, runs: 4)
+    func series(_ typeID: Int64, _ days: [(Double, Double)]) -> MarketTypeDailyPrices {
+      let points = days.map {
+        (MarketTypeVolumeHistory.utcDay(Self.jobStart.addingTimeInterval($0.0 * Self.day)), $0.1)
+      }
+      return MarketTypeDailyPrices(
+        typeID: typeID, regionID: 10_000_002,
+        averagesByDay: Dictionary(uniqueKeysWithValues: points),
+        volumesByDay: Dictionary(uniqueKeysWithValues: points.map { ($0.0, Int64(1)) }))
+    }
+    let prices = MarketDailyPriceSnapshot(
+      regionID: 10_000_002,
+      pricesByType: [
+        // A price after the start day stays outside.
+        20_000: series(20_000, [(-1, 100), (1, 999)]),
+        20_001: series(20_001, [(0, 50)]),
+      ])
+    let valuation = try #require(
+      ProductionJobValuator.inventionValuation(
+        record: invention, materialsPerAttempt: [20_000: 2, 20_001: 3], prices: prices,
+        valuedAt: Self.now))
+    // (2 × 100 + 3 × 50) × 4 attempts.
+    #expect(valuation.materialValue == 1_400)
+    #expect(valuation.productUnitPrice == nil && valuation.ownMaterialValue == nil)
+    #expect(valuation.materialEfficiencySource == .invention)
+    #expect(valuation.ruleVersion == ProductionJobValuator.ruleVersion)
+    // A series that is not loaded yet: valued again later.
+    #expect(
+      ProductionJobValuator.inventionValuation(
+        record: invention, materialsPerAttempt: [20_000: 2, 20_002: 1], prices: prices,
+        valuedAt: Self.now) == nil)
+    // A loaded series without a trade in the window: the value stays unknown.
+    let empty = MarketDailyPriceSnapshot(
+      regionID: 10_000_002, pricesByType: [20_000: series(20_000, [(5, 100)])])
+    let unknown = try #require(
+      ProductionJobValuator.inventionValuation(
+        record: invention, materialsPerAttempt: [20_000: 2], prices: empty, valuedAt: Self.now))
+    #expect(unknown.materialValue == nil && unknown.materialsWithoutPrice == 1)
+    // The row of a delivered invention uses this value as material.
+    let rows = ProductionJobOverview.rows(
+      ProductionJobOverviewInput(
+        records: [invention], outputTable: Self.outputTable, valuations: [7: valuation],
+        startDate: ProductionJobOverview.defaultStartDate, now: Self.now))
+    #expect(rows.first?.materialCost == .known(1_400))
+  }
+
   private static func record(
     id: Int64,
     characterID: Int64 = 1,

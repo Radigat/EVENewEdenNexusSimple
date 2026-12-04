@@ -158,6 +158,12 @@ struct TradeLogbookView: View {
           Label(error.localizedUI, systemImage: "exclamationmark.triangle.fill")
             .foregroundStyle(DesignTokens.negative)
         }
+        // The shared FIFO with the production overview waits while the job
+        // history cannot be read (PRODUKTIONSUEBERSICHT_ESI_PLAN C5).
+        if let issue = runtime.productionSalesPassIssue {
+          Label(issue.localizedUI, systemImage: "pause.circle")
+            .foregroundStyle(DesignTokens.textSecondary)
+        }
         walletPanel
         unassignedPanel
         content
@@ -169,11 +175,7 @@ struct TradeLogbookView: View {
       if runtime.tradeLogbookState == .notLoaded {
         await runtime.loadTradeLogbook()
       }
-      await runtime.reconcileTradeLogbook(
-        manufacturingTypeIDs: TradePlannerMaterials.typeIDs(in: modelContext),
-        productionSaleQuantities: ProductionSaleReceipts.walletSaleQuantities(
-          in: modelContext)
-      )
+      await runtime.reconcileTradeLogbook(inputs: .load(from: modelContext))
     }
     .sheet(item: $editorRequest) { request in
       TradeLogbookEditor(request: request)

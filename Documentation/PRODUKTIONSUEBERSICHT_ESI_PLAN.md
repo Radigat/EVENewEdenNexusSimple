@@ -1,9 +1,10 @@
 # Plan: Produktionsübersicht aus ESI-Industriejobs
 
-Stand: 04.12.2026 · Status: **P1 bis P3 implementiert und automatisch
-geprüft** (Rechenkern, Speicher und gemeinsames FIFO ohne Laufzeit und UI; in
-der App noch nicht sichtbar). P4–P7 geplant; umgesetzt wird nur über die
-Prompts in Abschnitt H, einzeln und in der Reihenfolge aus Abschnitt G.
+Stand: 04.12.2026 · Status: **P1 bis P4 implementiert und automatisch
+geprüft** (Rechenkern, Speicher, gemeinsames FIFO und Laufzeit; die Ansicht
+fehlt noch, Produktionszeilen nehmen deshalb noch keine Verkäufe). P5–P7
+geplant; umgesetzt wird nur über die Prompts in Abschnitt H, einzeln und in
+der Reihenfolge aus Abschnitt G.
 
 Die Produktionsübersicht zeigt heute nur Zeilen, die „Produktion erfassen“ im
 Planer schreibt. Der Eigentümer möchte dort stattdessen die echten
@@ -300,7 +301,7 @@ Vertragsverkäufe mit unbekannter Gebühr.
 - [x] P1 Kernmodell (03.12.2026, `ProductionJobOverview.swift`, 22 Tests)
 - [x] P2 Speicher (04.12.2026, Logbuch Schema 5, Jobhistorie Schema 7, 17 Tests)
 - [x] P3 Gemeinsames FIFO und Verkaufsbelege (04.12.2026, `ProductionSaleReconciliation.swift`, Logbuch Schema 6, 16 Tests)
-- [ ] P4 Laufzeit
+- [x] P4 Laufzeit (04.12.2026, `RuntimeState`, `ProductionJobDataRefresh.swift`, 8 Tests)
 - [ ] P5 Oberfläche
 - [ ] P6 Planer aufräumen
 - [ ] P7 Dokumentation und Abschluss

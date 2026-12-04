@@ -616,6 +616,26 @@ refused untouched.
   rule (`contractContent`), skips journal units the overview took
   (`journalAssigned`) and reports the archive's journal units
   (`walletJournalSaleQuantities`).
+- Runtime of the production overview (P4): `RuntimeState.reconcileTradeLogbook(inputs:)`
+  takes a `TradeReconciliationInputs` bundle from SwiftData (active plan
+  materials, archive receipt units for market and journal), builds
+  `ProductionSaleInflow.inflows` from the job history and writes through
+  `applyReconciliation`; an unreadable job history gives `.unavailable`
+  (purchases only, `productionSalesPassIssue`). The old signature stays as a
+  wrapper. `loadProductionJobOverview(context:)` collects places, fees,
+  planned prices (session hub scan, otherwise the latest market stock
+  point), logistics (`ProductionJobLogisticsEstimator`) and ME presets and
+  computes the rows off the main thread. Setters for usage, suggestion,
+  planned price, logistics, alliance fee, manual assignment, release,
+  exclusion and start date store through the logbook file, match again and
+  reload. Valuation and blueprint copy costs are split into compute and
+  store (`computeProductionJobValuations`, `computeBlueprintCopyCosts`):
+  delivered jobs are frozen, jobs not delivered yet are valued in memory per
+  UTC day (`valueRunningProductionJobs`), delivered invention jobs get their
+  input value (`valueProductionInventionJobs`). `ProductionJobDataRefresh`
+  (taken out of `ProductionStatisticsView.load()`) runs the shared chain for
+  statistics and overview. `productionSaleWalletData()` hands the overview's
+  market and journal units to the sale receipts.
 - `RuntimeState` opens the store lazily (`loadTradeLogbook`) and publishes
   the entries.
 - `TradeLogbookView` and the Trade row action write through

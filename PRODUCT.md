@@ -1202,10 +1202,15 @@ SwiftData-Datenbank bleibt unberührt.
     als sie hat.
 - **Schema 6** (04.12.2026) markiert Vertragsverkäufe, deren Gebühr unbekannt
   ist. Bestehende Daten bleiben bei der Migration unverändert.
-- Das gemeinsame FIFO von Logbuch und Produktionsübersicht ist im Rechenkern
-  umgesetzt, die App ruft es noch ohne Produktionszeilen auf. Der Abgleich im
-  Logbuch arbeitet deshalb unverändert wie unten beschrieben; Regeln im
-  [Plan](Documentation/PRODUKTIONSUEBERSICHT_ESI_PLAN.md), Abschnitt C5.
+- Jeder Abgleich (nach dem Charakter-Sync und beim Öffnen des Logbuchs)
+  läuft als gemeinsames FIFO mit der Produktionsübersicht aus ESI-Jobs; Regeln
+  im [Plan](Documentation/PRODUKTIONSUEBERSICHT_ESI_PLAN.md), Abschnitt C5.
+  - Eine Produktionszeile nimmt erst Verkäufe, wenn ihre Verwendung von Hand
+    auf einen Verkauf gesetzt ist. Die Ansicht dafür fehlt noch (P5); bis
+    dahin ordnet das Logbuch wie unten beschrieben zu.
+  - Ist die Jobhistorie nicht lesbar, übernimmt der Abgleich die Einkäufe,
+    ordnet aber keine Verkäufe zu. Das Logbuch zeigt dann einen Hinweis, und
+    „Nicht zugeordnete Verkäufe“ bleibt auf dem letzten Stand.
 
 - **Eintrag:**
   - Gegenstand, Kaufzeitpunkt, Menge, Preis je Einheit (ohne Broker),
@@ -3220,8 +3225,13 @@ noch vom Eigentümer abgenommen. Die Eigentümerentscheide stehen in
     durch einen fehlenden ersetzt; ein neu aufgelöster Name ersetzt den
     alten. Ältere Jobs bekommen beide Werte beim nächsten Sync, solange ESI
     sie noch liefert, sonst bleiben sie unbekannt.
-  - Bewertungen können auch zu Erfindungsjobs gehören (nur Materialwert).
-    Die Statistik nutzt sie nicht.
+  - Statistik und künftige Produktionsübersicht teilen dieselbe
+    Bewertungskette: erst BPC-Kosten, dann die Bewertungen ausgelieferter
+    Fertigungs- und Reaktionsjobs, zuletzt der Materialwert ausgelieferter
+    Erfindungsjobs ab dem Startdatum der Übersicht. Dieser umfasst die
+    Erfindungsinputs laut SDE × Versuche zum 30-Tage-Preis am Starttag, ohne
+    Decryptor, weil ESI ihn nicht nennt. Dafür lädt die Statistik bei Bedarf
+    weitere ESI-Preisreihen; sie selbst nutzt diese Bewertungen nicht.
   - Endstatus (`delivered`, `cancelled`, `reverted`) werden nie durch einen
     laufenden Stand überschrieben, ein neuerer laufender Stand nie durch einen
     älteren. Erfolgreiche Runs und das Fertigstellungsdatum werden nie durch

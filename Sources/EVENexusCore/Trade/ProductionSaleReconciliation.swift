@@ -482,3 +482,42 @@ public enum ProductionSaleAssigner {
     }
   }
 }
+
+extension ProductionSaleInflow {
+  /// Inflows of the shared FIFO straight from the job history (P4), without
+  /// prices or valuations: every visible job from the start date with its
+  /// product, units, delivery and effective usage (manual choice, otherwise
+  /// the live suggestion). The same rules as the overview rows.
+  public static func inflows(
+    records: [IndustryJobHistoryRecord],
+    outputTable: ProductionStatisticsOutputTable,
+    settings: [Int64: ProductionJobSettings],
+    activePlanMaterialTypeIDs: Set<Int64>,
+    startDate: Date,
+    now: Date
+  ) -> [ProductionSaleInflow] {
+    let suggested = ProductionJobUsageSuggester.furtherProductionJobIDs(
+      records: records,
+      outputTable: outputTable,
+      activePlanMaterialTypeIDs: activePlanMaterialTypeIDs)
+    return ProductionJobOverview.visibleRecords(records, startDate: startDate, now: now)
+      .compactMap { record in
+        guard let kind = ProductionJobKind(esiActivityID: record.activityID),
+          let status = ProductionJobStatus.resolve(record, now: now),
+          let typeID = ProductionJobOverview.productTypeID(of: record, kind: kind)
+        else { return nil }
+        let usage = ProductionJobUsageChoice(
+          manual: settings[record.jobID]?.usage,
+          suggestsFurtherProduction: suggested.contains(record.jobID)
+        ).usage
+        return ProductionSaleInflow(
+          jobID: record.jobID,
+          typeID: typeID,
+          startedAt: ProductionJobUsageSuggester.startDate(of: record),
+          availableAt: status.isDelivered ? ProductionStatistics.completionDate(of: record) : nil,
+          units: ProductionJobOverview.units(of: record, kind: kind, outputTable: outputTable),
+          usage: usage
+        )
+      }
+  }
+}

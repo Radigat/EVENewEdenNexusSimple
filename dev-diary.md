@@ -11022,3 +11022,32 @@ Nicht geprüft: Hinweis „Mit den Materialien versenden“ in der App; formale 
 - **PRODUCT.md:** Schema 6 und Hinweis, dass die App das gemeinsame FIFO noch ohne Produktionszeilen aufruft; der Logbuch-Abgleich arbeitet unverändert. ARCHITECTURE.md beschreibt Schema 6 und den Kern.
 - **Stand:** implementiert und automatisch geprüft. In der App noch nicht wirksam (Laufzeit in P4); nicht live geprüft.
 - **Offen:** P4 (Laufzeit) auf Auftrag; Startsortierung der Tabelle in P5 klären; Commit nur auf Auftrag.
+
+## 04.12.2026: Produktionsübersicht aus ESI-Jobs – P4 Laufzeit
+
+- **Auftrag des Eigentümers:** P3 committen (`ee1406f`) und P4 der Prompt-Reihe umsetzen (Kern in `RuntimeState` verdrahten).
+- **Umsetzung:**
+  - Neue Datei `Sources/EVENexusSimpleApp/ProductionJobDataRefresh.swift`: Bündel `TradeReconciliationInputs` (Planmaterialien, Archivbelege für Markt und Journal) und `ProductionJobOverviewContext` (dazu ME/TE der Blaupausen). `ProductionJobDataRefresh` ist aus `ProductionStatisticsView.load()` herausgelöst: Jobhistorie, BPC-Kosten, Bewertungen, neu Erfindungsbewertungen. Statistik und Übersicht nutzen dieselbe Kette; die Statistik lädt ihre Preise wie bisher zwischen Laden und Bewerten.
+  - Bewertung und BPC-Kosten sind in „berechnen“ (`computeProductionJobValuations`, `computeBlueprintCopyCosts`) und „speichern“ geteilt. Ausgelieferte Jobs werden wie bisher eingefroren. Nicht ausgelieferte Jobs ab dem Startdatum bewertet `valueRunningProductionJobs` nur im Speicher, je UTC-Tag einmal (Fertigung und Reaktion, Erfindung, BPC-Kosten). `valueProductionInventionJobs` friert den Materialwert ausgelieferter Erfindungen ab dem Startdatum ein. Kern: `ProductionJobValuator.inventionValuation` mit Erfindungsinputs laut SDE × Versuche zum 30-Tage-Preis am Starttag.
+  - `loadProductionJobOverview(context:)`: Jobhistorie und Bewertungen der Kette, Einstellungen, Verkäufe, Ausschlüsse und Startdatum aus dem Logbuch. Dazu Anlage und System (Systemnamen einmal je Sitzung über ESI), Gebühren der Hubs, Plan-VK aus dem Hub-Scan der Sitzung, ohne Scan vom letzten Marktbestand-Punkt. Logistik über den neuen Kern `ProductionJobLogisticsEstimator`, ME-Vorgaben des Hammers. Die Zeilen werden abseits des Hauptthreads berechnet.
+  - Setter für Verwendung (auch für viele Jobs), Vorschlag wiederherstellen, Plan-VK, Logistik, Allianzgebühr, Handzuordnung, Lösen, „Keine Produktion“ und Startdatum. Jeder speichert, gleicht ab und lädt neu; eine abgelehnte Änderung lässt alles unverändert und setzt einen Hinweis.
+  - `reconcileTradeLogbook(inputs:)` baut die Zugänge mit dem neuen Kern `ProductionSaleInflow.inflows` aus der Jobhistorie und schreibt über `applyReconciliation`. Die bisherige Signatur bleibt als Hülle. `ContentView` (nach dem Sync) und `TradeLogbookView` nutzen das Bündel. Ist die Jobhistorie nicht lesbar, werden Einkäufe übernommen und der Verkaufsdurchlauf wartet; das Logbuch zeigt den Hinweis.
+  - `productionSaleWalletData()` reicht Markt- und Journalzuordnungen der ESI-Zeilen an die Verkaufsbelege (`journalAssigned`).
+  - Fünf neue Texte in beiden `Localizable.strings`.
+- **Von Claude festgelegt (zur Abnahme):**
+  - Plan-VK: Hat die Sitzung einen Hub-Scan, gilt nur er. Kennt er ein Item nicht, bleibt der Preis offen, statt auf einen älteren Marktbestand-Punkt zurückzufallen (Wortlaut von Entscheid 5).
+  - Logistik „gleicher Ort“: Ein Hub in derselben Anlage oder im selben System zählt als Ort der Produktion (Transport 0). Sonst gilt die Handelsroute von dort zum Ziel-Hub; ohne Hub am Produktionsort fehlt die Strecke („—“ mit Hinweis).
+  - Erfindungsbewertungen beginnen mit dem Startdatum der Übersicht, damit keine alten Jobs Preisabrufe auslösen. Systemnamen gespeicherter Systeme löst die Übersicht über ESI-Namen auf; ohne Antwort bleibt der Name offen.
+  - Der Hinweis zum wartenden Verkaufsdurchlauf steht schon jetzt im Handelslogbuch, weil das Warten dort ab P4 wirkt.
+- **Prüfung:**
+  - Neue `Tests/EVENexusSimpleAppTests/ProductionJobOverviewRuntimeTests.swift` mit 5 Tests auf der Golden-Planer-Fixture (lokale SDE, Jita und Amarr, kein Netz):
+    - Jobs und Wallet: Die Zeile übernimmt den Verkauf erst mit der Verwendung „Verkauf in Home“; der Verwendungswechsel löst den Abgleich aus, die Verkaufsbelege sehen die Units.
+    - Startdatum.
+    - Handzuordnung, Lösen und „Keine Produktion“, Handwerte und abgelehnter Wert.
+    - Unlesbare Jobhistorie: Einkauf übernommen, kein Verkaufsdurchlauf.
+    - Übersetzungen.
+  - `ProductionJobOverviewTests` +3 (Zugänge, Logistik-Schätzung, Erfindungsbewertung).
+  - Golden Master und `ProductionStatisticsViewTests` unverändert grün. `swift test` grün (1026 Core-Tests in 70 Suites, 225 App-Tests in 35 Suites, 62 XCTest-Fälle). `swift test --package-path Packages/EVEStaticDataKit` grün (13 Tests). `xcodebuild build test` (Debug, arm64, unsigniert, eigener DerivedData-Pfad) `BUILD SUCCEEDED` und `TEST SUCCEEDED` mit 1026 Tests.
+- **PRODUCT.md:** Logbuch-Abgleich als gemeinsames FIFO samt Warten bei unlesbarer Jobhistorie; geteilte Bewertungskette mit Erfindungen in der Produktionsstatistik. ARCHITECTURE.md beschreibt die Laufzeit.
+- **Stand:** implementiert und automatisch geprüft. Ohne Ansicht (P5) setzt niemand eine Verkaufsverwendung, Produktionszeilen nehmen daher noch keine Verkäufe. Nicht live geprüft.
+- **Offen:** P5 (Oberfläche) auf Auftrag, dort die Startsortierung der Tabelle klären; Commit nur auf Auftrag.

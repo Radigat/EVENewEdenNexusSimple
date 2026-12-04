@@ -388,11 +388,7 @@ enum CharacterBatchSynchronizer {
       }
     }
     // Fresh wallet data is matched with the trade logbook (HANDEL_PLAN P7).
-    await runtime.reconcileTradeLogbook(
-      manufacturingTypeIDs: TradePlannerMaterials.typeIDs(in: modelContext),
-      productionSaleQuantities: ProductionSaleReceipts.walletSaleQuantities(
-        in: modelContext)
-    )
+    await runtime.reconcileTradeLogbook(inputs: .load(from: modelContext))
     return CharacterBatchSyncResult(
       synchronizedCount: synchronizedCount,
       totalCount: orderedCharacters.count,
