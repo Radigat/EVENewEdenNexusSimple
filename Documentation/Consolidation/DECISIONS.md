@@ -1992,3 +1992,42 @@ Von Claude festgelegt (zur Abnahme):
 - Der Kern behält die Planung von Wissenschaftsjobs in Versorgungsplänen; sie
   wird nur nicht mehr gespeist. Gespeicherte Pläne mit solchen Jobs zeigen ihre
   damaligen Werte unverändert.
+
+## 05.12.2026: Industrie – BPC-Kosten aus dem Median der Vertragsangebote
+
+Anlass: Der Eigentümer meldete per Screenshot, dass ein Gila in der
+Produktionsübersicht rund 1,26 Mrd. ISK Produktionskosten zeigt. Diagnose an
+einer Lesekopie der Daten: Material (160,7 Mio.) und Installation (1,3 Mio.)
+waren plausibel. Die BPC-Kosten betrugen aber 1,10 Mrd. ISK je Run, weil sie
+der Mittelwert über 34 zurechenbare Einzel-BPC-Verträge waren. Einer davon
+bot eine 1-Run-Gila-Kopie für 36 Mrd. ISK an, die übrigen lagen bei 30 bis
+45 Mio. ESI-Jobs sind mit keinem Planer-Plan verknüpft, Plankosten je Job
+gibt es daher nicht.
+
+Antworten des Eigentümers auf die Rückfragen:
+
+1. **Median statt Mittelwert:** Die BPC-Kosten einer Kopie ohne eigene
+   Erfindung sind der Median von Vertragspreis ÷ Runs über die zurechenbaren
+   Einzel-BPC-Verträge im eingestellten Regionsbereich, × Job-Runs. Das gilt
+   für Produktionsübersicht und Produktionsstatistik, die dieselben Werte
+   nutzen. Abgelehnt wurden die Planer-Regel (günstigstes Angebot mit
+   mindestens gleichem ME/TE) und der Mittelwert mit Obergrenze.
+2. **Rückwirkend mit Materialketten:** Alle eingefrorenen BPC-Kosten werden
+   einmal mit den Angeboten zum Zeitpunkt der Neuermittlung neu bewertet,
+   ebenso alle Materialbewertungen, deren Eigenkostenkette die BPC-Kosten
+   früherer Jobs enthält (Regel 5). Die Preisverläufe werden dafür erneut über
+   ESI geladen.
+
+Von Claude festgelegt (Abnahme offen):
+- Jeder Vertrag zählt einmal; bei gerader Anzahl gilt der Mittelwert der
+  beiden mittleren Preise je Run. Ohne Angebot bleibt es bei 0 ISK mit
+  Warnung, die Erfindungskosten haben weiter Vorrang.
+- Originale und Kosten aus eigener Erfindung der Regel 2 werden unverändert
+  in Regel 3 übernommen (gleicher Betrag, gleicher Bewertungszeitpunkt). So
+  wird ein Original, das inzwischen nicht mehr im Snapshot steht, nicht zur
+  Kopie, und eine Erfindungsschätzung behält ihre damaligen Preise.
+- Bei der Neubewertung behält ein Job, dessen Kopie inzwischen verbraucht
+  ist, die ME, die seine frühere Bewertung aus der Blaupause übernommen hatte,
+  statt auf die Hammer-Vorgabe zurückzufallen.
+- Die Spalte heißt in der Datenbank weiter `average_price_per_run`, das
+  Swift-Feld weiter `averagePricePerRun`; ab Regel 3 steht dort der Median.

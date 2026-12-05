@@ -11338,3 +11338,24 @@ Nicht geprüft: Hinweis „Mit den Materialien versenden“ in der App; formale 
   - `Scripts/check_planner_guide.py` (Selbsttest und Regel am Arbeitsbaum) ok, `plutil -lint` beider Sprachdateien ok, `git diff --check` der geänderten Dateien fehlerfrei.
 - **Nicht geprüft:** Sichtprüfung in der App (Baupläne ohne Button, Planer mit einem alten Entwurf aus Wissenschaftsaufträgen). Ob in den echten Daten Aufträge gespeichert sind, ist nicht ermittelt; produktive Daten wurden nicht gelesen.
 - **Offen:** Eigentümerabnahme der Punkte „Von Claude festgelegt“ im DECISIONS-Eintrag; Commit nur auf Auftrag.
+
+## 05.12.2026: Industrie – BPC-Kosten aus dem Median der Vertragsangebote
+
+- **Auftrag des Eigentümers (Screenshot der Produktionsübersicht):** Ein Gila kostet laut Übersicht rund 1,26 Mrd. ISK, das stimmt nicht. Auch die übrigen Produktionen prüfen; die Kosten sollen sich am Planer orientieren, sonst am Markt.
+- **Diagnose (Lesekopie der Datenbanken im Scratch-Ordner):** Material 160,7 Mio. und Installation 1,3 Mio. waren plausibel, die eingefrorenen BPC-Kosten aber 1.098 Mio. je Run. Sie waren der Mittelwert über 34 Einzel-BPC-Verträge, darunter eine 1-Run-Gila-Kopie für 36 Mrd. ISK (übrige 30–45 Mio.). Bei den anderen Produkten lag der Mittelwert höchstens rund 3,5-mal über dem Median (meist kleine Beträge), Material und Installation stimmten. ESI-Jobs sind mit keinem Planer-Plan verknüpft.
+- **Entscheid:** Median der Angebote statt Mittelwert; BPC-Kosten und Materialketten rückwirkend einmal neu bewerten. Details und Festlegungen in `Documentation/Consolidation/DECISIONS.md` (05.12.2026).
+- **Umsetzung:**
+  - `ProductionBlueprintCopyCostValuator.medianPricePerRun` ersetzt `averagePricePerRun` (ein Wert je Vertrag, gerade Anzahl: Mittel der beiden mittleren). Regelversion 2 → 3.
+  - `carriedOver`: Originale und Erfindungskosten der Regel 2 gehen unverändert in Regel 3 über; `RuntimeState.valueProductionStatisticsBlueprintCopies` bewertet nur den Rest neu.
+  - `ProductionJobValuator.ruleVersion` 4 → 5, damit die Eigenkostenketten mit den neuen BPC-Kosten neu gerechnet werden. `ProductionJobValuator.blueprintMaterialEfficiency` übernimmt bei einer inzwischen verbrauchten Kopie die ME der früheren Bewertung.
+  - Init-Vorgabe von `IndustryJobBlueprintCopyCost.ruleVersion` folgt der aktuellen Regel; Tooltip „BPC-Kosten“ der Statistik nennt den Median (beide Sprachen).
+  - Doku: PRODUCT.md, ARCHITECTURE.md, DECISIONS.md.
+  - Tests: Median gerade/ungerade, Gila-Fall mit Ausreißer, Vertrag zählt einmal, Übernahme der Regel-2-Kosten, ME-Übernahme.
+- **Erwartete Wirkung (aus der Lesekopie, aktueller Vertragsindex):** Gila 1.260 → rund 204 Mio. ISK je Stück; Mackinaw (4 Stück) 754,7 → 742,3 Mio.; übrige Jobs ändern sich um wenige Prozent. Die echten Werte entstehen erst bei der Neubewertung in der App mit den dann aktuellen Angeboten.
+- **Prüfung:**
+  - `swift test` grün: 1070 Core-Tests in 71 Suites, 253 App-Tests in 37 Suites, 66 XCTest-Fälle. Der erste Lauf fand den geänderten Tooltip-Schlüssel im Übersetzungstest `everyStatisticsTextIsTranslatedInBothLanguages`; der Test ist nachgezogen.
+  - `swift test --package-path Packages/EVEStaticDataKit` grün (13 Tests).
+  - `xcodebuild … test` (Debug, arm64, `CODE_SIGNING_ALLOWED=NO`) `TEST SUCCEEDED`, 1070 Tests in 71 Suites.
+  - `git diff --check` fehlerfrei, `plutil -lint` beider Sprachdateien ok. Keine Planer-Quelle geändert.
+- **Nicht geprüft:** Neubewertung mit echten Daten in der App (lädt die Preisverläufe aller Jobs erneut über ESI); bis sie durch ist, zeigen ausgelieferte Jobs „–“ bei Material und Prod.-kosten.
+- **Offen:** Eigentümerabnahme der Festlegungen im DECISIONS-Eintrag; Commit nur auf Auftrag.

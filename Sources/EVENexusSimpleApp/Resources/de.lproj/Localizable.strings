@@ -3796,7 +3796,7 @@
 "BPC costs" = "BPC-Kosten";
 "Jobs with a copy without any public contract offer, counted with 0 ISK: %lld" = "Jobs mit Kopie ohne öffentliches Vertragsangebot, mit 0 ISK angesetzt: %lld";
 "Only manufacturing jobs use blueprint copies." = "Nur Fertigungsjobs nutzen Blaupausenkopien.";
-"Jobs with a copy (or a blueprint no longer in the snapshots): expected cost per run of your own invention if you invent this blueprint, otherwise the average public contract price per run of single copies; × job runs. Originals cost nothing." = "Jobs mit Kopie (oder einer Blaupause, die nicht mehr in den Snapshots steht): erwartete Kosten je Run deiner eigenen Erfindung, wenn du diese Blaupause selbst erfindest, sonst Ø öffentlicher Vertragspreis je Run einzelner Kopien; × Job-Runs. Originale kosten nichts.";
+"Jobs with a copy (or a blueprint no longer in the snapshots): expected cost per run of your own invention if you invent this blueprint, otherwise the median public contract price per run of single copies; × job runs. Originals cost nothing." = "Jobs mit Kopie (oder einer Blaupause, die nicht mehr in den Snapshots steht): erwartete Kosten je Run deiner eigenen Erfindung, wenn du diese Blaupause selbst erfindest, sonst Median der öffentlichen Vertragspreise je Run einzelner Kopien; × Job-Runs. Originale kosten nichts.";
 "Unknown: the public contracts index is not complete and fresh yet." = "Unbekannt: Der Index der öffentlichen Verträge ist noch nicht vollständig und aktuell.";
 "Jobs without BPC costs: %lld" = "Jobs ohne BPC-Kosten: %lld";
 "Jobs with a copy but no public contract offer (counted with 0 ISK): %lld" = "Jobs mit Kopie ohne öffentliches Vertragsangebot (mit 0 ISK angesetzt): %lld";

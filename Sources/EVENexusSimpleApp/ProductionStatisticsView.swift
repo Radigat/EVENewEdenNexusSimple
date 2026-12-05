@@ -630,7 +630,7 @@ struct ProductionStatisticsView: View {
       )
     case .blueprintCopyCost:
       AppLocalization.text(
-        "Jobs with a copy (or a blueprint no longer in the snapshots): expected cost per run of your own invention if you invent this blueprint, otherwise the average public contract price per run of single copies; × job runs. Originals cost nothing."
+        "Jobs with a copy (or a blueprint no longer in the snapshots): expected cost per run of your own invention if you invent this blueprint, otherwise the median public contract price per run of single copies; × job runs. Originals cost nothing."
       )
     case .jobCost:
       AppLocalization.text("Installation fee plus facility tax of the jobs according to ESI.")

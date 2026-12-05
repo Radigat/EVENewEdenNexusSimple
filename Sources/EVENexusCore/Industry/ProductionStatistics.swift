@@ -872,11 +872,32 @@ public struct ProductionStatisticsComparator: SortComparator, Hashable, Sendable
 /// average up to the start day, both in the Main Hub's region. Without any
 /// trade in the window the price stays unknown.
 public enum ProductionJobValuator {
-  /// Rule 4 (28.11.2026): structure and rig bonus of the job's facility and
-  /// own production costs from all earlier own jobs; rule 3 used 30 days of
-  /// own jobs and no bonus, rule 2 lacked own costs, rule 1 used the daily
-  /// average. A valuation of an older rule is valued again once.
-  public static let ruleVersion = 4
+  /// Rule 5 (05.12.2026): own production costs with the blueprint copy costs
+  /// of rule 3 (contract median); rule 4 added the structure and rig bonus
+  /// of the job's facility and own costs from all earlier own jobs, rule 3
+  /// used 30 days of own jobs and no bonus, rule 2 lacked own costs, rule 1
+  /// used the daily average. A valuation of an older rule is valued again
+  /// once.
+  public static let ruleVersion = 5
+
+  /// ME of the job's blueprint item for a valuation: the character blueprint
+  /// snapshots first. A copy used up since is no longer there when the job
+  /// is valued again under a new rule, so the ME an earlier valuation took
+  /// from the item still counts (owner decision 05.12.2026). `nil` means the
+  /// ME preset of the planner hammer.
+  public static func blueprintMaterialEfficiency(
+    of record: IndustryJobHistoryRecord,
+    snapshots: [Int64: Int],
+    previous: IndustryJobValuation?
+  ) -> Int? {
+    if let blueprintID = record.blueprintID, let known = snapshots[blueprintID] {
+      return known
+    }
+    guard let previous, previous.jobID == record.jobID,
+      previous.materialEfficiencySource == .blueprint
+    else { return nil }
+    return previous.materialEfficiency
+  }
 
   /// Types whose daily prices the valuation of `record` needs; empty when the
   /// job cannot be valued (category, product or recipe unknown).
@@ -987,16 +1008,33 @@ public enum ProductionJobValuator {
 }
 
 /// Blueprint copy cost of one delivered manufacturing job (owner decisions
-/// 28.11.2026): a job with an original costs nothing; a job with a copy, or
-/// with a blueprint no longer found in the character snapshots (used-up
-/// copy), costs the average price per run of the attributable single-copy
-/// public contract offers of that blueprint × the job's runs; without any
-/// offer 0 ISK with a warning.
+/// 28.11.2026 and 05.12.2026): a job with an original costs nothing; a job
+/// with a copy, or with a blueprint no longer found in the character
+/// snapshots (used-up copy), costs the median price per run of the
+/// attributable single-copy public contract offers of that blueprint × the
+/// job's runs; without any offer 0 ISK with a warning.
 public enum ProductionBlueprintCopyCostValuator {
-  /// Rule 2 (28.11.2026): own invention first (expected cost per run), the
-  /// contract average otherwise; rule 1 used the contract average only. A
-  /// cost of an older rule is valued again once.
-  public static let ruleVersion = 2
+  /// Rule 3 (05.12.2026): the contract median instead of the mean, so a
+  /// single absurd offer (a 1-run Gila copy for 36 billion ISK) no longer
+  /// sets the cost; rule 2 put own invention first (expected cost per run),
+  /// rule 1 used the contract average only. A cost of an older rule is
+  /// valued again once.
+  public static let ruleVersion = 3
+
+  /// Rule 3 changed only the contract statistic. An original or an
+  /// own-invention cost of rule 2 therefore carries over unchanged with the
+  /// current rule version, so a new valuation never turns an original that
+  /// has left the snapshots since into a copy; `nil` for a cost that needs
+  /// a new valuation.
+  public static func carriedOver(
+    _ cost: IndustryJobBlueprintCopyCost
+  ) -> IndustryJobBlueprintCopyCost? {
+    guard cost.ruleVersion == 2, cost.source != .contracts else { return nil }
+    return IndustryJobBlueprintCopyCost(
+      jobID: cost.jobID, valuedAt: cost.valuedAt, kind: cost.kind,
+      averagePricePerRun: cost.averagePricePerRun, offerCount: cost.offerCount,
+      cost: cost.cost, source: cost.source, ruleVersion: ruleVersion)
+  }
 
   /// Expected cost of the characters' own invention: cost per run × job
   /// runs.
@@ -1032,23 +1070,30 @@ public enum ProductionBlueprintCopyCostValuator {
     return latest.mapValues(\.characterID)
   }
 
-  /// Average of contract price ÷ copy runs over the attributable single-copy
-  /// item-exchange offers; `nil` without one.
-  public static func averagePricePerRun(
+  /// Median of contract price ÷ copy runs over the attributable single-copy
+  /// item-exchange offers, one per contract; with an even count the mean of
+  /// the two middle prices. `nil` without an offer.
+  public static func medianPricePerRun(
     _ offers: [PublicContractSearchResult]
   ) -> (price: Double, count: Int)? {
-    let perRun = offers.compactMap { offer -> Double? in
+    var perContract: [Int64: Double] = [:]
+    for offer in offers {
       guard offer.isAttributableBlueprintOffer,
         offer.isBlueprintCopy == true,
         let runs = offer.runs, runs > 0,
         let price = offer.effectiveContractPrice
-      else { return nil }
+      else { continue }
       let value = price / Double(runs)
-      return value.isFinite && value > 0 ? value : nil
+      guard value.isFinite, value > 0 else { continue }
+      perContract[offer.contractID] = min(perContract[offer.contractID] ?? value, value)
     }
-    guard !perRun.isEmpty else { return nil }
-    let average = perRun.reduce(0, +) / Double(perRun.count)
-    return average.isFinite ? (average, perRun.count) : nil
+    let sorted = perContract.values.sorted()
+    guard !sorted.isEmpty else { return nil }
+    let middle = sorted.count / 2
+    let median =
+      sorted.count.isMultiple(of: 2)
+      ? (sorted[middle - 1] + sorted[middle]) / 2 : sorted[middle]
+    return median.isFinite ? (median, sorted.count) : nil
   }
 
   /// - Parameter blueprintKind: kind of the job's blueprint item in the
@@ -1065,16 +1110,16 @@ public enum ProductionBlueprintCopyCostValuator {
         averagePricePerRun: nil, offerCount: 0, cost: 0,
         source: .original, ruleVersion: ruleVersion)
     }
-    guard let average = averagePricePerRun(offers) else {
+    guard let median = medianPricePerRun(offers) else {
       return IndustryJobBlueprintCopyCost(
         jobID: record.jobID, valuedAt: valuedAt, kind: .copy,
         averagePricePerRun: nil, offerCount: 0, cost: 0,
         source: .contracts, ruleVersion: ruleVersion)
     }
-    let cost = average.price * Double(max(record.runs, 0))
+    let cost = median.price * Double(max(record.runs, 0))
     return IndustryJobBlueprintCopyCost(
       jobID: record.jobID, valuedAt: valuedAt, kind: .copy,
-      averagePricePerRun: average.price, offerCount: average.count,
+      averagePricePerRun: median.price, offerCount: median.count,
       cost: cost.isFinite ? cost : 0, source: .contracts, ruleVersion: ruleVersion)
   }
 }

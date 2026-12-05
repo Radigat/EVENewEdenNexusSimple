@@ -7795,8 +7795,9 @@ extension RuntimeState {
   /// Values the delivered manufacturing and reaction jobs that have no frozen
   /// valuation yet (owner decisions 28.11.2026): ESI daily averages of the
   /// Main Hub's region, ME of the job's blueprint item (`blueprintID` →
-  /// ME from the character blueprint snapshots), otherwise the ME preset of
-  /// the planner hammer, no structure or rig bonus. Jobs whose prices could
+  /// ME from the character blueprint snapshots, for a copy used up since the
+  /// ME of its earlier valuation), otherwise the ME preset of the planner
+  /// hammer, no structure or rig bonus. Jobs whose prices could
   /// not be loaded stay open and are valued on the next call.
   func valueProductionStatisticsJobs(
     regionID: Int64?,
@@ -7918,8 +7919,11 @@ extension RuntimeState {
       }
       let efficiency: Int
       let source: IndustryJobMaterialEfficiencySource
-      if let blueprintID = record.blueprintID,
-        let known = blueprintMaterialEfficiency[blueprintID]
+      // A copy used up since keeps the ME its earlier valuation took from it.
+      if let known = ProductionJobValuator.blueprintMaterialEfficiency(
+        of: record,
+        snapshots: blueprintMaterialEfficiency,
+        previous: productionStatisticsValuations[record.jobID])
       {
         efficiency = known
         source = .blueprint
@@ -7954,12 +7958,13 @@ extension RuntimeState {
   }
 
   /// Freezes the blueprint copy cost of delivered manufacturing jobs from the
-  /// local public contract index (owner decisions 28.11.2026): an original
-  /// costs nothing, a copy (or a blueprint no longer in the snapshots) the
-  /// average price per run of the attributable single-copy offers in the
-  /// contract region scope × job runs, without an offer 0 ISK with a warning.
-  /// It waits while the index is not ready or not complete and fresh; it
-  /// never starts ESI work.
+  /// local public contract index (owner decisions 28.11.2026 and
+  /// 05.12.2026): an original costs nothing, a copy (or a blueprint no longer
+  /// in the snapshots) the median price per run of the attributable
+  /// single-copy offers in the contract region scope × job runs, without an
+  /// offer 0 ISK with a warning. Originals and own-invention costs of rule 2
+  /// carry over unchanged. It waits while the index is not ready or not
+  /// complete and fresh; it never starts ESI work.
   func valueProductionStatisticsBlueprintCopies(
     blueprintKinds: [Int64: BlueprintCopyKind],
     blueprintEfficiencies: [Int64: (materialEfficiency: Int, timeEfficiency: Int)] = [:],
@@ -7973,16 +7978,22 @@ extension RuntimeState {
       productionStatisticsBlueprintCopyIssue = nil
       return
     }
+    let carried = pending.compactMap { record in
+      productionStatisticsBlueprintCopyCosts[record.jobID].flatMap(
+        ProductionBlueprintCopyCostValuator.carriedOver)
+    }
+    let carriedJobIDs = Set(carried.map(\.jobID))
     let computed = await computeBlueprintCopyCosts(
-      pending,
+      pending.filter { !carriedJobIDs.contains($0.jobID) },
       blueprintKinds: blueprintKinds,
       blueprintEfficiencies: blueprintEfficiencies,
       blueprintTypes: blueprintTypes,
       capabilities: capabilities)
-    if !computed.costs.isEmpty {
+    let costs = carried + computed.costs
+    if !costs.isEmpty {
       do {
         let store = try await openedIndustryJobHistoryStore()
-        try await store.recordBlueprintCopyCosts(computed.costs)
+        try await store.recordBlueprintCopyCosts(costs)
         productionStatisticsBlueprintCopyCosts = try await store.blueprintCopyCosts()
       } catch {
         productionStatisticsBlueprintCopyIssue =
@@ -8000,7 +8011,7 @@ extension RuntimeState {
   /// frozen for delivered jobs, in memory for running ones (P4). An original
   /// costs nothing, a copy the characters invent themselves the expected
   /// invention cost per run, any other copy (or a blueprint no longer in the
-  /// snapshots) the average price per run of the attributable single-copy
+  /// snapshots) the median price per run of the attributable single-copy
   /// offers in the contract region scope × job runs, without an offer 0 ISK
   /// with a warning. Contract prices wait while the index is not ready or not
   /// complete and fresh; the costs computed so far are returned with the

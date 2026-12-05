@@ -3546,8 +3546,10 @@ noch vom Eigentümer abgenommen. Die Eigentümerentscheide stehen in
   ausgelieferte Job wird einmal bewertet und die Bewertung dann eingefroren:
   - Materialmenge aus dem aktiven SDE mit der Rundungsregel des Planers, mit
     der ME der benutzten Blaupause (aus den Blueprint-Snapshots der
-    Charaktere über die Blueprint-ID des Jobs), sonst der ME-Vorgabe wie beim
-    Hammer; Reaktionen ohne ME. Dazu kommt der Struktur- und Rig-Bonus der in
+    Charaktere über die Blueprint-ID des Jobs; ist eine Kopie inzwischen
+    verbraucht, die ME, die eine frühere Bewertung desselben Jobs aus ihr
+    übernommen hat), sonst der ME-Vorgabe wie beim Hammer; Reaktionen ohne
+    ME. Dazu kommt der Struktur- und Rig-Bonus der in
     „Daten & Einstellungen“ konfigurierten Struktur, deren EVE-Struktur-ID die
     Anlage des Jobs ist: für Fertigung je Fertigungskategorie des Produkts, für
     Reaktionen der Reaktionsbonus, jeweils mit Sicherheitszone. Ohne passende
@@ -3559,7 +3561,8 @@ noch vom Eigentümer abgenommen. Die Eigentümerentscheide stehen in
     jeden Handel im Fenster bleibt der Preis unbekannt. Ein Tag mit nur wenigen
     gehandelten Stück verschiebt den Preis kaum.
   - Regelwechsel: Bewertungen früherer Regeln (Tagespreis, 30-Tage-Preis ohne
-    Eigenkosten, Eigenkosten nur aus 30 Tagen und ohne Boni) werden einmal mit
+    Eigenkosten, Eigenkosten nur aus 30 Tagen und ohne Boni, Eigenkosten mit
+    BPC-Kosten aus dem Vertragsmittelwert) werden einmal mit
     der aktuellen Regel neu berechnet, in der
     Reihenfolge der Fertigstellung, und dann wieder eingefroren; bis dahin
     zählen sie als „Jobs ohne Bewertung“.
@@ -3619,11 +3622,17 @@ noch vom Eigentümer abgenommen. Die Eigentümerentscheide stehen in
   Charakters und dem Decryptor, den ME/TE der benutzten Kopie verraten (bei
   verbrauchter Kopie die häufigste ME/TE deiner Kopien dieser Blaupause, sonst
   ohne Decryptor). Lässt sich das nicht berechnen, und bei allen anderen
-  Kopien gilt der Durchschnitt von Vertragspreis ÷ Runs über alle zuordenbaren öffentlichen
-  Verträge mit genau einer Kopie dieser Blaupause (im eingestellten
-  Regionsbereich der öffentlichen Verträge) × die Runs des Jobs. Gibt es kein
+  Kopien gilt der Median von Vertragspreis ÷ Runs über alle zuordenbaren
+  öffentlichen Verträge mit genau einer Kopie dieser Blaupause (im
+  eingestellten Regionsbereich der öffentlichen Verträge, jeder Vertrag
+  einmal, bei gerader Anzahl der Mittelwert der beiden mittleren Preise) ×
+  die Runs des Jobs (Eigentümerentscheid 05.12.2026). Ein einzelnes
+  absurdes Angebot verschiebt den Wert damit nicht mehr. Gibt es kein
   solches Angebot, gilt 0 ISK mit Warnsymbol in der Zelle und einer Warnung in
-  der Statuszeile. Jobs mit Original werden sofort ohne Index festgehalten. Ist
+  der Statuszeile. BPC-Kosten früherer Regeln werden einmal neu ermittelt;
+  Originale und Kosten aus eigener Erfindung werden dabei unverändert
+  übernommen, nur Vertragspreise folgen dem Median mit den Angeboten zum
+  Zeitpunkt der Neuermittlung. Jobs mit Original werden sofort ohne Index festgehalten. Ist
   der lokale Index der öffentlichen Verträge noch nicht vollständig und
   aktuell, wartet die Ermittlung für die übrigen Jobs (Hinweis; BPC-Kosten und
   Rohertrag der Fertigung bleiben bis dahin „–“). Grenze: Originale, die nur in

@@ -778,7 +778,9 @@ Production statistics (owner order 28.11.2026, PRODUCT.md section
   `TradeHubMarketService.dailyPriceHistory`, same requests and cache as
   `volumeHistory`); `ProductionBlueprintCopyCostValuator` costs a
   manufacturing job's blueprint copy from attributable single-copy public
-  contract offers (average price per run × job runs, 0 without an offer);
+  contract offers (median price per run, one per contract, × job runs, 0
+  without an offer; rule 3, `carriedOver` keeps originals and own-invention
+  costs of rule 2);
   rows sum job costs, material values, blueprint copy costs and gross profits
   as `ProductionStatisticsAmount`. `ProductionOwnCostResolver` derives own
   unit costs of self-produced materials from the frozen valuations, job costs
@@ -797,7 +799,9 @@ Production statistics (owner order 28.11.2026, PRODUCT.md section
   stock overview as a short-lived consumer and the ESI reference prices
   (`JitaMarketService.adjustedPriceSnapshot`). `valueProductionStatisticsJobs`
   values the open jobs in the Main Hub's region with the blueprint ME from the
-  character blueprint snapshots (else `PlannerBuildEfficiencyPreset`) and
+  character blueprint snapshots (for a used-up copy the ME of its earlier
+  valuation, `ProductionJobValuator.blueprintMaterialEfficiency`; else
+  `PlannerBuildEfficiencyPreset`) and
   freezes the result, in completion order with the own unit costs of the
   jobs valued before and the material multiplier of the configured structure
   matching the job's facility. `valueProductionStatisticsBlueprintCopies` runs first:

@@ -170,7 +170,7 @@ struct ProductionStatisticsViewTests {
       "Jobs waiting for the valuation or BPC costs of their own intermediate products: %lld",
       "Jobs with a copy without any public contract offer, counted with 0 ISK: %lld",
       "Only manufacturing jobs use blueprint copies.",
-      "Jobs with a copy (or a blueprint no longer in the snapshots): expected cost per run of your own invention if you invent this blueprint, otherwise the average public contract price per run of single copies; × job runs. Originals cost nothing.",
+      "Jobs with a copy (or a blueprint no longer in the snapshots): expected cost per run of your own invention if you invent this blueprint, otherwise the median public contract price per run of single copies; × job runs. Originals cost nothing.",
       "Unknown: the public contracts index is not complete and fresh yet.",
       "Jobs without BPC costs: %lld",
       "Jobs with a copy but no public contract offer (counted with 0 ISK): %lld",

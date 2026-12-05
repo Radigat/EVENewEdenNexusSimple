@@ -589,7 +589,7 @@ struct ProductionStatisticsTests {
   }
 
   @Test
-  func copyRunPriceAveragesOnlyAttributableSingleCopyOffers() {
+  func copyRunPriceIsTheMedianOfAttributableSingleCopyOffers() {
     let offers = [
       Self.offer(1, price: 1_000_000, runs: 10),
       Self.offer(2, price: 3_000_000, runs: 10),
@@ -600,10 +600,111 @@ struct ProductionStatisticsTests {
       Self.offer(5, price: 100, runs: 10, requestedLines: 1),
       Self.offer(6, price: nil, runs: 10),
     ]
-    let average = ProductionBlueprintCopyCostValuator.averagePricePerRun(offers)
-    #expect(average?.price == 200_000)
-    #expect(average?.count == 2)
-    #expect(ProductionBlueprintCopyCostValuator.averagePricePerRun([]) == nil)
+    // Even count: the mean of the two middle prices per run.
+    let median = ProductionBlueprintCopyCostValuator.medianPricePerRun(offers)
+    #expect(median?.price == 200_000)
+    #expect(median?.count == 2)
+    #expect(ProductionBlueprintCopyCostValuator.medianPricePerRun([]) == nil)
+    // Odd count: the middle price per run.
+    let odd = ProductionBlueprintCopyCostValuator.medianPricePerRun(
+      offers + [Self.offer(7, price: 5_000_000, runs: 2)])
+    #expect(odd?.price == 300_000)
+    #expect(odd?.count == 3)
+  }
+
+  @Test
+  func oneAbsurdCopyOfferNoLongerSetsTheCopyCost() {
+    // Owner report 05.12.2026: 33 Gila copies for 30–45 million ISK and one
+    // for 36 billion; the mean was 1.1 billion ISK per run.
+    var offers = (0..<33).map { index in
+      Self.offer(Int64(index + 1), price: Double(30_000_000 + index * 450_000), runs: 1)
+    }
+    offers.append(Self.offer(99, price: 36_000_000_000, runs: 1))
+    let median = ProductionBlueprintCopyCostValuator.medianPricePerRun(offers)
+    #expect(median?.count == 34)
+    #expect(median.map { $0.price > 30_000_000 && $0.price < 45_000_000 } == true)
+    let cost = ProductionBlueprintCopyCostValuator.cost(
+      record: Self.record(id: 7, runs: 1), blueprintKind: .copy, offers: offers,
+      valuedAt: Self.now)
+    #expect(cost.cost < 45_000_000)
+    #expect(cost.ruleVersion == 3)
+  }
+
+  @Test
+  func aContractCountsOnceInTheCopyMedian() {
+    // The same contract may come twice from the index; it counts once.
+    let offers = [
+      Self.offer(1, price: 1_000_000, runs: 1),
+      Self.offer(1, price: 1_000_000, runs: 1),
+      Self.offer(1, price: 1_000_000, runs: 1),
+      Self.offer(2, price: 9_000_000, runs: 1),
+    ]
+    let median = ProductionBlueprintCopyCostValuator.medianPricePerRun(offers)
+    #expect(median?.count == 2)
+    #expect(median?.price == 5_000_000)
+  }
+
+  @Test
+  func originalsAndInventionCostsCarryOverToTheMedianRule() {
+    func cost(
+      _ kind: IndustryJobBlueprintCopyCost.Kind,
+      _ source: IndustryJobBlueprintCopyCost.Source,
+      ruleVersion: Int
+    ) -> IndustryJobBlueprintCopyCost {
+      IndustryJobBlueprintCopyCost(
+        jobID: 7, valuedAt: Self.now.addingTimeInterval(-3 * Self.day), kind: kind,
+        averagePricePerRun: kind == .original ? nil : 30, offerCount: 0,
+        cost: kind == .original ? 0 : 120, source: source, ruleVersion: ruleVersion)
+    }
+    for old in [cost(.original, .original, ruleVersion: 2), cost(.copy, .invention, ruleVersion: 2)] {
+      let carried = ProductionBlueprintCopyCostValuator.carriedOver(old)
+      #expect(carried?.ruleVersion == ProductionBlueprintCopyCostValuator.ruleVersion)
+      #expect(carried?.kind == old.kind)
+      #expect(carried?.source == old.source)
+      #expect(carried?.cost == old.cost)
+      #expect(carried?.averagePricePerRun == old.averagePricePerRun)
+      #expect(carried?.valuedAt == old.valuedAt)
+    }
+    // Contract prices follow the median; older or current rules are not
+    // carried over.
+    #expect(ProductionBlueprintCopyCostValuator.carriedOver(
+      cost(.copy, .contracts, ruleVersion: 2)) == nil)
+    #expect(ProductionBlueprintCopyCostValuator.carriedOver(
+      cost(.original, .original, ruleVersion: 1)) == nil)
+    #expect(ProductionBlueprintCopyCostValuator.carriedOver(
+      cost(.copy, .invention, ruleVersion: 3)) == nil)
+  }
+
+  @Test
+  func aUsedUpCopyKeepsTheMaterialEfficiencyOfItsEarlierValuation() {
+    let record = Self.record(id: 7)
+    let blueprintID = record.blueprintID ?? 0
+    func previous(_ source: IndustryJobMaterialEfficiencySource, jobID: Int64 = 7)
+      -> IndustryJobValuation
+    {
+      IndustryJobValuation(
+        jobID: jobID, regionID: 10_000_002, valuedAt: Self.now, productUnitPrice: 1,
+        productPriceDay: Self.now, materialValue: 1, materialsWithoutPrice: 0,
+        materialEfficiency: 4, materialEfficiencySource: source, ruleVersion: 4)
+    }
+    // The snapshot comes first.
+    #expect(
+      ProductionJobValuator.blueprintMaterialEfficiency(
+        of: record, snapshots: [blueprintID: 7], previous: previous(.blueprint)) == 7)
+    // Without the item: the ME the earlier valuation took from it.
+    #expect(
+      ProductionJobValuator.blueprintMaterialEfficiency(
+        of: record, snapshots: [:], previous: previous(.blueprint)) == 4)
+    // A preset or another job's valuation is no known ME.
+    #expect(
+      ProductionJobValuator.blueprintMaterialEfficiency(
+        of: record, snapshots: [:], previous: previous(.preset)) == nil)
+    #expect(
+      ProductionJobValuator.blueprintMaterialEfficiency(
+        of: record, snapshots: [:], previous: previous(.blueprint, jobID: 8)) == nil)
+    #expect(
+      ProductionJobValuator.blueprintMaterialEfficiency(
+        of: record, snapshots: [:], previous: nil) == nil)
   }
 
   @Test

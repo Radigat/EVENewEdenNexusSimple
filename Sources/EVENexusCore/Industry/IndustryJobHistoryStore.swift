@@ -207,7 +207,8 @@ public struct IndustryJobBlueprintCopyCost: Equatable, Sendable {
   public enum Source: String, Hashable, Sendable {
     /// An original: no cost.
     case original
-    /// Average of the public contract offers (0 ISK without an offer).
+    /// Public contract offers: their median per run since rule 3, their
+    /// mean before (0 ISK without an offer).
     case contracts
     /// Expected cost of the characters' own invention (owner decision
     /// 28.11.2026).
@@ -217,14 +218,16 @@ public struct IndustryJobBlueprintCopyCost: Equatable, Sendable {
   public let jobID: Int64
   public let valuedAt: Date
   public let kind: Kind
-  /// Price per run (contract average or expected invention cost); `nil` for
+  /// Price per run: contract median (rule 3; the mean before) or expected
+  /// invention cost. Name and stored column predate the median. `nil` for
   /// an original or without offers.
   public let averagePricePerRun: Double?
   public let offerCount: Int
   /// Price per run × job runs; 0 for an original or without offers.
   public let cost: Double
   public let source: Source
-  /// 1 = contract average only, 2 = own invention first.
+  /// 1 = contract average only, 2 = own invention first, 3 = contract
+  /// median (05.12.2026).
   public let ruleVersion: Int
 
   public init(
@@ -235,7 +238,7 @@ public struct IndustryJobBlueprintCopyCost: Equatable, Sendable {
     offerCount: Int,
     cost: Double,
     source: Source? = nil,
-    ruleVersion: Int = 2
+    ruleVersion: Int = ProductionBlueprintCopyCostValuator.ruleVersion
   ) {
     self.jobID = jobID
     self.valuedAt = valuedAt
