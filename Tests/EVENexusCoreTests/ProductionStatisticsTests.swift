@@ -616,8 +616,11 @@ struct ProductionStatisticsTests {
   func oneAbsurdCopyOfferNoLongerSetsTheCopyCost() {
     // Owner report 05.12.2026: 33 Gila copies for 30–45 million ISK and one
     // for 36 billion; the mean was 1.1 billion ISK per run.
-    var offers = (0..<33).map { index in
-      Self.offer(Int64(index + 1), price: Double(30_000_000 + index * 450_000), runs: 1)
+    var offers: [PublicContractSearchResult] = []
+    for index in 0..<33 {
+      let contractID = Int64(index + 1)
+      let price = 30_000_000 + index * 450_000
+      offers.append(Self.offer(contractID, price: Double(price), runs: 1))
     }
     offers.append(Self.offer(99, price: 36_000_000_000, runs: 1))
     let median = ProductionBlueprintCopyCostValuator.medianPricePerRun(offers)

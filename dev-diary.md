@@ -11359,3 +11359,11 @@ Nicht geprüft: Hinweis „Mit den Materialien versenden“ in der App; formale 
   - `git diff --check` fehlerfrei, `plutil -lint` beider Sprachdateien ok. Keine Planer-Quelle geändert.
 - **Nicht geprüft:** Neubewertung mit echten Daten in der App (lädt die Preisverläufe aller Jobs erneut über ESI); bis sie durch ist, zeigen ausgelieferte Jobs „–“ bei Material und Prod.-kosten.
 - **Offen:** Eigentümerabnahme der Festlegungen im DECISIONS-Eintrag; Commit nur auf Auftrag.
+
+### Nachprüfung des Gila-Tests am 05.12.2026
+
+Swift 6.1.2 brach beim Kompilieren der 33 regulären Testangebote ab, weil die Typinferenz im `map`-Ausdruck zu lange dauerte. [GitHub-Actions-Lauf für 5460d16](https://github.com/Radigat/EVENewEdenNexusSimple/actions/runs/47546855047)
+
+Der Test baut die 34 Angebote einschließlich des Ausreißers jetzt in einer typisierten Liste auf. Eine Schleife berechnet Vertrags-ID und Preis einzeln. Die Eingaben und Erwartungen entsprechen denen des ersten Commits.
+
+Lokal mit Swift 6.4.2 bestanden das Hauptpaket, das separate EVEStaticDataKit und der native Xcode-Debug-Build samt Tests. Drei optionale Core-Tests und ein Kit-Test für reale SDE-Daten wurden übersprungen. GitHub Actions prüft den Folgecommit beim Push mit Swift 6.1.2.
