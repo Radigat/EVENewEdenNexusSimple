@@ -1394,7 +1394,8 @@ struct RuntimeFeatureStateTests {
     #expect(!ConsolidationArea.allCases.map(\.rawValue).contains("Reservierungen"))
     #expect(!ConsolidationArea.allCases.map(\.rawValue).contains("Einkauf"))
     #expect(!ConsolidationArea.allCases.map(\.rawValue).contains("Manuelle Lager"))
-    #expect(ConsolidationArea.allCases == [.science, .sales])
+    #expect(!ConsolidationArea.allCases.map(\.rawValue).contains("Wissenschaftsaufträge"))
+    #expect(ConsolidationArea.allCases == [.sales])
   }
 
   @Test

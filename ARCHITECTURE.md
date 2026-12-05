@@ -27,8 +27,9 @@ sind entfernt; der Planner hält Eingabe und Plan ausschließlich in
 (`priceProfiles` bleibt als Altdatenfeld im `ConsolidationWorkspace`); die lokale
 Sicherung/Wiederherstellung und der anonymisierte Diagnoseexport sind Teil der
 allgemeinen Einstellungen. Das
-verbleibende `ConsolidationWorkbenchView` dient nur den fachlich zugeordneten
-Dialogen für Wissenschaftsaufträge und Verkaufsbelege.
+verbleibende `ConsolidationWorkbenchView` dient nur noch dem Dialog Verkaufsbelege.
+Der Dialog für Wissenschaftsaufträge ist seit 05.12.2026 entfernt; `science` bleibt
+als Altdatenfeld im `ConsolidationWorkspace`, und der Planer liest es nicht mehr.
 Automatische Migrations- und SDE-Sicherungen bleiben im Kern und im
 App-Lebenszyklus unabhängig von diesen Bedienflächen aktiv.
 

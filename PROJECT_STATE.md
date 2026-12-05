@@ -8,7 +8,7 @@ Legacy-Projekte dienen ausschließlich als Quelle für die Konsolidierung.
 
 Die organisatorische Basis `182f1a9` ist um die freigegebenen vorhandenen Fachabläufe ergänzt:
 Preisprofile (seit 22.10.2026 entfernt), manuelle Lager/CSV (seit 30.10.2026 entfernt),
-konkrete Wissenschaftsaufträge, Kosten-/Verkaufsbelege und lokale Sicherung/Wiederherstellung.
+konkrete Wissenschaftsaufträge (seit 05.12.2026 entfernt), Kosten-/Verkaufsbelege und lokale Sicherung/Wiederherstellung.
 Die heutige Oberfläche und aktuelle Berechnungen bleiben Grundlage. V3 ergänzt die Datenhaltung;
 bestehende Modelle, Nummern, historische Werte und technische Kennungen werden erhalten.
 Fertigungsprojekte, Reservierungen sowie Einkaufsbudget und -fortschritt sind seit 19.10.2026 auf

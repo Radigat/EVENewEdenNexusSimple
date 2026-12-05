@@ -1896,3 +1896,36 @@ Von Claude festgelegt (zur Abnahme):
 - Der Dashboard-Link „Reaktionen öffnen“ öffnet Kaufanalysen → Reaktionen mit
   einmaligem Negativfilter; die gemerkte Unterseite gilt wie bei den anderen
   Reitern je Fenster.
+
+## 05.12.2026: Industrie – Wissenschaftsaufträge entfernt
+
+Anlass: Der Eigentümer hält den Button „Wissenschaftsaufträge“ in den
+Bauplänen für überflüssig (zwei Screenshots), weil er dort keine Aufträge
+dokumentiert und Wissenschaftsjobs ohnehin aus der ESI kommen. Befund im Code:
+Der Dialog war die einzige Stelle, an der Kopier-, Forschungs- und
+Inventionsaufträge angelegt und archiviert wurden. Jeder gespeicherte, nicht
+archivierte Auftrag floss in jede Planer-Rechnung ein: Bauplan-Versorgung,
+ME/TE, Kosten, reservierte Input-BPC-Runs und Wartezeiten im Zeitplan.
+
+Entscheid des Eigentümers (Rückfrage, empfohlene Variante):
+- Button, Dialog und Eingabemaske entfallen, und der Planer rechnet nicht mehr
+  mit gespeicherten Wissenschaftsaufträgen.
+- Vorhandene Datensätze bleiben unverändert als nicht mehr verwendete Altdaten
+  im Arbeitsdatenverbund und in Sicherungen, wie früher Projekte und
+  Preisprofile.
+
+Von Claude festgelegt (zur Abnahme):
+- Ein Planer-Entwurf von vor dem Entscheid kann noch Versorgung aus solchen
+  Aufträgen halten. Der Planer verwirft sie beim Öffnen samt der Bauplanwahl,
+  die sie gesetzt hatte; diese Baupläne wählt er wieder selbst. Erkennungsmerkmal
+  ist ein Versorgungsplan mit Wissenschaftsjobs, den nur der entfernte Dialog
+  erzeugte.
+- Mit der Einspeisung entfallen die Revisionsprüfung nach der Berechnung
+  („Wissenschaftsaufträge oder Ausgangsdaten wurden während der Berechnung
+  geändert“) und der ESI-Bestand, den der Planer nur für den Dialog an den
+  Controller meldete. Das Info-Panel nennt im Schritt „Aktiven Plan speichern“
+  deshalb nur noch, dass eine abgebrochene Berechnung den bisherigen Plan
+  behält.
+- Der Kern behält die Planung von Wissenschaftsjobs in Versorgungsplänen; sie
+  wird nur nicht mehr gespeist. Gespeicherte Pläne mit solchen Jobs zeigen ihre
+  damaligen Werte unverändert.

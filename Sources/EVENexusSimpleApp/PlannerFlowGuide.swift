@@ -231,7 +231,7 @@ enum PlannerFlowGuide {
       id: .savePlan, role: .automatic, column: .calculation,
       title: "Save active plan",
       explanation:
-        "Saves the result as the active plan. If science work changed meanwhile, the previous plan stays and a message appears."
+        "Saves the result as the active plan. A stopped calculation keeps the previous plan."
     ),
 
     PlannerFlowNode(

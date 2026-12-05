@@ -563,11 +563,6 @@ struct ContentView: View {
         .nexusCanvasBackground()
       }
     }
-    .toolbar {
-      if navigation.section == .blueprints {
-        Button("Wissenschaftsaufträge") { consolidationArea = .science }
-      }
-    }
     .sheet(item: $consolidationArea) { area in
       ConsolidationWorkbenchView(area: area)
         .marketStockHistoryHost()

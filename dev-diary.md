@@ -11300,3 +11300,22 @@ Nicht geprüft: Hinweis „Mit den Materialien versenden“ in der App; formale 
   - Isolierte Debug-App (nur SDE-Katalog, keine Charaktere, eigene Einstellungen): Seitenleiste „Klassisch“ zeigt 14 Einträge ohne „Reaktionen“, „Kaufanalysen“ an seinem Platz.
 - **Nicht geprüft:** Reiterwechsel zu „Reaktionen“, Suchfeld der Reaktionen unter der Reiterleiste, HUD-Stil und Dashboard-Link in der App. Die Klicks per PID kamen nicht an, und der Eigentümer spielte parallel; die Sichtprüfung wurde deshalb abgebrochen.
 - **Offen:** Sichtprüfung und Eigentümerabnahme; Commit nur auf Auftrag.
+
+## 05.12.2026: Industrie – Wissenschaftsaufträge entfernt
+
+- **Auftrag des Eigentümers (zwei Screenshots der Baupläne):** Der Button „Wissenschaftsaufträge“ ist überflüssig, Wissenschaftsjobs kommen aus der ESI. Rückfrage zum Umfang, weil gespeicherte Aufträge in die Planer-Rechnung einflossen; Entscheid „Button samt Funktion“, Details in `Documentation/Consolidation/DECISIONS.md` (05.12.2026).
+- **Umsetzung:**
+  - App: Toolbar-Button in `ContentView` entfernt, `ConsolidationScienceView.swift` gelöscht, `ConsolidationArea` kennt nur noch `.sales`. Der `ConsolidationController` führt keinen ESI-Bestand mehr (`esiStock`, `stockRevision`, `updateESIStock`), Vorschauen prüfen nur noch den SDE-Build.
+  - Planer (`PlaceholderViews.swift`): keine Einspeisung gespeicherter Aufträge mehr (`loadScienceSupply`, reservierte Input-BPC-Runs, ME/TE- und Kostenübernahme), keine Revisionsprüfung nach der Rechnung. Beim Öffnen verwirft `PlannerManualDecisions.removingLegacyScienceSupply` Versorgungspläne mit Wissenschaftsjobs aus dem Entwurf samt der Bauplanwahl, die sie gesetzt hatten. Hilfetext zur voraussichtlichen Auftragsdauer ohne Wissenschafts-Slots und -Wartezeiten.
+  - Kern: `ConsolidationScience.swift` und `ConsolidationWorkspace.scienceRunReservations()` entfernt; `science` und `SavedScienceJob` bleiben als dekodierbare Altdaten. Die Planung von Wissenschaftsjobs in Versorgungsplänen (`IndustryPlanner`) bleibt unverändert, wird aber nicht mehr gespeist.
+  - Info-Panel: Schritt „Aktiven Plan speichern“ in `PlannerFlowGuide.swift` und beiden `Localizable.strings` angepasst.
+  - Xcode-Projekt: Verweise auf die beiden gelöschten Dateien entfernt.
+  - Tests: Reservierungstest wird zum Altdaten-Roundtrip-Test, die zwei Tests des Versorgungsadapters entfallen, der Zeitplantest baut seinen Versorgungsplan selbst, neuer Test `draftDropsLegacyScienceSupplyAndItsBlueprintChoices`. Entfallen ist auch `changingStockInvalidatesPreview`, und `RuntimeFeatureStateTests` prüft `ConsolidationArea == [.sales]`.
+  - Doku: PRODUCT.md, ARCHITECTURE.md, PROJECT_STATE.md, FUNCTIONAL_CONSOLIDATION.md, FEATURE_COVERAGE.md, ACCEPTANCE.md, DECISIONS.md.
+- **Prüfung:**
+  - `swift test` (eigener Build-Ordner): 1066 Core-Tests in 71 Suites und 253 App-Tests in 37 Suites grün. Von 66 XCTest-Fällen schlug `AppTextSizeTests.testUnavailableViewMatchesTheSystemViewAtStandardSize` einmal fehl (Render-Vergleich 12419 statt 12431 Bytes), während parallel der Xcode-Build lief; die Einzelwiederholung der Suite war grün (11 Tests). Der Test ist von der Änderung nicht berührt.
+  - `swift test --package-path Packages/EVEStaticDataKit` grün (13 Tests).
+  - `xcodebuild … test` (Debug, arm64, `CODE_SIGNING_ALLOWED=NO`, eigener DerivedData-Ordner) `TEST SUCCEEDED`, 1066 Tests in 71 Suites.
+  - `Scripts/check_planner_guide.py` (Selbsttest und Regel am Arbeitsbaum) ok, `plutil -lint` beider Sprachdateien ok, `git diff --check` der geänderten Dateien fehlerfrei.
+- **Nicht geprüft:** Sichtprüfung in der App (Baupläne ohne Button, Planer mit einem alten Entwurf aus Wissenschaftsaufträgen). Ob in den echten Daten Aufträge gespeichert sind, ist nicht ermittelt; produktive Daten wurden nicht gelesen.
+- **Offen:** Eigentümerabnahme der Punkte „Von Claude festgelegt“ im DECISIONS-Eintrag; Commit nur auf Auftrag.

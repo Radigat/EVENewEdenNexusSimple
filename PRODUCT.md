@@ -12,8 +12,8 @@ Der Planner rechnet direkt: Produkt und Menge eintragen, berechnen. Grundlage si
 der bestehenden Schutzmengenberechnung und die Planner-Handeingabe. Eingabe, Handbestand und aktiver Plan
 werden im Planner-Entwurf gespeichert und beim Start wiederhergestellt. Fertigungsprojekte, Projektreservierungen
 sowie Einkaufsbudget und -fortschritt gibt es nicht. Manuelle Lager samt CSV-Import gibt es nicht; das Lager
-zeigt ausschließlich synchronisierte Bestände. Blueprints öffnet **Wissenschaftsaufträge** und das
-Planer-Archiv der Produktionsübersicht **Verkaufsbelege**. Die früheren gemeinsamen Einstiege **Projekte & Einkauf**
+zeigt ausschließlich synchronisierte Bestände. Das Planer-Archiv der Produktionsübersicht öffnet
+**Verkaufsbelege**; Baupläne haben keinen eigenen Dialog. Die früheren gemeinsamen Einstiege **Projekte & Einkauf**
 und **Preisprofile & Sicherung** samt Projektverwaltungsdialog sind entfernt; Sicherung,
 Wiederherstellung und Diagnose liegen in **Daten & Einstellungen → Allgemein**. Manuelle
 Preisprofile gibt es nicht mehr. Alle Arbeitsbereiche verwenden denselben lokalen
@@ -21,9 +21,11 @@ Datenbestand. Früher gespeicherte Projekt-, Reservierungs-, Einkaufs-, Preispro
 samt Importberichten und Warnschwellen bleiben
 als nicht mehr verwendete Altdaten unverändert erhalten ([Entscheidung](Documentation/Consolidation/DECISIONS.md)).
 
-Copying, ME-/TE-Forschung und Invention sind global gespeicherte Wissenschaftsaufträge; jeder nicht
-archivierte Auftrag liefert konkrete Versorgung und übernimmt deren Effizienzen, Kosten und
-vorgeschaltete Zeiten in die aktuelle Fertigung.
+Wissenschaftsaufträge (Copying, ME-/TE-Forschung, Invention) gibt es seit dem Eigentümerentscheid vom
+05.12.2026 nicht mehr: Wissenschaftsjobs kommen aus der ESI, und der Planer rechnet nicht mit gespeicherten
+Aufträgen. Früher gespeicherte Aufträge bleiben als unveränderte, nicht mehr verwendete Altdaten in
+Datenbank und Sicherung. Hielt ein Planer-Entwurf noch ihre Versorgung, verwirft der Planer sie beim
+Öffnen samt der davon gesetzten Bauplanwahl und wählt diese Baupläne wieder selbst.
 Verkaufsbelege (Planer-Archiv der Produktionsübersicht) erkennt Verkäufe in den gespeicherten Wallet-Daten aller
 Charaktere und ordnet sie mit einem Klick einer Produktion zu; ohne Bestätigung ändert sich nichts.
 
@@ -391,7 +393,7 @@ Auswahlergebnissen, im Kopf des Verlaufs selbst und bei Namen ohne aufgelöste
 Type-ID. Bisher reine Namenszeilen mit bekannter Type-ID zeigen deshalb jetzt
 auch Bild und Symbol: Planer-Materialtabelle, Rentabilität, Allianzverkauf,
 Verkaufsübersicht und Produktkosten, Jobplan, Logistikfracht, Jump-Freighter-
-Hull, Isotope und Capital-Selbstsprünge, Formelversand, Wissenschaftsaufträge
+Hull, Isotope und Capital-Selbstsprünge, Formelversand
 und die Jump-Freighter-Hull in den Logistik-Einstellungen. Reaktionskarten
 zeigen das Symbol neben dem Namen im Kartenkopf, ohne die Karte aufzuklappen.
 Ohne aufgelöste Type-ID bleiben die Skill-Zeilen der Jump-Planung und die
@@ -1920,8 +1922,8 @@ Materials. Außerhalb des Planers ist sie eine Empfehlungsgrundlage.
   das rechnerische Optimum.
 - **Manuelle Eingriffe:** Nur eine Wahl von Hand (Bauen, Kaufen, Lager, Blueprint-
   Quelle) wird im Entwurf gespeichert und bleibt bei jedem Neurechnen. „Manuelle
-  Eingriffe zurücksetzen“ gibt sie frei; Übergaben aus anderen Bereichen und
-  Wissenschaftsaufträge bleiben konkret gebunden.
+  Eingriffe zurücksetzen“ gibt sie frei; Übergaben aus anderen Bereichen
+  bleiben konkret gebunden.
 - **Reaktionsformeln** (Eigentümerentscheidung 31.10.2026): Eine eigene Formel am
   Produktionsort oder am Main Hub kostet nichts weiter; vom Main Hub geht sie mit den
   Materialien zur Anlage. Die EVE-Einkaufsliste nennt sie unter „Mit den Materialien
@@ -2549,10 +2551,9 @@ Sind an einem Standort Charaktere festgelegt, laufen seine Aufträge im Zeitplan
 **Auftragsdauer und Industrie-Charaktere.** Der Planner weist zwei Zeiten aus:
 Der **Gesamte Auftragszeitaufwand** addiert die Dauer aller Aufträge. Die
 **Voraussichtliche Auftragsdauer** teilt die Aufträge zunächst auf und verteilt
-dann alle Teilaufträge gleichzeitig auf die verfügbaren Fertigungs-, Reaktions-
-und Wissenschafts-Slots (Kopieren, Forschung, Invention). Reaktionen,
-Forschung und Fertigung von Teilen mit gekauften oder gelagerten Materialien
-laufen damit parallel ab Planbeginn.
+dann alle Teilaufträge gleichzeitig auf die verfügbaren Fertigungs- und
+Reaktions-Slots. Reaktionen und Fertigung von Teilen mit gekauften oder
+gelagerten Materialien laufen damit parallel ab Planbeginn.
 
 Aufteilung (Industrieeinstellungen → **Job Mode, Slots & Account**):
 
@@ -2585,7 +2586,6 @@ Aufteilung (Industrieeinstellungen → **Job Mode, Slots & Account**):
   (Standard 100 Runs, etwa 5–6 Tage). Ein Rest verlängert die Stapel
   gleichmäßig, statt einen kurzen Stapel zu erzeugen (250 Runs → 2 × 125,
   120 Runs → 1 × 120). Mit 0 Runs gilt auch für Reaktionen das Tage-Fenster.
-- **Wissenschaftsaufträge** werden nicht geteilt.
 - Runs werden gleichmäßig verteilt, frühere Teile erhalten die Zusatz-Runs; je
   Auftrag höchstens 500 Teile.
 - Aufträge, die an eine ausgewählte BPO oder BPC gebunden sind, bleiben ganz.
@@ -2608,9 +2608,7 @@ Abhängigkeiten: EVE verbraucht Materialien beim Start. Ein Teilauftrag wartet
 deshalb nur auf seinen **Anteil** an im Plan selbst hergestellten Vorprodukten:
 Ein Teil, der den Anteil f der Runs seines Produkts abschließt, wartet auf die
 Teile des Vorprodukts bis zum Anteil f von dessen Runs. Sobald die ersten
-Reaktionsstapel fertig sind, kann so die erste Komponente beginnen. Jeder Teil
-eines mit Kopie, Forschung oder Invention versorgten Fertigungsauftrags wartet
-auf diese Wissenschaftsaufträge, die untereinander in ihrer Reihenfolge laufen.
+Reaktionsstapel fertig sind, kann so die erste Komponente beginnen.
 Gekaufte und gelagerte Materialien sowie vorhandene oder gekaufte BPCs stehen
 sofort bereit. Vergeben wird deterministisch nach frühestmöglichem Start, dann
 nach längstem verbleibendem kritischem Pfad.

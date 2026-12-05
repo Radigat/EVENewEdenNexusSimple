@@ -193,10 +193,11 @@ public struct ConsolidationImportReport: Codable, Identifiable, Sendable {
   public var outcomes: [String]
 }
 
+/// Legacy, read-only (see `ConsolidationWorkspace.science`).
 public struct SavedScienceJob: Codable, Identifiable, Sendable {
   public var id = UUID()
   public var archived = false
-  /// Legacy project assignment; science jobs are global since 2026-10-19 and new jobs store nil.
+  /// Legacy project assignment; science jobs were global from 2026-10-19 until their removal.
   public var projectID: UUID?
   public var blueprintTypeID: Int64
   public var name: String
@@ -242,6 +243,8 @@ public struct ConsolidationWorkspace: Codable, Sendable {
   public var evidence: [ProductionSaleEvidence] = []
   public var sales: [ProductionSaleAllocation] = []
   public var costs: [ImmutableProductionCost] = []
+  /// Legacy, read-only: science jobs were removed on 2026-12-05 because science work comes from
+  /// ESI; no calculation reads them. Stored values are decoded and re-encoded unchanged.
   public var science: [SavedScienceJob] = []
   /// Legacy, read-only (see `warehouses`).
   public var imports: [ConsolidationImportReport] = []
@@ -329,16 +332,6 @@ public struct ConsolidationWorkspace: Codable, Sendable {
     }
     evidence.removeAll { $0.id == id }
   }
-  public func scienceRunReservations() -> [BlueprintRunReservation] {
-    science.compactMap { saved in
-      guard !saved.archived, case .invention(let job) = saved.job,
-        case .ownedBPC(let itemID) = job.inputBPC
-      else { return nil }
-      return BlueprintRunReservation(
-        planID: saved.id, blueprintItemID: itemID, runs: job.confidenceInputBPCRuns)
-    }
-  }
-
   public func validate() throws {
     // Legacy project, reservation, purchase, price profile and manual warehouse records are kept as
     // stored and not validated.

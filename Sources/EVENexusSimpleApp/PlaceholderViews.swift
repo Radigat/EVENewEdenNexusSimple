@@ -483,10 +483,6 @@ struct PlannerView: View {
       }
     }
     .navigationTitle(AppLocalization.text("Planner"))
-    .onChange(of: consolidation.workspace.science.map { "\($0.id):\($0.archived)" }) {
-      loadScienceSupply()
-    }
-
     .onAppear {
       if !usesStock {
         runtime.warehouseStockEnabled = false
@@ -1505,7 +1501,7 @@ struct PlannerView: View {
         value: plan.estimatedMakespanSeconds.map(formatJobDuration)
           ?? AppLocalization.text("Unavailable"),
         explanation: AppLocalization.text(
-          "Estimated elapsed time splits jobs by the configured day window (manufacturing) and reaction batch size, then distributes all pieces across the available manufacturing, reaction and science slots at the same time. A piece starts as soon as its share of produced inputs and its blueprint copy, research or invention jobs are finished; bought and warehouse materials are available immediately. Enabled industry characters provide the slots (skill maximum or configured limit); without enabled characters the manual slot counts apply."
+          "Estimated elapsed time splits jobs by the configured day window (manufacturing) and reaction batch size, then distributes all pieces across the available manufacturing and reaction slots at the same time. A piece starts as soon as its share of produced inputs is finished; bought and warehouse materials are available immediately. Enabled industry characters provide the slots (skill maximum or configured limit); without enabled characters the manual slot counts apply."
         ),
         highlightsValue: true
       )
@@ -5748,23 +5744,28 @@ struct PlannerView: View {
       allianceInput = fromPlan
     }
     fillAllianceFields(from: allianceInput)
-    if let stored = try? modelContext.appSettingValue(
-      for: AppSettingKey.plannerManualDecisionsDraft
-    ), let manual = try? JSONDecoder().decode(
-      PlannerManualDecisions.self,
-      from: Data(stored.utf8)
-    ) {
-      procurementPreferences = manual.procurement
-      blueprintActions = manual.blueprintActions.compactMapValues(
-        ProductionTreeBlueprintAction.init(rawValue:)
-      )
-      preferredBlueprintSources = manual.blueprintSources
-    }
-    let savedSupplyPlans =
+    // A draft from before 05.12.2026 may still hold science job supply; it is
+    // dropped together with the Blueprint choices it set.
+    let storedManual =
+      (try? modelContext.appSettingValue(
+        for: AppSettingKey.plannerManualDecisionsDraft
+      )).flatMap {
+        try? JSONDecoder().decode(PlannerManualDecisions.self, from: Data($0.utf8))
+      }
+    let (savedSupplyPlans, restoredManual) = PlannerManualDecisions.removingLegacyScienceSupply(
       (try? JSONDecoder().decode(
         [BlueprintSupplyPlan].self,
         from: blueprintSupplyDraftData
-      )) ?? []
+      )) ?? [],
+      decisions: storedManual ?? PlannerManualDecisions()
+    )
+    if storedManual != nil {
+      procurementPreferences = restoredManual.procurement
+      blueprintActions = restoredManual.blueprintActions.compactMapValues(
+        ProductionTreeBlueprintAction.init(rawValue:)
+      )
+      preferredBlueprintSources = restoredManual.blueprintSources
+    }
     handedOffBlueprintSupplyPlans = Dictionary(
       uniqueKeysWithValues: savedSupplyPlans.map { ($0.blueprintTypeID, $0) }
     )
@@ -5780,30 +5781,6 @@ struct PlannerView: View {
         )
       }
     }
-    loadScienceSupply()
-  }
-
-  /// Science jobs are global: every non-archived job with a concrete blueprint supply feeds the
-  /// planner in addition to the planner's own supply draft.
-  private func loadScienceSupply() {
-    let science = consolidation.workspace.science
-    let archived = Set(science.filter(\.archived).compactMap(\.supplyPlan?.id))
-    let active = science.filter { !$0.archived }.compactMap(\.supplyPlan)
-    let before = handedOffBlueprintSupplyPlans.count
-    handedOffBlueprintSupplyPlans = handedOffBlueprintSupplyPlans.filter {
-      !archived.contains($0.value.id)
-    }
-    guard !active.isEmpty || handedOffBlueprintSupplyPlans.count != before else { return }
-    for plan in active {
-      handedOffBlueprintSupplyPlans[plan.blueprintTypeID] = plan
-      if let job = plan.manufacturingJobs.first {
-        blueprintEfficiencies[plan.productTypeID] = IndustryProductionEfficiency(materialEfficiency: job.allocation.materialEfficiency, timeEfficiency: job.allocation.timeEfficiency)
-        blueprintActions[plan.blueprintTypeID] = plannerAction(for: job.allocation.source)
-        preferredBlueprintSources[plan.blueprintTypeID] = plan.manufacturingJobs.map(\.allocation.source)
-      }
-    }
-    handedOffBlueprintSnapshotIDs = Array(Set(handedOffBlueprintSupplyPlans.values.flatMap(\.sourceSnapshotIDs))).sorted { $0.uuidString < $1.uuidString }
-    blueprintSelectionNeedsRecalculation = true
   }
 
   private func appendPlannerInputLine(_ line: String) {
@@ -6307,10 +6284,6 @@ struct PlannerView: View {
     for step: PlannerBlueprintStep,
     action: ProductionTreeBlueprintAction
   ) -> IndustryProductionEfficiency? {
-    if let supply = handedOffBlueprintSupplyPlans[step.blueprint.blueprintTypeID], !supply.scienceJobs.isEmpty,
-      let job = supply.manufacturingJobs.first {
-      return IndustryProductionEfficiency(materialEfficiency: job.allocation.materialEfficiency, timeEfficiency: job.allocation.timeEfficiency)
-    }
     if let owned = selectedPlannerOwnedEfficiencyOption(
       for: step,
       action: action
@@ -6968,7 +6941,6 @@ struct PlannerView: View {
     stockTargets: [Int64: Int64],
     availableStockOverride: [Int64: Int64]?,
     minimumBlueprintRuns: [Int64: Int],
-    existingBlueprintReservations: [BlueprintRunReservation],
     capabilities: [CharacterCapabilitySnapshot],
     session: PlannerClickDataCache? = nil
   ) async -> PlannerBlueprintBasis? {
@@ -6991,7 +6963,6 @@ struct PlannerView: View {
         warehouseHasSnapshot: warehouseHasSnapshot,
         stockTargets: stockTargets,
         existingReservations: [],
-        existingBlueprintReservations: existingBlueprintReservations,
         procurementPreferences: preferences,
         blueprintInventories: inventories,
         blueprintActions: actions,
@@ -7072,11 +7043,6 @@ struct PlannerView: View {
       from: resolvedTree,
       contractSupplyPlans: supplyPlans
     )
-    for (type, supplied) in supplyPlans where !supplied.scienceJobs.isEmpty {
-      if let cost = supplied.batchAllocationCost {
-        allocations[type] = IndustryBlueprintCostAllocation(blueprintTypeID: type, productName: supplied.productName, kind: supplied.manufacturingJobs.first?.allocation.source.isOriginal == true ? .bpo : .bpc, amount: cost, source: "Konkreter Wissenschaftsauftrag")
-      }
-    }
     allocations = await valuingOwnedBPCs(
       allocations,
       supplyPlans: supplyPlans,
@@ -7142,7 +7108,6 @@ struct PlannerView: View {
     let requestedLogisticsChargeMode = logisticsChargeMode
     let authorizationPayloads = storedCharacters.map(\.authorizationSnapshot)
     let capabilityPayloads = storedCharacters.compactMap(\.capabilitySnapshot)
-    consolidation.updateESIStock(assetWarehouse.availability(targetQuantities: targetQuantities).allocatableQuantities, known: !assetWarehouse.snapshotIDs.isEmpty && assetWarehouse.stockRelevantSourceStates.allSatisfy { $0 == .fresh })
     let plannerInput = input
     let plannerManualStockInput = PlannerStockUse.manualStockInput(
       manualStockInput,
@@ -7155,9 +7120,7 @@ struct PlannerView: View {
       runtime.warehouseStockEnabled
       ? targets : plannerWarehouse.factualQuantities
     persistDraft()
-    let workspaceRevision = consolidation.workspace.revision
     let previousPlan = runtime.plan
-    let scienceReservations = consolidation.workspace.scienceRunReservations()
     let preparedInputs = await Task.detached(priority: .userInitiated) {
       let authorizations = authorizationPayloads.compactMap {
         try? JSONDecoder().decode(
@@ -7213,7 +7176,6 @@ struct PlannerView: View {
           calculatesWithoutStock: request.calculatesWithoutStock
         ),
         minimumBlueprintRuns: request.minimumBlueprintRuns,
-        existingBlueprintReservations: scienceReservations,
         capabilities: preparedInputs.1,
         session: session
       )
@@ -7276,25 +7238,13 @@ struct PlannerView: View {
     guard case .completed(let plan) = await pipeline.run(startingFrom: previousPlan)
     else { return }
     runtime.plan = plan
-    await finishPlanCalculation(
-      requestedKey: requestedKey,
-      workspaceRevision: workspaceRevision,
-      previousPlan: previousPlan,
-      keepsStep: keepsStep
-    )
+    await finishPlanCalculation(requestedKey: requestedKey, keepsStep: keepsStep)
   }
 
   private func finishPlanCalculation(
     requestedKey: PlannerAutomaticCalculationKey,
-    workspaceRevision: Int64,
-    previousPlan: IndustryPlanSnapshot?,
     keepsStep: Bool
   ) async {
-    guard workspaceRevision == consolidation.workspace.revision else {
-      persistenceError = "Wissenschaftsaufträge oder Ausgangsdaten wurden während der Berechnung geändert. Bitte erneut berechnen."
-      runtime.plan = previousPlan
-      return
-    }
     guard runtime.errorMessage == nil, let plan = runtime.plan else { return }
     blueprintSelectionNeedsRecalculation = false
     calculationPhase = .saving
@@ -7919,7 +7869,6 @@ struct PlannerView: View {
     guard !Task.isCancelled else { return }
     assetWarehouse = productionWarehouse.warehouse
     warehouseFactualQuantities = productionWarehouse.factualQuantities
-    consolidation.updateESIStock(assetWarehouse.availability(targetQuantities: targetQuantities).allocatableQuantities, known: !assetWarehouse.snapshotIDs.isEmpty && assetWarehouse.stockRelevantSourceStates.allSatisfy { $0 == .fresh })
   }
 }
 

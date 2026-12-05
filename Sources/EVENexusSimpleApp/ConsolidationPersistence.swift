@@ -34,10 +34,6 @@ final class ConsolidationController: ObservableObject {
   @Published private(set) var workspace = ConsolidationWorkspace()
   @Published var error: String?
   @Published var preview: ConsolidationPreview?
-  @Published var esiStock: [Int64: Int64] = [:]
-  @Published var stockRevision = UUID()
-  @Published private(set) var esiAvailable = false
-  private var previewStockRevision: UUID?
   private var previewCatalogBuild: Int?
   private var context: ModelContext?
 
@@ -87,7 +83,6 @@ final class ConsolidationController: ObservableObject {
     do {
       try refresh()
       preview = try ConsolidationPreview(base: workspace, summary: summary, change: change)
-      previewStockRevision = stockRevision
       previewCatalogBuild = catalogBuild
       error = nil
     } catch {
@@ -97,8 +92,7 @@ final class ConsolidationController: ObservableObject {
   }
   func confirm(catalogBuild: Int?) {
     do {
-      guard let preview, previewStockRevision == stockRevision,
-        previewCatalogBuild == nil || previewCatalogBuild == catalogBuild
+      guard let preview, previewCatalogBuild == nil || previewCatalogBuild == catalogBuild
       else { throw ConsolidationError.stalePreview }
       try commit(preview)
       self.preview = nil
@@ -233,12 +227,5 @@ final class ConsolidationController: ObservableObject {
   }
   func discardUnassignedReceipt(_ id: String) throws {
     try edit { try $0.removeUnassignedEvidence(id: id) }
-  }
-  func updateESIStock(_ stock: [Int64: Int64], known: Bool = true) {
-    if stock != esiStock || known != esiAvailable {
-      esiStock = stock
-      esiAvailable = known
-      stockRevision = UUID()
-    }
   }
 }

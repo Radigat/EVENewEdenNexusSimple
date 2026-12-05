@@ -2578,7 +2578,7 @@
 "Applies the recommendations and calculates again until the choice is stable, at most five passes. Manual choices stay locked." = "Applies the recommendations and calculates again until the choice is stable, at most five passes. Manual choices stay locked.";
 "Control pass" = "Control pass";
 "Save active plan" = "Save active plan";
-"Saves the result as the active plan. If science work changed meanwhile, the previous plan stays and a message appears." = "Saves the result as the active plan. If science work changed meanwhile, the previous plan stays and a message appears.";
+"Saves the result as the active plan. A stopped calculation keeps the previous plan." = "Saves the result as the active plan. A stopped calculation keeps the previous plan.";
 "Production route" = "Production route";
 "Shows what is built, bought or taken from stock." = "Shows what is built, bought or taken from stock.";
 "Finance overview" = "Finance overview";

@@ -33,7 +33,7 @@ struct ConsolidationTests {
     #expect(again.reservations.first?.remaining == 5)
     #expect(again.purchases.first?.planned == 3)
   }
-  @Test func scienceRunReservationsAreGlobalAndSkipArchivedJobs() throws {
+  @Test func legacyScienceJobsRoundTripUnchanged() throws {
     let activity = BlueprintScienceActivityDefinition(
       kind: .invention, durationSeconds: 1_000, materials: [],
       products: [BlueprintProduct(typeID: 200, quantity: 10, probability: 0.4)],
@@ -58,9 +58,12 @@ struct ConsolidationTests {
     var archived = job(legacyProject: nil)
     archived.archived = true
     w.science = [global, legacy, archived]
-    let reservations = w.scienceRunReservations()
-    #expect(Set(reservations.map(\.planID)) == [global.id, legacy.id])
-    #expect(reservations.allSatisfy { $0.blueprintItemID == 88 })
+    let again = try JSONDecoder().decode(
+      ConsolidationWorkspace.self, from: try JSONEncoder().encode(w))
+    try again.validate()
+    #expect(again.science.map(\.id) == [global.id, legacy.id, archived.id])
+    #expect(again.science.map(\.archived) == [false, false, true])
+    #expect(again.science[1].projectID == legacy.projectID)
   }
   @Test func legacyManualWarehouseDataRoundTripsUnchanged() throws {
     // Payload shape written before manual warehouses were removed (2026-10-30).
@@ -201,35 +204,6 @@ struct ConsolidationTests {
     #expect(throws: ConsolidationError.overflow) { try ConsolidationWorkspace.add(Int64.max, 1) }
   }
 
-  @Test func copyingSupplyUsesConcreteRunsAndKeepsExistingMath() throws {
-    let source = SourceIdentity(provider: "fixture", version: "1")
-    let activity = BlueprintScienceActivityDefinition(
-      kind: .copying, durationSeconds: 10, materials: [], products: [], requiredSkills: [],
-      source: source)
-    let copy = try BlueprintSciencePlanner.copyPlan(
-      sourceBPO: .ownedBPO(itemID: 99), blueprintTypeID: 100,
-      activity: activity, copyCount: 2, runsPerCopy: 5, maximumRunsPerCopy: 10,
-      materialEfficiency: 10, timeEfficiency: 20, installationCost: 10)
-    let recipe = BlueprintDefinition(
-      blueprintTypeID: 100, productTypeID: 101, maxProductionLimit: 10,
-      activity: BlueprintActivityDefinition(
-        kind: .manufacturing, durationSeconds: 10, materials: [],
-        products: [BlueprintProduct(typeID: 101, quantity: 2, probability: nil)]), source: source)
-    let supply = try ConsolidationScience.supply(
-      job: .copying(copy), definition: recipe, requiredRuns: 7, name: "Product", ownerID: 1,
-      ownerName: "Character", locationID: 2, materialCost: 4, sourceIDs: [source.snapshotID])
-    #expect(copy.durationSeconds == 100)
-    #expect(supply.batchAllocationCost == 14)
-    #expect(supply.manufacturingJobs[0].outputQuantity == 14)
-    #expect(supply.manufacturingJobs[0].allocation.remainingRuns == 3)
-    #expect(supply.manufacturingJobs[0].allocation.materialEfficiency == 10)
-    #expect(throws: (any Error).self) {
-      try ConsolidationScience.supply(
-        job: .copying(copy), definition: recipe,
-        requiredRuns: 11, name: "Product", ownerID: 1, ownerName: "Character", locationID: 2,
-        materialCost: 4, sourceIDs: [])
-    }
-  }
   @Test func journalTotalsDistributeRemainderWithoutInventingUnitPrices() throws {
     var w = try workspace()
     let row = UUID()
@@ -253,26 +227,6 @@ struct ConsolidationTests {
       try w.allocateSale(rowID: row, evidenceID: "1:journal:2", quantity: 1, switchToEvidence: true)
     }
   }
-  @Test func researchSuppliesFutureEfficiencyAndRetainsOriginalIdentity() throws {
-    let source = SourceIdentity(provider: "fixture", version: "1")
-    let recipe = BlueprintDefinition(
-      blueprintTypeID: 100, productTypeID: 101, maxProductionLimit: 10,
-      activity: BlueprintActivityDefinition(
-        kind: .manufacturing, durationSeconds: 10, materials: [],
-        products: [BlueprintProduct(typeID: 101, quantity: 1, probability: nil)]), source: source)
-    let research = BlueprintResearchPlan(
-      sourceBPO: .ownedBPO(itemID: 99), blueprintTypeID: 100,
-      activity: .timeEfficiency, currentLevel: 2, targetLevel: 5, materials: [],
-      durationSeconds: 500, installationCost: 10)
-    let supply = try ConsolidationScience.supply(
-      job: .research(research), definition: recipe, requiredRuns: 4,
-      name: "Product", ownerID: 1, ownerName: "Owner", locationID: 2, materialCost: 0,
-      sourceIDs: [], originalME: 3, originalTE: 4)
-    #expect(supply.manufacturingJobs[0].allocation.source == .ownedBPO(itemID: 99))
-    #expect(supply.manufacturingJobs[0].allocation.materialEfficiency == 3)
-    #expect(supply.manufacturingJobs[0].allocation.timeEfficiency == 10)
-    #expect(supply.batchAllocationCost == 10)
-  }
   @Test func plannerAddsConcreteScienceTimeWithoutChangingManufacturingMath() async throws {
     let source = SourceIdentity(provider: "fixture", version: "1")
     let recipe = BlueprintDefinition(
@@ -284,13 +238,20 @@ struct ConsolidationTests {
       sourceBPO: .ownedBPO(itemID: 99), blueprintTypeID: 100, copyCount: 1,
       runsPerCopy: 2, maximumRunsPerCopy: 10, materialEfficiency: 0, timeEfficiency: 0,
       materials: [], durationSeconds: 40, installationCost: 10)
-    let supplied = try ConsolidationScience.supply(
-      job: .copying(copy), definition: recipe, requiredRuns: 2,
-      name: "Product", ownerID: 1, ownerName: "Owner", locationID: 2, materialCost: 0, sourceIDs: []
-    )
+    let manufacturing = BlueprintManufacturingJob(
+      demandID: BlueprintDemandID(
+        requestID: UUID(), blueprintTypeID: 100, productTypeID: 101, nodePath: [101]),
+      allocation: BlueprintRunAllocation(
+        source: .plannedCopy(jobID: copy.id), provenance: .copiedFromOriginal, availableRuns: 2,
+        allocatedRuns: 2, remainingRuns: 0, materialEfficiency: 0, timeEfficiency: 0,
+        ownerID: 1, ownerName: "Owner", locationID: 2, sourceState: .fresh, acquisitionCost: 10),
+      blueprintTypeID: 100, productTypeID: 101, runs: 2, outputQuantity: 2)
     let before = BlueprintSupplyPlan(
       blueprintTypeID: 100, productTypeID: 101, productName: "Product", requiredRuns: 2,
-      manufacturingJobs: supplied.manufacturingJobs, batchAllocationCost: 10)
+      manufacturingJobs: [manufacturing], batchAllocationCost: 10)
+    let supplied = BlueprintSupplyPlan(
+      blueprintTypeID: 100, productTypeID: 101, productName: "Product", requiredRuns: 2,
+      manufacturingJobs: [manufacturing], scienceJobs: [.copying(copy)], batchAllocationCost: 10)
     let market = MarketOrderSnapshot(
       id: UUID(), regionID: 1, locationID: 2, capturedAt: .now, state: .fresh, ordersByType: [:],
       source: source)

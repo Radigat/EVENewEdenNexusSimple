@@ -777,5 +777,5 @@ ausstehend.
 - [ ] Blaupausen-Name (Bauplanliste, Dashboard-Job, Blaupausenquelle): Der Hammer setzt das Produkt ein, eine T2-BPC das T2-Item.
 - [ ] T1-Item ME 10 / TE 20, T2- und T3-Item ME 3 / TE 2, Faction- oder Storyline-Item ME 0 / TE 0, Bauteil oder Fuel Block ME 10 / TE 20, Reaktionsprodukt ME/TE gesperrt; dieselben Werte bei der manuellen Suche im Feld.
 - [ ] Nach dem Klick ist das Runs-Feld leer und hat den Fokus; „Hinzufügen“ bleibt gesperrt, bis Runs eingetragen sind; Eingabe und berechneter Plan bleiben bis dahin unverändert.
-- [ ] Hammer in einem Popover (Nettowert, Kostendetails) oder Sheet (Wissenschaftsaufträge, Logbuch-Editor, Bestandsverlauf): Die Präsentation schließt, der Planer erscheint im selben Fenster.
+- [ ] Hammer in einem Popover (Nettowert, Kostendetails) oder Sheet (Logbuch-Editor, Bestandsverlauf): Die Präsentation schließt, der Planer erscheint im selben Fenster.
 - [ ] Ungesicherte Einstellungen: Der Hammer-Klick zeigt die bekannte Warnung; „Abbrechen“ bleibt in den Einstellungen.

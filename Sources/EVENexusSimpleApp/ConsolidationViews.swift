@@ -3,8 +3,8 @@ import EVENexusCore
 import SwiftData
 import SwiftUI
 
+/// Science jobs were removed on 2026-12-05 (owner decision): they come from ESI.
 enum ConsolidationArea: String, CaseIterable, Identifiable {
-  case science = "Wissenschaftsaufträge"
   case sales = "Verkaufsbelege"
   var id: Self { self }
 }
@@ -28,15 +28,12 @@ struct ConsolidationWorkbenchView: View {
       ConsolidationChangeStatusView()
       Group {
         switch area {
-        case .science: ConsolidationScienceView()
         case .sales: ConsolidationSalesView()
         }
       }.frame(maxWidth: .infinity, maxHeight: .infinity)
     }
     // The sale tables need the width of their eight columns.
-    .padding(20).frame(
-      minWidth: area == .sales ? 1120 : 660, idealWidth: area == .sales ? 1240 : 920,
-      minHeight: 560, idealHeight: 760)
+    .padding(20).frame(minWidth: 1120, idealWidth: 1240, minHeight: 560, idealHeight: 760)
     .onDisappear {
       controller.error = nil
       controller.preview = nil

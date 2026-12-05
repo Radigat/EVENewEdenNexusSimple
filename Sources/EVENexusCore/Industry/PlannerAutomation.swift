@@ -22,13 +22,29 @@ public struct PlannerManualDecisions: Codable, Equatable, Sendable {
     procurement.isEmpty && blueprintActions.isEmpty && blueprintSources.isEmpty
   }
 
-  /// Drops the manual choices; Blueprints handed over from another area or
-  /// bound to a science job stay, because they are concrete supplies.
+  /// Drops the manual choices; Blueprints handed over from another area stay,
+  /// because they are concrete supplies.
   public func reset(keepingBlueprintTypeIDs kept: Set<Int64>) -> PlannerManualDecisions {
     PlannerManualDecisions(
       blueprintActions: blueprintActions.filter { kept.contains($0.key) },
       blueprintSources: blueprintSources.filter { kept.contains($0.key) }
     )
+  }
+
+  /// Saved science jobs no longer feed the Planner (owner decision 05.12.2026).
+  /// A draft saved before still holds their supply plans, the only ones with
+  /// science jobs, and the Blueprint choices they set. Both are dropped, so the
+  /// Planner chooses those Blueprints automatically again.
+  public static func removingLegacyScienceSupply(
+    _ plans: [BlueprintSupplyPlan],
+    decisions: PlannerManualDecisions
+  ) -> (plans: [BlueprintSupplyPlan], decisions: PlannerManualDecisions) {
+    let dropped = Set(plans.filter { !$0.scienceJobs.isEmpty }.map(\.blueprintTypeID))
+    guard !dropped.isEmpty else { return (plans, decisions) }
+    var kept = decisions
+    kept.blueprintActions = decisions.blueprintActions.filter { !dropped.contains($0.key) }
+    kept.blueprintSources = decisions.blueprintSources.filter { !dropped.contains($0.key) }
+    return (plans.filter { $0.scienceJobs.isEmpty }, kept)
   }
 }
 

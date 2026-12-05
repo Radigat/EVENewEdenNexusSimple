@@ -302,25 +302,6 @@ struct ConsolidationPersistenceTests {
       ProductionSaleReceipts.walletSaleQuantities(in: ModelContext(container)).isEmpty)
   }
 
-  @Test func changingStockInvalidatesPreview() throws {
-    let schema = Schema(versionedSchema: EVENexusSchemaV3.self)
-    let container = try ModelContainer(
-      for: schema, configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)])
-    let controller = ConsolidationController()
-    try controller.start(container: container)
-    controller.updateESIStock([34: 10])
-    controller.propose(["Add receipt"]) {
-      try $0.addEvidence(
-        ProductionSaleEvidence(
-          id: "1:transaction:1", typeID: 34, quantity: 1, unitPrice: try ISKAmount.parse("1"),
-          recordedAt: .now, source: "Wallet"))
-    }
-    controller.updateESIStock([34: 2])
-    controller.confirm(catalogBuild: nil)
-    #expect(controller.workspace.evidence.isEmpty)
-    #expect(controller.error != nil)
-  }
-
   private func seedV2(paths: AppDataPaths, bytes: Data, rowID: UUID) throws {
     let schema = Schema(versionedSchema: EVENexusSchemaV2.self)
     let container = try ModelContainer(

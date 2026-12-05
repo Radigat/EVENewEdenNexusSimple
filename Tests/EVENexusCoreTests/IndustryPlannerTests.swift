@@ -6300,6 +6300,35 @@ struct IndustryPlannerTests {
   }
 
   @Test
+  func draftDropsLegacyScienceSupplyAndItsBlueprintChoices() {
+    let copy = BlueprintCopyPlan(
+      sourceBPO: .ownedBPO(itemID: 99), blueprintTypeID: 1, copyCount: 1,
+      runsPerCopy: 2, maximumRunsPerCopy: 10, materialEfficiency: 0, timeEfficiency: 0,
+      materials: [], durationSeconds: 40, installationCost: 10)
+    let science = BlueprintSupplyPlan(
+      blueprintTypeID: 1, productTypeID: 11, productName: "Science", requiredRuns: 2,
+      manufacturingJobs: [], scienceJobs: [.copying(copy)])
+    let handoff = BlueprintSupplyPlan(
+      blueprintTypeID: 2, productTypeID: 12, productName: "Handoff", requiredRuns: 2,
+      manufacturingJobs: [])
+    let decisions = PlannerManualDecisions(
+      procurement: [34: MaterialProcurementPreference()],
+      blueprintActions: [1: "copyOwnedBPO", 2: "buyMarketBPO", 3: "useOwnedBPO"],
+      blueprintSources: [1: [.plannedCopy(jobID: copy.id)], 3: [.ownedBPO(itemID: 7)]]
+    )
+    let cleaned = PlannerManualDecisions.removingLegacyScienceSupply(
+      [science, handoff], decisions: decisions)
+    #expect(cleaned.plans.map(\.blueprintTypeID) == [2])
+    #expect(cleaned.decisions.procurement == decisions.procurement)
+    #expect(cleaned.decisions.blueprintActions == [2: "buyMarketBPO", 3: "useOwnedBPO"])
+    #expect(cleaned.decisions.blueprintSources == [3: [.ownedBPO(itemID: 7)]])
+    let untouched = PlannerManualDecisions.removingLegacyScienceSupply(
+      [handoff], decisions: decisions)
+    #expect(untouched.plans.map(\.blueprintTypeID) == [2])
+    #expect(untouched.decisions == decisions)
+  }
+
+  @Test
   func blueprintCostCountsInAutomaticBuildComparison() async throws {
     // Building costs 100, buying 10 * 20 = 200, until the BPC adds 500.
     func plan(_ costs: [Int64: IndustryBlueprintCostAllocation]) async throws

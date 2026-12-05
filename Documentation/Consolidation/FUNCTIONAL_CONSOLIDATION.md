@@ -25,8 +25,8 @@ ursprüngliche Patches bleiben unter `_archive/` bzw. diesem Dokumentverzeichnis
 **Fertigungsprojekte sind seit 19.10.2026 entfernt (Eigentümerentscheid).** Der Planner rechnet
 direkt aus der eingetragenen Produktion, dem ESI-Bestand nach Schutzmengen und der Planner-Handeingabe.
 Projektwahl, Projekteinstellungen, Reservierungen und Einkaufsbudget/-fortschritt gibt es nicht mehr.
-Begründung und Altdatenbehandlung: [DECISIONS.md](DECISIONS.md). Blueprints und Produktionsübersicht öffnen nur ihre jeweils passenden Fachdialoge für
-Wissenschaftsaufträge beziehungsweise Verkaufsbelege. Manuelle Preisprofile sind seit
+Begründung und Altdatenbehandlung: [DECISIONS.md](DECISIONS.md). Die Produktionsübersicht öffnet den Fachdialog
+für Verkaufsbelege; der Dialog für Wissenschaftsaufträge an den Bauplänen ist seit 05.12.2026 entfernt. Manuelle Preisprofile sind seit
 22.10.2026 entfernt; lokale Sicherung, Wiederherstellung und Diagnose liegen in den
 allgemeinen Einstellungen. Der frühere bereichsumschaltende Projektverwaltungsdialog ist entfernt.
 
@@ -40,16 +40,11 @@ allgemeinen Einstellungen. Der frühere bereichsumschaltende Projektverwaltungsd
   Übernahme der gewichteten Preise des aktuell berechneten Plans. Profile werden in den Markteinstellungen
   gepflegt, sind reine Referenzpreise und fließen in keine Berechnung ein; es werden keine fiktiven
   Marktorders erzeugt. Einkaufsbudget und -fortschritt sind entfernt.
-- Wissenschaft: vorhandene SDE-Aktivitäten, Skillanforderungen, Decryptoren und Fachrechner werden verwendet.
-  Geprüfte Anlage am Blueprint-Standort, frische Charakter-/Blueprintdaten und vollständige Kosten sind
-  Voraussetzungen. Copying liefert konkrete Kopien/Runs; Forschung liefert künftig geplantes ME/TE;
-  Invention trennt Erwartung und Konfidenzplan. Wissenschaftsaufträge sind global; Input-BPC-Runs aller
-  nicht archivierten Aufträge werden berücksichtigt, ebenso die Versorgung aller nicht archivierten Aufträge;
-  geplante Kopien sind als Invention-Eingang wählbar. Aufträge und ihre Versorgung sind gespeichert und
-  kontrolliert archivierbar; abhängige Invention verhindert vorzeitiges Archivieren der Kopie.
-  Die Fertigung übernimmt die konkreten Effizienzen und Kosten. Wissenschaftszeiten werden konservativ
-  sequenziell vor der Fertigung eingeplant. Bei unveränderten Eingaben ohne solche Aufträge bleiben die
-  bisherigen Rechenwege unverändert. Ingame-Jobs werden niemals gestartet, Assets nicht vorweg geändert.
+- Wissenschaftsaufträge: seit 05.12.2026 entfernt (Eigentümerentscheid, [DECISIONS.md](DECISIONS.md)).
+  Wissenschaftsjobs kommen aus der ESI. Gespeicherte Aufträge bleiben als unveränderte, nicht mehr
+  verwendete Altdaten im Arbeitsdatenverbund und in Sicherungen erhalten. Der Planer liest sie nicht mehr;
+  Versorgung aus ihnen in einem älteren Planer-Entwurf verwirft er beim Öffnen. Ingame-Jobs werden
+  niemals gestartet, Assets nicht vorweg geändert.
 - Produktionsbuch: aktuelle Nummerierung, Zeilen und gespeicherte Plan-Snapshots bleiben erhalten. Beim
   ausdrücklichen Beginn eines Belegvorgangs wird der Kostenstand unveränderlich gesichert; vorher bleibt
   die bisherige Kostenbearbeitung möglich. Verkäufe können manuell, aus frischen Wallet-Transaktionen
@@ -80,7 +75,7 @@ Inaktive Pläne bleiben Historie.
 Die Initialisierung ist wiederholbar ohne Doppelanlage. Originale gespeicherte Snapshot-Bytes bleiben erhalten.
 
 `ConsolidationWorkspace`/`ConsolidationPreview` im bestehenden Kern bilden die neuen Fachgrenzen;
-`ConsolidationController` ist der SwiftData-Adapter. Sicherungs- und Wissenschaftsadapter verwenden
+`ConsolidationController` ist der SwiftData-Adapter. Der Sicherungsadapter verwendet
 bestehende Dienste. Die vorhandenen Planner-Schnittstellen erhalten optionale Stock-Adapter;
 die optionale Invention-Dauer bleibt mit alten Snapshots decodierbar. Es gibt keine zweite SSO-/ESI- oder
 SDE-Implementierung. Bundle-ID, Swift-Module, Callback, Schlüsselbunddienste und Datenpfade bleiben stabil.

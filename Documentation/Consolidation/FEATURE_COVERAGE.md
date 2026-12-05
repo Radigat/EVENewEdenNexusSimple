@@ -91,7 +91,7 @@ Quellpfade beziehen sich auf den unveränderten Legacy-Ordner, Zielpfade auf den
 | Application/ProjectBudgetPlanning.swift, ProjectEconomics.swift, ShoppingListManagement.swift | Am 19.10.2026 entfernt; Altdaten bleiben gespeichert | Altdaten-Roundtrip-Test |
 | Application/ProductionBatchCostManagement.swift und ProductionBatchSaleManagement.swift | Aktuelles Produktionsbuch plus Kosten-/Belegzuordnung | Teilverkauf, Doppelbeleg, Überverkauf und Cent-Restverteilung |
 | Application/LocalBackupManagement.swift, Persistence/SQLiteLocalBackupService.swift | ConsolidationBackup und Allgemeine Einstellungen | WAL-Snapshot, Prüfsummen, fremdes Format und Wiederherstellung |
-| Aktive Blueprints/BlueprintModels.swift und vorhandene SDE-/Research-Dienste | ConsolidationScience und Science-Formular | Bestehende Wahrscheinlichkeitsfälle, konkrete Versorgung und Zeitregression |
+| Aktive Blueprints/BlueprintModels.swift und vorhandene SDE-/Research-Dienste | ConsolidationScience und Science-Formular am 05.12.2026 entfernt; gespeicherte Aufträge nur noch dekodierbare Altdaten in ConsolidationWorkspace | Altdaten-Roundtrip-Test; Planer-Zeitplan mit Wissenschaftsjobs im Kern |
 
 `ConsolidationTests.swift` und `ConsolidationPersistenceTests.swift` sind die aktiven ergänzenden Testgruppen.
 Alte UI-/Architekturtests werden nach [Einzelfehlerbewertung](LEGACY_TEST_DISPOSITIONS.md) behandelt.
