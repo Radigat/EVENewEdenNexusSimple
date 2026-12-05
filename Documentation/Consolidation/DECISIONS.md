@@ -1912,7 +1912,7 @@ Antworten des Eigentümers auf die Rückfragen:
 7. **Gelistet und Verkauft:** kein Rechenfehler, die Spalten waren nur nicht
    sichtbar; keine Regeländerung.
 
-Von Claude festgelegt (zur Abnahme):
+Von Claude festgelegt, vom Eigentümer am 05.12.2026 bestätigt:
 - „Konfigurierte Struktur“ heißt: Die Anlage des Jobs ist per Struktur-ID
   eine der Strukturen in Daten & Einstellungen. Fremde Anlagen im selben
   System bleiben ohne Strecke. Liegt eine Struktur selbst an einem Hub-Ort oder

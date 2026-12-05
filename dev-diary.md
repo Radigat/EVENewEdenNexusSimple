@@ -11302,7 +11302,7 @@ Nicht geprüft: Hinweis „Mit den Materialien versenden“ in der App; formale 
   - `xcodebuild … test` (Debug, `CODE_SIGNING_ALLOWED=NO`) `TEST SUCCEEDED`, 1067 Tests in 71 Suites.
   - `Scripts/check_planner_guide.py`: keine Planer-Quelle geändert. `git diff --check` fehlerfrei; `plutil -lint` beider Sprachdateien ok.
 - **Nicht geprüft:** Sichtprüfung der neuen Spalten und der Gruppe „Abgeschlossen“. Eine isolierte Instanz bräuchte Charaktere mit Jobs und Orders, das berührt den Schlüsselbund. Live-Prüfung und Eigentümerabnahme stehen aus.
-- **Offen:** Abnahme der Punkte „Von Claude festgelegt“ im DECISIONS-Eintrag; Commit nur auf Auftrag.
+- **Offen:** visuelle Prüfung in der App. Die Punkte „Von Claude festgelegt“ hat der Eigentümer am 05.12.2026 bestätigt; Commit b81ae60, gepusht.
 
 ## 05.12.2026: Navigation – Reaktionen als Reiter unter Kaufanalysen
 
