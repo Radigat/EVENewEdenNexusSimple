@@ -84,7 +84,7 @@ struct DashboardHubMineralTests {
     var navigation = WorkspaceNavigationState()
     navigation.open(.purchase(.minerals))
     #expect(navigation.section == .purchaseAnalyses)
-    #expect(navigation.purchaseKind == .minerals)
+    #expect(navigation.purchasePage == .minerals)
     navigation.open(.settings(.marketSettings))
     #expect(navigation.section == .data)
     #expect(navigation.dataSettingsSection == .marketSettings)

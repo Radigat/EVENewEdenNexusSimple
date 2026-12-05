@@ -1126,4 +1126,4 @@ Entscheide: [DECISIONS.md](Documentation/Consolidation/DECISIONS.md)
 
 ## Gemeinsame Navigationsbereiche (05.12.2026)
 
-Die Seitenleiste enthält 15 Ziele. Hub-Chancen, Kaufanalysen und Inventar verwenden Auswahlen innerhalb der Detailansicht. Handel bündelt Handelsrouten, Handelslogbuch und Marktaufträge. Produktion öffnet ESI-Jobs, Planer-Archiv oder Statistik. Die Zuordnung steht im [Produktüberblick](PRODUCT.md#funktionsbereiche), die Prüfungen im [Entwicklungstagebuch](dev-diary.md).
+Die Seitenleiste enthält 14 Ziele. Hub-Chancen, Kaufanalysen und Inventar verwenden Auswahlen innerhalb der Detailansicht. Kaufanalysen bündelt seit dem Eigentümerentscheid vom 05.12.2026 Mondmaterialien, Mineralien und Reaktionen. Handel bündelt Handelsrouten, Handelslogbuch und Marktaufträge. Produktion öffnet ESI-Jobs, Planer-Archiv oder Statistik. Die Zuordnung steht im [Produktüberblick](PRODUCT.md#funktionsbereiche), die Prüfungen im [Entwicklungstagebuch](dev-diary.md).

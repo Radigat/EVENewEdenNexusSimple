@@ -6,15 +6,16 @@ import XCTest
 
 @MainActor
 final class HUDNavigationGroupTests: XCTestCase {
-  func testClassicListsFifteenWorkspacesInTheEstablishedOrder() {
+  func testClassicListsFourteenWorkspacesInTheEstablishedOrder() {
     XCTAssertEqual(
       NavigationSection.establishedCases,
       [
         .dashboard, .planner, .hubOpportunities, .trade, .marketStock, .doctrineStock,
-        .stockSaleComparison, .publicContracts, .reactions, .purchaseAnalyses, .inventory,
+        .stockSaleComparison, .publicContracts, .purchaseAnalyses, .inventory,
         .blueprints, .production, .netWorth, .data,
       ]
     )
+    XCTAssertFalse(NavigationSection.allCases.map(\.rawValue).contains("reactions"))
   }
 
   func testHUDListsTheSameWorkspacesUnderFiveGroups() {
@@ -25,7 +26,7 @@ final class HUDNavigationGroupTests: XCTestCase {
     XCTAssertEqual(NavigationGroup.overview.sections, [.dashboard, .netWorth])
     XCTAssertEqual(
       NavigationGroup.industry.sections,
-      [.planner, .reactions, .blueprints, .production]
+      [.planner, .blueprints, .production]
     )
     XCTAssertEqual(
       NavigationGroup.market.sections,
@@ -60,7 +61,11 @@ final class HUDNavigationGroupTests: XCTestCase {
     first.open(.section(.hubOpportunities))
     XCTAssertEqual(first.hubRole, .coalition)
     first.open(.section(.purchaseAnalyses))
-    XCTAssertEqual(first.purchaseKind, .minerals)
+    XCTAssertEqual(first.purchasePage, .minerals)
+    first.purchasePage = .reactions
+    first.open(.section(.dashboard))
+    first.open(.section(.purchaseAnalyses))
+    XCTAssertEqual(first.purchasePage, .reactions)
     first.open(.section(.inventory))
     XCTAssertEqual(first.inventoryMode, .productionWarehouse)
     first.open(.section(.trade))
@@ -73,6 +78,7 @@ final class HUDNavigationGroupTests: XCTestCase {
     XCTAssertEqual(second.hubRole, .main)
     XCTAssertEqual(second.tradePage, .routes)
     XCTAssertEqual(second.inventoryMode, .allItems)
+    XCTAssertEqual(second.purchasePage, .moonMaterials)
     XCTAssertEqual(second.productionMode, .esiJobs)
   }
 
@@ -86,13 +92,34 @@ final class HUDNavigationGroupTests: XCTestCase {
     for kind in [MaterialPurchaseAnalysisKind.minerals, .moonMaterials] {
       navigation.open(.purchase(kind))
       XCTAssertEqual(navigation.section, .purchaseAnalyses)
-      XCTAssertEqual(navigation.purchaseKind, kind)
+      XCTAssertEqual(navigation.purchasePage, PurchaseAnalysisPage(kind))
     }
     navigation.open(.reactions(negativeOnly: true))
-    XCTAssertEqual(navigation.section, .reactions)
+    XCTAssertEqual(navigation.section, .purchaseAnalyses)
+    XCTAssertEqual(navigation.purchasePage, .reactions)
     XCTAssertTrue(navigation.opensNegativeReactions)
     navigation.open(.reactions(negativeOnly: false))
     XCTAssertFalse(navigation.opensNegativeReactions)
+    navigation.open(.purchase(.moonMaterials))
+    XCTAssertEqual(navigation.purchasePage, .moonMaterials)
+  }
+
+  func testPurchaseAnalysesListReactionsAsTheirThirdSubpage() {
+    XCTAssertEqual(PurchaseAnalysisPage.allCases, [.moonMaterials, .minerals, .reactions])
+    XCTAssertEqual(PurchaseAnalysisPage(.moonMaterials), .moonMaterials)
+    XCTAssertEqual(PurchaseAnalysisPage(.minerals), .minerals)
+    XCTAssertEqual(
+      PurchaseAnalysisPage.allCases.map(\.rawValue), ["moonMaterials", "minerals", "reactions"]
+    )
+    let titles: [(key: String, en: String, de: String)] = [
+      ("Moon materials", "Moon materials", "Mondmaterialien"),
+      ("Minerals", "Minerals", "Mineralien"),
+      ("Reactions", "Reactions", "Reaktionen"),
+    ]
+    for title in titles {
+      XCTAssertEqual(AppLanguage.english.localized(title.key), title.en)
+      XCTAssertEqual(AppLanguage.german.localized(title.key), title.de)
+    }
   }
 
   func testCancelledSettingsNavigationKeepsTheDestinationAndSubpageTogether() {

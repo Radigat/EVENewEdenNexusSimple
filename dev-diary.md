@@ -11284,3 +11284,19 @@ Nicht geprüft: Hinweis „Mit den Materialien versenden“ in der App; formale 
 - Geprüft mit synthetischen Daten und isolierten Einstellungen. Zwei gleichzeitig gehaltene native Fenster (Klassisch und HUD) behielten bei 640 × 480 Punkten ihre eigene Hub-Auswahl. Nach Korrektur des oberen Abstands erreichte auch ein Klick am oberen Rand den Hub-Umschalter. Ein laufender Scan blieb beim Wechsel Main → Home → Coalition erhalten und ließ sich dort stoppen. Die Prüfung deckte außerdem getrennte Filter, die Chargenübergabe aller drei Hubs, den Material-PNG-Export, Marktaufträge, die Toolbar-Aktion „Verkaufsbelege“ und die Lagerrechnung 100 − 20 − 30 = 50 ab.
 - SwiftPM-Hauptprojekt erfolgreich: 65 XCTest-Fälle, 250 Swift-Testing-Fälle der App und 1.061 Core-Fälle, davon drei optionale SDE-/Benchmarktests übersprungen (insgesamt 1.373 bestanden). Separates EVEStaticDataKit: 12 bestanden, ein optionaler Real-SDE-Test übersprungen. Nativer macOS-Debug-Build und Xcode-Tests erfolgreich, 1.058 Core-Tests bestanden und dieselben drei übersprungen. Beide Sprachdateien und `git diff --check` geprüft.
 - Der [Produktüberblick](PRODUCT.md#funktionsbereiche) beschreibt die neuen Wege. Live-Prüfung mit ESI-Daten und Eigentümerabnahme stehen aus.
+
+## 05.12.2026: Navigation – Reaktionen als Reiter unter Kaufanalysen
+
+- **Auftrag des Eigentümers (zwei Screenshots):** prüfen, ob Reaktionen und Kaufanalysen zusammenpassen, und nach der Prüfung umsetzen. Entscheid in `Documentation/Consolidation/DECISIONS.md` (05.12.2026).
+- **Umsetzung:**
+  - `ContentView.swift`: `NavigationSection.reactions` entfällt, die Seitenleiste hat 14 Ziele, Industrie enthält Planer, Baupläne und Produktion. Neue Reiterliste `PurchaseAnalysisPage` (Mondmaterialien, Mineralien, Reaktionen) ersetzt `WorkspaceNavigationState.purchaseKind`. `.purchase(kind)` und `.reactions(negativeOnly:)` öffnen die passende Unterseite; der Dashboard-Link „Reaktionen öffnen“ landet unter Kaufanalysen → Reaktionen mit einmaligem Negativfilter.
+  - `ReactionsView`, Rechnung und die Schlüssel `reactions.market-hub-id` und `reactions.analysis-runs` bleiben unverändert. Keine neuen Übersetzungsschlüssel.
+  - Tests: `HUDNavigationGroupTests` (14 Ziele, Industrie-Gruppe, gemerkte Unterseite, Reaktions-Link, neue Reiterliste mit Titeln in beiden Sprachen), `DashboardHubMineralTests` angepasst.
+  - Doku: PRODUCT.md (Stile, Funktionsbereiche, Dashboard-Link, Abschnitt „Reaktionen: Ort“), ARCHITECTURE.md, PROJECT_STATE.md, DECISIONS.md.
+- **Prüfung:**
+  - `swift test` grün: 1067 Core-Tests in 71 Suites, 254 App-Tests in 37 Suites, 66 XCTest-Fälle. `swift test --package-path Packages/EVEStaticDataKit` grün (13 Tests).
+  - `xcodebuild … test` (Debug, `CODE_SIGNING_ALLOWED=NO`) `TEST SUCCEEDED`, 1067 Tests in 71 Suites.
+  - `Scripts/check_planner_guide.py`: ok. `git diff --check` der geänderten Dateien fehlerfrei.
+  - Isolierte Debug-App (nur SDE-Katalog, keine Charaktere, eigene Einstellungen): Seitenleiste „Klassisch“ zeigt 14 Einträge ohne „Reaktionen“, „Kaufanalysen“ an seinem Platz.
+- **Nicht geprüft:** Reiterwechsel zu „Reaktionen“, Suchfeld der Reaktionen unter der Reiterleiste, HUD-Stil und Dashboard-Link in der App. Die Klicks per PID kamen nicht an, und der Eigentümer spielte parallel; die Sichtprüfung wurde deshalb abgebrochen.
+- **Offen:** Sichtprüfung und Eigentümerabnahme; Commit nur auf Auftrag.

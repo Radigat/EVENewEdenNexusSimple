@@ -1867,3 +1867,32 @@ Von Claude festgelegt (zur Abnahme, Einzelheiten im Plan, Abschnitt A):
   dem Ende der Order und entsteht im Abgleich vor dem Verkaufsdurchlauf.
 - Lage und Inhalt der Spalte „Gelistet“; die Marktaufträge laden die
   Produktionsübersicht beim Öffnen und nach jedem Sync.
+
+## 05.12.2026: Navigation – Reaktionen unter Kaufanalysen
+
+Anlass: Der Eigentümer hat Kaufanalysen und Reaktionen nebeneinander
+verglichen (zwei Screenshots) und gefragt, ob die Reaktionen unter die
+Kaufanalysen passen. Befund im Code: Beide Analysen lesen ihre Märkte aus
+`productionBasis.marketHubSnapshots`, die Reaktionsanalyse verwendet die
+Refresh-Kennung und das 5-Minuten-Fenster der Mondmaterial-Kaufanalyse, und
+das Dashboard führt Reaktionen, Mondmaterialien und Mineralien bereits als
+gemeinsame Analysegruppe. Reaktionen verbrauchen die Mondmaterialien und
+vergleichen Herstellen mit Kaufen.
+
+Entscheid des Eigentümers (Vorschlag angenommen):
+- Reaktionen sind kein eigener Eintrag der Seitenleiste mehr, sondern der
+  dritte Reiter **Reaktionen** unter **Kaufanalysen**, nach Mondmaterialien
+  und Mineralien. Der Bereich heißt weiter „Kaufanalysen“ und bleibt in der
+  Gruppe Markt; die Seitenleiste hat 14 statt 15 Ziele, Industrie enthält
+  Planer, Baupläne und Produktion.
+- Rechnung, Handelsplatz- und Runs-Auswahl auf der Seite, Reaktionsanlage aus
+  den Industrieeinstellungen und die gespeicherten Schlüssel
+  `reactions.market-hub-id` und `reactions.analysis-runs` bleiben unverändert.
+
+Von Claude festgelegt (zur Abnahme):
+- Eigene Reiterliste `PurchaseAnalysisPage` statt eines dritten Falls in
+  `MaterialPurchaseAnalysisKind`, damit die Materialrechnung und ihre
+  Laufzeitzustände unberührt bleiben.
+- Der Dashboard-Link „Reaktionen öffnen“ öffnet Kaufanalysen → Reaktionen mit
+  einmaligem Negativfilter; die gemerkte Unterseite gilt wie bei den anderen
+  Reitern je Fenster.

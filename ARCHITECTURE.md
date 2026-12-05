@@ -10,7 +10,7 @@
 
 ## Fenster und Navigation
 
-`ContentView` hält die Auswahl des Arbeitsbereichs und seiner Unterseiten je Fenster. HUD und klassische Seitenleiste verwenden dieselben übergeordneten Ziele. Dashboard-Links öffnen eine bestimmte Unterseite. **Hub-Chancen** übergibt die Hub-Rolle an die bestehende Chancenansicht. **Kaufanalysen** verwendet die Materialart und **Inventar** den Bestandsmodus. **Handel** und **Produktion** binden jeweils die aktive Fachansicht ein. Die Zuordnung der Bereiche ist im [Produktüberblick](PRODUCT.md#funktionsbereiche) beschrieben.
+`ContentView` hält die Auswahl des Arbeitsbereichs und seiner Unterseiten je Fenster. HUD und klassische Seitenleiste verwenden dieselben übergeordneten Ziele. Dashboard-Links öffnen eine bestimmte Unterseite. **Hub-Chancen** übergibt die Hub-Rolle an die bestehende Chancenansicht. **Kaufanalysen** wählt über `PurchaseAnalysisPage` zwischen Mondmaterialien, Mineralien (beide `MaterialPurchaseAnalysisView` mit der Materialart) und Reaktionen (`ReactionsView`); **Inventar** verwendet den Bestandsmodus. **Handel** und **Produktion** binden jeweils die aktive Fachansicht ein. Die Zuordnung der Bereiche ist im [Produktüberblick](PRODUCT.md#funktionsbereiche) beschrieben.
 
 ## Additive fachliche Integration
 
@@ -1193,7 +1193,7 @@ the Planner enables calculation. The same preflight awaits the public industry
 system indices and facility references used by installation-cost configuration,
 so the first plan uses the same accepted configuration as later plans.
 
-The Reactions navigation entry is a separate catalog-wide comparison, not a
+The Reactions page under Purchase analyses is a separate catalog-wide comparison, not a
 mutable production plan. `SQLiteStaticCatalog.reactionDefinitions()` returns
 one complete, published definition per SDE reaction formula. Runtime composes
 those definitions with a location-bound `MarketOrderSnapshot`, adjusted prices

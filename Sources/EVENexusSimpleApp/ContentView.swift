@@ -13,7 +13,6 @@ enum NavigationSection: String, CaseIterable, Identifiable {
   case doctrineStock
   case stockSaleComparison
   case publicContracts
-  case reactions
   case purchaseAnalyses
   case inventory
   case blueprints
@@ -37,7 +36,6 @@ enum NavigationSection: String, CaseIterable, Identifiable {
     case .doctrineStock: "Doctrine stock"
     case .stockSaleComparison: "Stock sale comparison"
     case .publicContracts: "Public Contracts"
-    case .reactions: "Reactions"
     case .purchaseAnalyses: "Purchase analyses"
     case .inventory: "Inventory"
     case .blueprints: "Blueprints"
@@ -57,7 +55,6 @@ enum NavigationSection: String, CaseIterable, Identifiable {
     case .doctrineStock: "shield.lefthalf.filled"
     case .stockSaleComparison: "scalemass.fill"
     case .publicContracts: "doc.text.magnifyingglass"
-    case .reactions: "atom"
     case .purchaseAnalyses: "chart.xyaxis.line"
     case .inventory: "square.grid.2x2.fill"
     case .blueprints: "doc.on.doc.fill"
@@ -72,7 +69,7 @@ enum NavigationSection: String, CaseIterable, Identifiable {
   var group: NavigationGroup {
     switch self {
     case .dashboard, .netWorth: .overview
-    case .planner, .reactions, .blueprints, .production: .industry
+    case .planner, .blueprints, .production: .industry
     case .hubOpportunities, .trade, .marketStock, .doctrineStock,
       .stockSaleComparison, .publicContracts, .purchaseAnalyses: .market
     case .inventory: .assets
@@ -124,6 +121,28 @@ enum TradeWorkspacePage: String, CaseIterable {
   }
 }
 
+/// Subpages of Purchase analyses (owner decision 05.12.2026): the two
+/// material comparisons and the reaction profitability, which buys Moon
+/// materials and weighs making against buying.
+enum PurchaseAnalysisPage: String, CaseIterable {
+  case moonMaterials, minerals, reactions
+
+  init(_ kind: MaterialPurchaseAnalysisKind) {
+    switch kind {
+    case .moonMaterials: self = .moonMaterials
+    case .minerals: self = .minerals
+    }
+  }
+
+  var title: LocalizedStringKey {
+    switch self {
+    case .moonMaterials: "Moon materials"
+    case .minerals: "Minerals"
+    case .reactions: "Reactions"
+    }
+  }
+}
+
 /// Explicit links address a subpage. A sidebar selection restores that
 /// workspace's most recent subpage in this window.
 enum WorkspaceDestination: Equatable {
@@ -137,7 +156,7 @@ enum WorkspaceDestination: Equatable {
 struct WorkspaceNavigationState: Equatable {
   var section: NavigationSection = .dashboard
   var hubRole: OpportunityHubRole = .main
-  var purchaseKind: MaterialPurchaseAnalysisKind = .moonMaterials
+  var purchasePage: PurchaseAnalysisPage = .moonMaterials
   var inventoryMode: AssetInventoryViewMode = .allItems
   var tradePage: TradeWorkspacePage = .routes
   var productionMode: ProductionBookMode
@@ -156,14 +175,15 @@ struct WorkspaceNavigationState: Equatable {
       hubRole = role
       section = .hubOpportunities
     case .purchase(let kind):
-      purchaseKind = kind
+      purchasePage = PurchaseAnalysisPage(kind)
       section = .purchaseAnalyses
     case .settings(let page):
       dataSettingsSection = page
       section = .data
     case .reactions(let negativeOnly):
       opensNegativeReactions = negativeOnly
-      section = .reactions
+      purchasePage = .reactions
+      section = .purchaseAnalyses
     }
   }
 }
@@ -522,8 +542,6 @@ struct ContentView: View {
             StockSaleComparisonView(onOpenMarketSettings: { open(.settings(.marketSettings)) })
           case .publicContracts:
             PublicContractsView()
-          case .reactions:
-            ReactionsView(initialNegativeFilter: $navigation.opensNegativeReactions)
           case .purchaseAnalyses:
             purchaseWorkspace
           case .inventory:
@@ -670,17 +688,19 @@ struct ContentView: View {
   private var purchaseWorkspace: some View {
     SettingsWorkspaceLayout {
       WorkspaceNavigationBar(
-        title: "Purchase analyses", selection: workspaceSelection(\.purchaseKind),
+        title: "Purchase analyses", selection: workspaceSelection(\.purchasePage),
         idPrefix: "purchase-analyses.navigation"
-      ) { kind in
-        switch kind {
-        case .moonMaterials: Text("Moon materials")
-        case .minerals: Text("Minerals")
+      ) { Text($0.title) }
+    } content: {
+      Group {
+        switch navigation.purchasePage {
+        case .moonMaterials: MaterialPurchaseAnalysisView(kind: .moonMaterials)
+        case .minerals: MaterialPurchaseAnalysisView(kind: .minerals)
+        case .reactions:
+          ReactionsView(initialNegativeFilter: $navigation.opensNegativeReactions)
         }
       }
-    } content: {
-      MaterialPurchaseAnalysisView(kind: navigation.purchaseKind)
-        .id(navigation.purchaseKind)
+      .id(navigation.purchasePage)
     }
   }
 

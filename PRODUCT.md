@@ -217,10 +217,10 @@ Texte, Sortierungen und Berechnungen. Entscheidung:
 - „New Eden HUD“ läuft immer dunkel. Die Farbschema-Auswahl ist dann gesperrt
   und zeigt den Hinweis „New Eden HUD ist immer dunkel“; der gespeicherte Wert
   bleibt und gilt wieder in „Klassisch“.
-- Beide Stile zeigen dieselben 15 Ziele. „Klassisch“ verwendet eine flache Liste.
+- Beide Stile zeigen dieselben 14 Ziele. „Klassisch“ verwendet eine flache Liste.
   Das HUD gliedert die Ziele in fünf Gruppen.
   - **Übersicht** mit Dashboard und Nettowert
-  - **Industrie** mit Planer, Reaktionen, Bauplänen und Produktion
+  - **Industrie** mit Planer, Bauplänen und Produktion
   - **Markt** mit Hub-Chancen, Handel, Marktbestand, Doktrin-Bedarf, Lagerverkauf-Abgleich, Öffentlichen Verträgen und Kaufanalysen
   - **Assets** mit Inventar
   - **System** mit Daten & Einstellungen
@@ -260,7 +260,7 @@ Texte, Sortierungen und Berechnungen. Entscheidung:
 
 Ein neues Fenster öffnet das Dashboard. Die Startwerte der zusammengefassten Bereiche sind **Main** für den Verkaufs-Hub, **Mondmaterialien** für die Kaufanalysen, **Alle Gegenstände** für das Inventar und **Handelsrouten** für den Handel. Produktion startet mit **ESI-Jobs** oder mit dem früher gespeicherten **Planer-Archiv**.
 
-Die Auswahl der Hub-Rolle, der Materialart, des Inventarmodus und der Unterseiten von Handel und Produktion bleibt beim Wechsel in einen anderen Bereich in diesem Fenster erhalten. Ein Dashboard-Link öffnet die zum angeklickten Inhalt gehörende Unterseite. Bei ausreichender Breite stehen die Auswahlmöglichkeiten als Reiter über dem Inhalt, bei schmalem Fenster in einem Menü.
+Die Auswahl der Hub-Rolle, der Unterseite der Kaufanalysen, des Inventarmodus und der Unterseiten von Handel und Produktion bleibt beim Wechsel in einen anderen Bereich in diesem Fenster erhalten. Ein Dashboard-Link öffnet die zum angeklickten Inhalt gehörende Unterseite. Bei ausreichender Breite stehen die Auswahlmöglichkeiten als Reiter über dem Inhalt, bei schmalem Fenster in einem Menü.
 
 Ein manueller Scan unter **Hub-Chancen** läuft beim Umschalten des Verkaufs-Hubs weiter
 und kann von der gewählten Rolle aus gestoppt werden. Filter gelten je Hub, Favoriten
@@ -283,9 +283,9 @@ Die Tabelle benennt die Arbeitsbereiche und ihre Unterseiten.
 | Lagerverkauf-Abgleich | Lagerverkauf-Abgleich: aus dem Spiel kopierte Items samt Anzahl je Hub gegen die Neuproduktion bewerten; Mindestpreis für Sell-Order und Direktverkauf, Marktpreise, Gewinn und Empfehlung |
 | Handel → Marktaufträge | Marktaufträge: offene Kauf- und Verkaufsaufträge aller verbundenen Charaktere aus dem gespeicherten ESI-Charakter-Sync in zwei scrollbaren Tabellen (Sell oben, Buy unten) mit Charakter, System, Station/Struktur, Item, Anzahl (verbleibend / ursprünglich), Preis und Gesamtwert; Sell-Orders zusätzlich mit Herkunft der Units (Produktion, Handelslogbuch), Kosten/Einheit und potenziellem Gewinn (Abschnitt „Marktaufträge“) |
 | Öffentliche Verträge | lokaler, resumierbarer Index öffentlicher ESI-Contracts mit sicherem Stopp und Teilstatus |
-| Reaktionen | veröffentlichte Reaktionsrezepte, vollständige Batch-Kosten, Logistik und Make-or-Buy-Vergleich |
 | Kaufanalysen → Mondmaterialien | Mengen- und Preisvergleich ausgewählter Marktrollen für Mondmaterialien; vollständiger Tabellenexport als PNG |
 | Kaufanalysen → Mineralien | Mengen- und Preisvergleich der acht Standardmineralien (Tritanium, Pyerite, Mexallon, Isogen, Nocxium, Zydrine, Megacyte, Morphite) aus der veröffentlichten SDE-Gruppe `Mineral` an allen ausgewählten Märkten; seltene Sondermineralien der Gruppe (z. B. Crystalline Kangite, Eleutrium, Chromodynamic Tricarboxyls) sind ausgeschlossen; vollständiger Tabellenexport als PNG |
+| Kaufanalysen → Reaktionen | veröffentlichte Reaktionsrezepte, vollständige Batch-Kosten, Logistik und Make-or-Buy-Vergleich an einem gewählten Handelsplatz; Handelsplatz und Runs stehen auf der Seite, die Reaktionsanlage kommt aus den Industrieeinstellungen |
 | Inventar → Alle Gegenstände | faktische persönliche und optional autorisierte Corporation-Bestände an allen bekannten Orten |
 | Inventar → Produktionslager | nur planungsfähiger Bestand an exakt konfigurierten Produktionsorten, abzüglich Schutzbeständen und Reservierungen |
 | Baupläne | persönliche BPO/BPC-Instanzen, Runs, ME/TE und belegte Forschungskostenschätzung |
@@ -549,8 +549,8 @@ auf Englisch „7D“, „30D“, „90D“, „All“.
 Das Panel der negativen Reaktionen zeigt alle Reaktionen mit negativer
 Wertschöpfung aus dem gemeinsamen Reaktionssnapshot, zunächst fünf und
 aufklappbar vollständig. Markt, Run-Zahl, Transportziel und Kostenbasis stammen aus derselben Analyse
-wie im Reaktionsbereich. Der Detailknopf öffnet diesen mit einmalig aktivem
-Negativfilter. Ein früher gespeicherter Dashboard-Gruppenfilter begrenzt die
+wie unter Kaufanalysen → Reaktionen. Der Detailknopf öffnet diese Unterseite
+mit einmalig aktivem Negativfilter. Ein früher gespeicherter Dashboard-Gruppenfilter begrenzt die
 Treffer nicht mehr. Nach Konfigurationsänderungen werden unpassende
 Empfehlungen bis zur gemeinsamen Aktualisierung ausdrücklich zurückgehalten.
 
@@ -1814,6 +1814,13 @@ Planer-Änderung mitgepflegt (Regel in `AGENTS.md`).
   denselben Einkaufsorten (siehe dort). Komprimiertes Erz wird nur am Main Hub
   gekauft und daher nur geprüft, wenn er gewählt ist. Der Materialwert im BPC-Vertragsvergleich und die
   Bauplan-Auswahl im Baum rechnen weiter mit Main-Hub-Preisen.
+
+**Reaktionen: Ort** (Eigentümerentscheidung 05.12.2026): Die
+Reaktionsrentabilität ist kein eigener Eintrag der Seitenleiste mehr, sondern
+der dritte Reiter **Reaktionen** unter **Kaufanalysen** (Gruppe Markt), nach
+Mondmaterialien und Mineralien. Rechnung, Handelsplatz, Runs und gespeicherte
+Einstellungen bleiben unverändert. Umgesetzt und automatisch geprüft; nicht
+vom Eigentümer abgenommen.
 
 **Reaktionen: Seitenbreite** (Eigentümerentscheidung 29.11.2026): Der Inhalt
 der Reaktionsrentabilität steht in einer höchstens 1.500 Punkte breiten Spalte
