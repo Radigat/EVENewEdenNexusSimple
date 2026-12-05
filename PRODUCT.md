@@ -3235,8 +3235,8 @@ die Detailkarte zeigt das Ergebnis und den Angebotstext zum Kopieren.
     Feld einer neuen Zeile mit 2 % vor; diese Regel greift also nur bei
     geleertem Feld. Am Produktionsort oder ohne bestätigten Satz gilt dann
     0 %, ausdrücklich als Annahme mit Hinweis. Die Produktionsübersicht aus
-    ESI-Jobs rechnet Allianzverkäufe dagegen mit 0 %, solange in der Zeile
-    keine Gebühr eingetragen ist.
+    ESI-Jobs rechnet Allianzverkäufe ohne eingetragene Gebühr mit der
+    bestätigten öffentlichen Vertragsgebühr des Home Hubs, sonst mit 0 %.
   - Kosten = Produktionskosten inklusive Lieferung Main Hub → Home Hub, plus
     der vorhandene Ausgangstransport des Lieferhubs aus dem Plan.
   - Gewinn = Erlös − Gebühr − Kosten; ROI = Gewinn ÷ Kosten. Die Karte zeigt
@@ -3272,9 +3272,12 @@ Sichtgeprüft nur mit isolierten Testdaten; Live- und Eigentümerabnahme offen
 (Prüfpunkte im [Plan](Documentation/PRODUKTIONSUEBERSICHT_ESI_PLAN.md),
 Abschnitt J). Die Zuordnung offener Sell-Orders
 ([Plan](Documentation/SELL_ORDER_ZUORDNUNG_PLAN.md)) ist bis Prompt O5
-implementiert und automatisch geprüft, weder sichtgeprüft noch live. Entscheide in
-[DECISIONS.md](Documentation/Consolidation/DECISIONS.md) vom 03. und
-04.12.2026.
+implementiert und automatisch geprüft, weder sichtgeprüft noch live. Die
+Überarbeitung vom 05.12.2026 (Logistik ab Produktionsstruktur, Allianzgebühr,
+echte Werte verkaufter Einheiten, Gruppe „Abgeschlossen“, Menü „Spalten“) ist
+implementiert und automatisch geprüft, nicht sichtgeprüft und nicht abgenommen.
+Entscheide in [DECISIONS.md](Documentation/Consolidation/DECISIONS.md) vom 03.,
+04. und 05.12.2026.
 
 - **Auswahl unter Produktion:** **ESI-Jobs** zeigt die Jobs, **Planer-Archiv**
   die früher im Planer erfassten Zeilen und **Statistik** die Auswertung der ausgelieferten Jobs.
@@ -3300,6 +3303,25 @@ implementiert und automatisch geprüft, weder sichtgeprüft noch live. Entscheid
     Min. +10 %, Verkauf/Einheit, Gelistet, Prog. Gewinn, Marge, Verkauft,
     Real Gewinn und Verwendung. Jede Spalte sortiert nach ihrem Wert; beim Öffnen gilt
     Datum, neueste zuerst.
+  - Menü **Spalten** (wie die Kategorien der Produktionsstatistik): Gruppen
+    ein- und ausblenden. **Job** (Charakter, System), **Blaupause** (Runs,
+    ME, TE), **Kostendetails** (Material, Install., Logistik, BPO/BPC, Steuer,
+    Broker) und **Planwerte** (Verkauf ges., Min. +10 %, Marge). Immer
+    sichtbar sind Datum, Status, Produkt, Einheiten, Prod.-kosten,
+    Kosten/Einheit, Verkauf/Einheit, Gelistet, Prog. Gewinn, Verkauft, Real
+    Gewinn und Verwendung. Vorgabe „Kompakte Spalten“: Job und Planwerte; die
+    Wahl bleibt über Neustarts gespeichert (`production-jobs.column-groups`).
+    Logistik und Allianzgebühr sind nur mit eingeblendeten Kostendetails
+    bearbeitbar. Wird die sortierte Spalte ausgeblendet, gilt wieder Datum,
+    neueste zuerst.
+  - **Abgeschlossen:** Ausgelieferte Jobs, deren Einheiten alle verkauft sind,
+    und ausgelieferte Jobs mit Verwendung Weiterproduktion oder Verbrauch
+    stehen nicht in der Haupttabelle, sondern in der eigenen, eingeklappten
+    Gruppe **Abgeschlossen** darunter, mit denselben Spalten und derselben
+    Sortierung. Vor der Auslieferung verkaufte Jobs, Zeilen ohne Verwendung
+    und Verkaufszeilen mit unbekannten Einheiten bleiben offen. „Anzeigen“
+    wirkt auf beide Tabellen. Zeilen der eingeklappten Gruppe sind nicht
+    auswählbar; beim Einklappen fallen sie aus der Auswahl.
   - Unbekannte Werte stehen als „–“, nicht anwendbare als „—“.
 - **Verwendung:** Weiterproduktion, Verbrauch, „Verkauf in“ Main, Home oder
   Coalition Hub, „Verkauf an Allianz“ oder „Nicht festgelegt“, gesetzt über
@@ -3334,11 +3356,27 @@ implementiert und automatisch geprüft, weder sichtgeprüft noch live. Entscheid
     Fertigung (bei einer Kopie ohne Vertragsangebot 0 ISK mit Warnsymbol).
   - Logistik: Ausgangstransport von einem Hub am Produktionsort zum Ziel-Hub
     nach Volumen aus den Logistik-Einstellungen. Liegt der Ziel-Hub am
-    Produktionsort oder in dessen System, kostet er 0. Ohne bekanntes System
+    Produktionsort oder in dessen System, kostet er 0. Eine konfigurierte
+    Produktionsstruktur außerhalb aller Hub-Systeme (z. B. in B9E-H6 bei
+    Home Hub in UALX-3) zählt wie im Planer als Home Hub: Verkauf im Home
+    Hub 0, Main und Coalition mit der Strecke ab Home Hub; ein Transport
+    zwischen Struktur und Home Hub wird nicht gerechnet (Tooltip nennt das).
+    Fremde Anlagen ohne Hub bleiben ohne Strecke. Ohne bekanntes System
     oder ohne Strecke steht „—“ mit Grund. Allianz: 0, Übergabe am
     Produktionsort.
   - Steuer und Broker: die aktuellen Sätze des Ziel-Hubs. Allianz: die
-    Allianzgebühr der Zeile in der Steuerspalte (Vorgabe 0 %), kein Broker.
+    Allianzgebühr der Zeile in der Steuerspalte, kein Broker. Ohne
+    eingetragenen Satz gilt wie im Planer die bestätigte öffentliche
+    Vertragsgebühr des Home Hubs (Daten & Einstellungen → Markteinstellungen),
+    sonst 0 %; der Tooltip nennt die Herkunft.
+  - Verkauf ges., Steuer und Broker teilen sich nach Einheiten: verkaufte
+    Einheiten mit den Werten laut Wallet (Brutto; Umsatzsteuer aus dem
+    Journal, sonst Satz; eingefrorener Broker; zuordenbare Vertragsgebühr in
+    der Steuerspalte; Überweisung und Handverkauf ohne Gebühr), offene
+    Einheiten zum Plan-VK und zu den aktuellen Sätzen. Der Tooltip zeigt
+    beide Teile. Sind alle Einheiten verkauft, braucht die Zeile keinen
+    Plan-VK; fehlt ein Teil, bleibt der Wert unbekannt. Prod.-kosten,
+    Kosten/Einheit und Min. +10 % bleiben kostenbasiert.
   - Fehlt ein Bestandteil, bleiben Prod.-kosten und alles Abgeleitete
     unbekannt.
 - **Verkauf/Einheit (Plan-VK):** ein Handpreis, sonst der beste Sell am
@@ -3347,7 +3385,9 @@ implementiert und automatisch geprüft, weder sichtgeprüft noch live. Entscheid
   Handpreis.
 - **Klick-Felder:** Verkauf/Einheit und Logistik jeder Verkaufszeile, bei
   Allianzzeilen auch die Steuer für die Gebühr in Prozent. Ein leeres Feld
-  kehrt zum Marktpreis, zur Streckenschätzung oder zu 0 % zurück.
+  kehrt zum Marktpreis, zur Streckenschätzung oder zur Allianzgebühr des
+  Home Hubs (öffentliche Vertragsgebühr, sonst 0 %) zurück. Tab springt nur
+  zwischen Feldern sichtbarer Zeilen und Spalten.
 - **Gewinn:**
   - Netto eines Verkaufs: Markt = Brutto − gezahlte Umsatzsteuer (Anteil aus
     dem Journal, sonst Satz) − bei der Zuordnung eingefrorene Broker-Gebühr;

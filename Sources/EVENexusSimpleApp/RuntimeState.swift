@@ -8513,7 +8513,8 @@ extension RuntimeState {
       else { continue }
       places[jobID] = ProductionFacilityPlace(
         solarSystemID: systemID, systemName: name, facilityName: place.facilityName,
-        hubRoles: place.hubRoles, source: place.source)
+        hubRoles: place.hubRoles, source: place.source,
+        isConfiguredStructure: place.isConfiguredStructure)
     }
     var productTypes: [Int64: Int64] = [:]
     var units: [Int64: Int64] = [:]
@@ -8638,6 +8639,7 @@ extension RuntimeState {
       blueprintEfficiencies: context.blueprintEfficiencies,
       materialEfficiencyPresets: presets,
       listings: hasOrderData ? allocation.listingsByJob : nil,
+      allianceContractFeeRate: publicContractFeeRate(for: .home),
       startDate: startDate,
       now: now)
     let rows = await Task.detached(priority: .userInitiated) {

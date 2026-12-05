@@ -233,6 +233,55 @@ enum ProductionJobOverviewText {
       "Market orders missing or incomplete for %@: “Listed” can be too low.", names)
   }
 
+  /// Parts of the sale values a tooltip breaks down.
+  enum SalePart {
+    case gross
+    case tax
+    case broker
+  }
+
+  /// Tooltip of „Verkauf ges.“, „Steuer“ and „Broker“ once units are sold:
+  /// the sold units as paid according to the wallet, the open units at the
+  /// planned values (owner decision 05.12.2026); `nil` without a sale.
+  static func saleSplitHelp(_ row: ProductionJobOverviewRow, _ part: SalePart) -> String? {
+    guard let split = row.saleSplit, split.soldUnits > 0 else { return nil }
+    let sold: Double?
+    let planned: Double?
+    switch part {
+    case .gross: (sold, planned) = (split.soldGross, split.plannedGross)
+    case .tax: (sold, planned) = (split.soldTax, split.plannedTax)
+    case .broker: (sold, planned) = (split.soldBroker, split.plannedBroker)
+    }
+    var lines = [
+      AppLocalization.format(
+        "Sold: %@ units, %@ according to the wallet", count(split.soldUnits),
+        sold.map(exactMoney) ?? "–")
+    ]
+    if let open = split.openUnits, open > 0 {
+      lines.append(
+        AppLocalization.format(
+          "Open: %@ units at the planned values, %@", count(open),
+          planned.map(exactMoney) ?? "–"))
+    }
+    return lines.joined(separator: "\n")
+  }
+
+  /// Where the fee rate of an alliance row comes from.
+  static func allianceFeeHelp(_ row: ProductionJobOverviewRow) -> String? {
+    guard let source = row.allianceFeeSource, let rate = row.salesTaxRate else { return nil }
+    let rateText = percent(rate)
+    switch source {
+    case .manual:
+      return AppLocalization.format("Alliance fee %@, entered by hand.", rateText)
+    case .publicContract:
+      return AppLocalization.format(
+        "Alliance fee %@: confirmed public contract fee of the Home Hub.", rateText)
+    case .assumption:
+      return AppLocalization.format(
+        "Alliance fee %@: the Home Hub has no confirmed public contract fee.", rateText)
+    }
+  }
+
   /// Usage text with its origin: a suggestion or a usage from an order.
   static func usageLabel(_ choice: ProductionJobUsageChoice) -> String {
     let text = usage(choice.usage)
@@ -277,6 +326,16 @@ struct ProductionJobEditField: Hashable {
     case plannedPrice
     case logistics
     case allianceFee
+
+    /// The column the field is shown in; the alliance fee sits in the tax
+    /// column.
+    var column: ProductionJobOverviewColumn {
+      switch self {
+      case .plannedPrice: .plannedPrice
+      case .logistics: .logistics
+      case .allianceFee: .salesTax
+      }
+    }
   }
 
   let jobID: Int64
@@ -298,6 +357,14 @@ struct ProductionJobOverviewView: View {
   /// Kept while the view lives, also when filters or data change.
   @State private var sort = Self.defaultSort
   @State private var displayedRows: [ProductionJobOverviewRow] = []
+  /// Shown rows split into open and completed (owner decision 05.12.2026).
+  @State private var openRows: [ProductionJobOverviewRow] = []
+  @State private var completedRows: [ProductionJobOverviewRow] = []
+  /// The group „Abgeschlossen“ starts collapsed.
+  @State private var showsCompleted = false
+  /// Shown column groups, kept across launches (owner decision 05.12.2026).
+  @AppStorage(ProductionJobOverviewColumnGroup.storageKey)
+  private var columnGroupsText = ProductionJobOverviewColumnGroup.defaultStorageValue
   @State private var summary: ProductionJobOverviewSummary?
   @State private var characters: [CharacterOption] = []
   @State private var selection = Set<Int64>()
@@ -346,6 +413,11 @@ struct ProductionJobOverviewView: View {
     .onChange(of: filter) { _, _ in filterChanged() }
     .onChange(of: kinds) { _, _ in filterChanged() }
     .onChange(of: sort) { _, _ in rebuild() }
+    .onChange(of: columnGroupsText) { _, _ in columnsChanged() }
+    .onChange(of: showsCompleted) { _, isShown in
+      // Collapsed rows are hidden: a bulk action must never change them.
+      if !isShown { selection.subtract(completedRows.map(\.jobID)) }
+    }
   }
 
   // MARK: Header and notices
@@ -444,6 +516,7 @@ struct ProductionJobOverviewView: View {
     .fixedSize()
     .accessibilityIdentifier("production-jobs.period")
     kindMenu
+    columnMenu
     Picker("Show", selection: $filter) {
       ForEach(ProductionJobOverviewFilter.allCases) { filter in
         Text(verbatim: ProductionJobOverviewText.filter(filter)).tag(filter)
@@ -495,6 +568,64 @@ struct ProductionJobOverviewView: View {
     .fixedSize()
     .help(AppLocalization.text("Shown categories"))
     .accessibilityIdentifier("production-jobs.kinds")
+  }
+
+  // MARK: Columns
+
+  private var columnGroups: Set<ProductionJobOverviewColumnGroup> {
+    ProductionJobOverviewColumnGroup.decode(columnGroupsText)
+  }
+
+  private var columns: [ProductionJobOverviewColumn] {
+    ProductionJobOverviewLayout.columns(groups: columnGroups)
+  }
+
+  /// Column groups like the categories of the production statistics; the
+  /// other columns are always shown.
+  private var columnMenu: some View {
+    let groups = columnGroups
+    return Menu {
+      ForEach(ProductionJobOverviewColumnGroup.allCases) { group in
+        Toggle(group.title, isOn: columnGroupBinding(group))
+      }
+      Divider()
+      Button("Show all columns") {
+        columnGroupsText = ProductionJobOverviewColumnGroup.encode(
+          Set(ProductionJobOverviewColumnGroup.allCases))
+      }
+      .disabled(groups.count == ProductionJobOverviewColumnGroup.allCases.count)
+      Button("Compact columns (default)") {
+        columnGroupsText = ProductionJobOverviewColumnGroup.defaultStorageValue
+      }
+      .disabled(groups == ProductionJobOverviewColumnGroup.defaultGroups)
+    } label: {
+      Text("Columns")
+    }
+    .fixedSize()
+    .help(
+      AppLocalization.text(
+        "Shown column groups. Date, status, product, units, production cost, cost per unit, sale per unit, listed, sold, profits and usage are always shown."
+      ))
+    .accessibilityIdentifier("production-jobs.columns")
+  }
+
+  private func columnGroupBinding(_ group: ProductionJobOverviewColumnGroup) -> Binding<Bool> {
+    Binding(
+      get: { columnGroups.contains(group) },
+      set: { isOn in
+        var groups = columnGroups
+        if isOn { groups.insert(group) } else { groups.remove(group) }
+        columnGroupsText = ProductionJobOverviewColumnGroup.encode(groups)
+      }
+    )
+  }
+
+  /// A hidden column keeps no open edit and no sort: the edit is stored,
+  /// the sort returns to the default (newest first).
+  private func columnsChanged() {
+    let shown = columns
+    if let editing, !shown.contains(editing.kind.column) { commit(editing) }
+    if !shown.contains(sort.column) { sort = Self.defaultSort }
   }
 
   private func kindBinding(_ kind: ProductionJobKind) -> Binding<Bool> {
@@ -737,59 +868,107 @@ struct ProductionJobOverviewView: View {
         )
         .frame(maxWidth: .infinity, minHeight: 200)
       } else {
+        let columns = self.columns
+        let orderedIDs = visibleRowIDs
         Panel(title: "Industry jobs") {
-          let orderedIDs = displayedRows.map(\.jobID)
           VStack(alignment: .leading, spacing: DesignTokens.spacingSM) {
             selectionBar(orderedIDs)
-            ScrollView(.horizontal) {
-              VStack(alignment: .leading, spacing: 0) {
-                tableHeader(orderedIDs)
-                Divider()
-                LazyVStack(alignment: .leading, spacing: 0) {
-                  ForEach(displayedRows) { row in
-                    ProductionJobOverviewRowView(
-                      row: row,
-                      isSelected: selection.contains(row.jobID),
-                      isApplying: isApplying,
-                      selection: selectionBinding(row.jobID, orderedIDs: orderedIDs),
-                      editing: editing,
-                      editText: $editText,
-                      showsSales: Binding(
-                        get: { salesPopoverJobID == row.jobID },
-                        set: { salesPopoverJobID = $0 ? row.jobID : nil }
-                      ),
-                      beginEditing: beginEditing,
-                      endEditing: endEditing,
-                      moveFocus: moveFocus,
-                      onRelease: { sale in
-                        perform { context in
-                          await runtime.releaseProductionSale(id: sale.id, context: context)
-                        }
-                      },
-                      onAddManualSale: { date, quantity, unitPrice in
-                        perform { context in
-                          await runtime.addManualProductionSale(
-                            jobID: row.jobID, soldAt: date, quantity: quantity,
-                            unitPrice: unitPrice, context: context)
-                        }
-                      }
-                    )
-                    Divider().opacity(0.4)
-                  }
-                }
-              }
+            if openRows.isEmpty {
+              Label(
+                "Every job in this selection is completed.", systemImage: "checkmark.circle"
+              )
+              .foregroundStyle(DesignTokens.textSecondary)
+            } else {
+              table(openRows, columns: columns, orderedIDs: orderedIDs)
             }
+          }
+        }
+        if !completedRows.isEmpty {
+          Panel(title: "Completed") {
+            DisclosureGroup(isExpanded: $showsCompleted) {
+              table(completedRows, columns: columns, orderedIDs: orderedIDs)
+                .padding(.top, DesignTokens.spacingSM)
+            } label: {
+              Text(
+                AppLocalization.format("%lld completed jobs", Int64(completedRows.count))
+              )
+              .appFont(.callout)
+              .help(
+                AppLocalization.text(
+                  "Delivered jobs whose units are all sold, and delivered jobs for further production or consumption. Same columns and sorting as above."
+                ))
+            }
+            .accessibilityIdentifier("production-jobs.completed")
           }
         }
       }
     }
   }
 
-  private func tableHeader(_ orderedIDs: [Int64]) -> some View {
+  /// Rows the selection and a bulk action may reach: the open table and the
+  /// completed group while it is expanded.
+  private var visibleRowIDs: [Int64] {
+    openRows.map(\.jobID) + (showsCompleted ? completedRows.map(\.jobID) : [])
+  }
+
+  private var visibleRows: [ProductionJobOverviewRow] {
+    openRows + (showsCompleted ? completedRows : [])
+  }
+
+  private func table(
+    _ rows: [ProductionJobOverviewRow],
+    columns: [ProductionJobOverviewColumn],
+    orderedIDs: [Int64]
+  ) -> some View {
+    ScrollView(.horizontal) {
+      VStack(alignment: .leading, spacing: 0) {
+        tableHeader(rows.map(\.jobID), columns: columns)
+        Divider()
+        LazyVStack(alignment: .leading, spacing: 0) {
+          ForEach(rows) { row in
+            ProductionJobOverviewRowView(
+              row: row,
+              columns: columns,
+              isSelected: selection.contains(row.jobID),
+              isApplying: isApplying,
+              selection: selectionBinding(row.jobID, orderedIDs: orderedIDs),
+              editing: editing,
+              editText: $editText,
+              showsSales: Binding(
+                get: { salesPopoverJobID == row.jobID },
+                set: { salesPopoverJobID = $0 ? row.jobID : nil }
+              ),
+              beginEditing: beginEditing,
+              endEditing: endEditing,
+              moveFocus: moveFocus,
+              onRelease: { sale in
+                perform { context in
+                  await runtime.releaseProductionSale(id: sale.id, context: context)
+                }
+              },
+              onAddManualSale: { date, quantity, unitPrice in
+                perform { context in
+                  await runtime.addManualProductionSale(
+                    jobID: row.jobID, soldAt: date, quantity: quantity,
+                    unitPrice: unitPrice, context: context)
+                }
+              }
+            )
+            Divider().opacity(0.4)
+          }
+        }
+      }
+    }
+  }
+
+  /// Header of one table; its checkbox selects the rows of this table.
+  private func tableHeader(
+    _ rowIDs: [Int64], columns: [ProductionJobOverviewColumn]
+  ) -> some View {
     HStack(spacing: DesignTokens.spacingSM) {
-      selectAllToggle(orderedIDs)
+      selectAllToggle(rowIDs)
         .frame(width: ProductionJobOverviewLayout.selection)
-      ForEach(ProductionJobOverviewLayout.shownColumns, id: \.self) { column in
+      ForEach(columns, id: \.self) { column in
         let alignment = ProductionJobOverviewLayout.alignment(column)
         SortableTableHeader(
           title: ProductionJobOverviewLayout.title(column),
@@ -815,7 +994,16 @@ struct ProductionJobOverviewView: View {
       )
       Text("TE shows the current state of the blueprint, not the state at the job start.")
       Text(
-        "Click Sale/unit, Logistics or the tax of an alliance row to enter a value; an empty field returns to the market price, the route estimate or 0 %."
+        "Click Sale/unit, Logistics or the tax of an alliance row to enter a value; an empty field returns to the market price, the route estimate or the alliance fee of the Home Hub (public contract fee, otherwise 0 %)."
+      )
+      Text(
+        "Logistics: a configured production structure outside every hub system counts as the Home Hub, like in the planner."
+      )
+      Text(
+        "Sale total, tax and broker: sold units as paid according to the wallet, open units at the planned price and the current rates."
+      )
+      Text(
+        "Completed: delivered jobs whose units are all sold, and delivered jobs for further production or consumption, in their own collapsed group. The column menu shows further columns."
       )
       Text(
         "Sales are assigned first-in-first-out together with the trade logbook: market sales to rows with “Sale at” the sale's hub, contracts with one item type to rows with “Sale to alliance”."
@@ -967,17 +1155,20 @@ struct ProductionJobOverviewView: View {
     commit(field)
   }
 
+  /// Tab moves through the fields of the visible rows in shown columns.
   private func moveFocus(_ field: ProductionJobEditField, forward: Bool) {
-    let fields = displayedRows.flatMap { row in
-      ProductionJobOverviewRowView.editableKinds(of: row).map {
-        ProductionJobEditField(jobID: row.jobID, kind: $0)
-      }
+    let rows = visibleRows
+    let shown = Set(columns)
+    let fields = rows.flatMap { row in
+      ProductionJobOverviewRowView.editableKinds(of: row)
+        .filter { shown.contains($0.column) }
+        .map { ProductionJobEditField(jobID: row.jobID, kind: $0) }
     }
     commit(field)
     guard let index = fields.firstIndex(of: field) else { return }
     let next = forward ? index + 1 : index - 1
     guard fields.indices.contains(next),
-      let row = displayedRows.first(where: { $0.jobID == fields[next].jobID })
+      let row = rows.first(where: { $0.jobID == fields[next].jobID })
     else { return }
     beginEditing(
       fields[next],
@@ -1071,6 +1262,8 @@ struct ProductionJobOverviewView: View {
         rows, characterID: characterID, since: since, kinds: kinds, filter: filter),
       by: ProductionJobOverviewComparator(
         column: sort.column, order: sort.direction == .ascending ? .forward : .reverse))
+    openRows = displayedRows.filter { !$0.isCompleted }
+    completedRows = displayedRows.filter(\.isCompleted)
     summary = ProductionJobOverview.summary(
       rows, characterID: characterID, since: since, kinds: kinds)
   }
@@ -1078,27 +1271,90 @@ struct ProductionJobOverviewView: View {
 
 // MARK: - Layout
 
+/// Column groups of the menu „Spalten“ (owner decision 05.12.2026); every
+/// other column is always shown. The choice is kept across launches.
+enum ProductionJobOverviewColumnGroup: String, CaseIterable, Identifiable {
+  case job
+  case blueprint
+  case costDetails
+  case planValues
+
+  var id: Self { self }
+
+  static let storageKey = "production-jobs.column-groups"
+  /// Compact default: character and system, and the planned values.
+  static let defaultGroups: Set<Self> = [.job, .planValues]
+  static let defaultStorageValue = encode(defaultGroups)
+
+  var columns: [ProductionJobOverviewColumn] {
+    switch self {
+    case .job: [.character, .system]
+    case .blueprint: [.runs, .materialEfficiency, .timeEfficiency]
+    case .costDetails:
+      [.materialCost, .installationCost, .logistics, .blueprintCost, .salesTax, .brokerFee]
+    case .planValues: [.saleTotal, .minimumSalePrice, .margin]
+    }
+  }
+
+  var title: String {
+    switch self {
+    case .job: AppLocalization.text("Job: character and system")
+    case .blueprint: AppLocalization.text("Blueprint: runs, ME and TE")
+    case .costDetails:
+      AppLocalization.text("Cost details: material, installation, logistics, BPO/BPC, tax, broker")
+    case .planValues: AppLocalization.text("Planned values: sale total, min. +10 %, margin")
+    }
+  }
+
+  /// The group of a column; `nil` for a column that is always shown.
+  static func group(of column: ProductionJobOverviewColumn) -> Self? {
+    allCases.first { $0.columns.contains(column) }
+  }
+
+  /// Stored as raw values in table order; unknown values are ignored.
+  static func encode(_ groups: Set<Self>) -> String {
+    allCases.filter(groups.contains).map(\.rawValue).joined(separator: ",")
+  }
+
+  static func decode(_ text: String) -> Set<Self> {
+    Set(text.split(separator: ",").compactMap { Self(rawValue: String($0)) })
+  }
+}
+
 enum ProductionJobOverviewLayout {
   static let selection: CGFloat = 20
 
-  /// Header columns in table order.
-  static let shownColumns = ProductionJobOverviewColumn.allCases
+  /// Every column in table order.
+  static let allColumns = ProductionJobOverviewColumn.allCases
 
+  /// Shown columns in table order: the fixed ones and those of the shown
+  /// groups.
+  static func columns(
+    groups: Set<ProductionJobOverviewColumnGroup>
+  ) -> [ProductionJobOverviewColumn] {
+    allColumns.filter { column in
+      ProductionJobOverviewColumnGroup.group(of: column).map(groups.contains) ?? true
+    }
+  }
+
+  /// Narrower than at first (owner request 05.12.2026): the compact default
+  /// fits next to the sidebar on a wide screen.
   static func width(_ column: ProductionJobOverviewColumn) -> CGFloat {
     switch column {
-    case .date: 120
-    case .status: 90
-    case .character: 140
-    case .product: 220
-    case .runs: 56
-    case .materialEfficiency, .timeEfficiency: 40
-    case .system: 150
-    case .units: 80
-    case .plannedPrice, .projectedProfit, .realProfit: 110
-    case .margin: 70
-    case .soldUnits, .listed: 80
-    case .usage: 170
-    default: 96
+    case .date: 104
+    case .status: 80
+    case .character: 116
+    case .product: 196
+    case .runs: 44
+    case .materialEfficiency, .timeEfficiency: 32
+    case .system: 92
+    case .units: 72
+    case .plannedPrice, .projectedProfit, .realProfit: 100
+    case .margin: 60
+    case .listed: 64
+    case .soldUnits: 76
+    case .usage: 156
+    default: 88
     }
   }
 
@@ -1154,6 +1410,8 @@ enum ProductionJobOverviewLayout {
 /// fields only while one is edited.
 struct ProductionJobOverviewRowView: View {
   let row: ProductionJobOverviewRow
+  /// Shown columns in table order.
+  let columns: [ProductionJobOverviewColumn]
   let isSelected: Bool
   let isApplying: Bool
   @Binding var selection: Bool
@@ -1205,27 +1463,45 @@ struct ProductionJobOverviewRowView: View {
           AppLocalization.text("Select this row; Shift-click selects the range from the last clicked row.")
         )
         .frame(width: ProductionJobOverviewLayout.selection)
-      dateCell
+      ForEach(columns, id: \.self) { column in
+        columnCell(column)
+      }
+    }
+    .appFont(.callout)
+    .padding(.vertical, DesignTokens.spacingXS)
+    .background(isSelected ? DesignTokens.accentSoft : Color.clear)
+  }
+
+  /// The cell of one shown column (owner decision 05.12.2026: hidden column
+  /// groups draw nothing).
+  @ViewBuilder
+  private func columnCell(_ column: ProductionJobOverviewColumn) -> some View {
+    switch column {
+    case .date: dateCell
+    case .status:
       cell(.status) { Text(verbatim: ProductionJobOverviewText.status(row.status)) }
+    case .character:
       cell(.character) {
         EVEEntityText(value: row.characterName, font: .callout, lineLimit: 1)
       }
-      cell(.product) { productCell }
-      cell(.runs) { Text(verbatim: ProductionJobOverviewText.count(row.runs)) }
-      cell(.materialEfficiency) {
-        efficiency(row.materialEfficiency, help: "")
-      }
+    case .product: cell(.product) { productCell }
+    case .runs: cell(.runs) { Text(verbatim: ProductionJobOverviewText.count(row.runs)) }
+    case .materialEfficiency:
+      cell(.materialEfficiency) { efficiency(row.materialEfficiency, help: "") }
+    case .timeEfficiency:
       cell(.timeEfficiency) {
         efficiency(
           row.timeEfficiency,
           help: AppLocalization.text(
             "Current state of the blueprint, not the state at the job start."))
       }
-      cell(.system) { systemCell }
+    case .system: cell(.system) { systemCell }
+    case .units:
       cell(.units) {
         Text(verbatim: row.units.map(ProductionJobOverviewText.count) ?? "–")
           .help(row.units == nil ? AppLocalization.text("Unknown: no SDE output or the invention is not finished.") : "")
       }
+    case .materialCost:
       cell(.materialCost) {
         amount(
           row.materialCost,
@@ -1233,8 +1509,9 @@ struct ProductionJobOverviewRowView: View {
             AppLocalization.format("Market value of the material: %@", ProductionJobOverviewText.exactMoney($0))
           })
       }
-      cell(.installationCost) { amount(row.installationCost) }
-      cell(.logistics) { logisticsCell }
+    case .installationCost: cell(.installationCost) { amount(row.installationCost) }
+    case .logistics: cell(.logistics) { logisticsCell }
+    case .blueprintCost:
       cell(.blueprintCost) {
         HStack(spacing: 2) {
           if row.blueprintCostLacksOffers {
@@ -1247,41 +1524,54 @@ struct ProductionJobOverviewRowView: View {
           amount(row.blueprintCost)
         }
       }
-      cell(.salesTax) { taxCell }
+    case .salesTax: cell(.salesTax) { taxCell }
+    case .brokerFee:
       cell(.brokerFee) {
         amount(
           row.brokerFee,
-          help: row.brokerFeeRate.map {
-            AppLocalization.format("Broker fee rate %@", ProductionJobOverviewText.percent($0))
-          })
+          help: Self.lines(
+            row.brokerFeeRate.map {
+              AppLocalization.format("Broker fee rate %@", ProductionJobOverviewText.percent($0))
+            },
+            ProductionJobOverviewText.saleSplitHelp(row, .broker)))
       }
-      cell(.productionCost) { amount(row.productionCost) }
-      cell(.saleTotal) { amount(row.saleTotal) }
-      cell(.costPerUnit) { amount(row.costPerUnit) }
-      cell(.minimumSalePrice) { amount(row.minimumSalePricePerUnit) }
-      cell(.plannedPrice) { plannedPriceCell }
-      cell(.listed) { listedCell }
+    case .productionCost: cell(.productionCost) { amount(row.productionCost) }
+    case .saleTotal:
+      cell(.saleTotal) {
+        amount(row.saleTotal, help: ProductionJobOverviewText.saleSplitHelp(row, .gross))
+      }
+    case .costPerUnit: cell(.costPerUnit) { amount(row.costPerUnit) }
+    case .minimumSalePrice: cell(.minimumSalePrice) { amount(row.minimumSalePricePerUnit) }
+    case .plannedPrice: cell(.plannedPrice) { plannedPriceCell }
+    case .listed: cell(.listed) { listedCell }
+    case .projectedProfit:
       cell(.projectedProfit) {
         amount(
           row.projectedProfit, help: ProductionJobOverviewText.projectedProfitHelp(row),
           signed: true)
       }
-      cell(.margin) {
-        switch row.margin {
-        case .known(let value):
-          Text(verbatim: ProductionJobOverviewText.percent(value))
-            .foregroundStyle(value < 0 ? DesignTokens.negative : DesignTokens.textPrimary)
-        case .unknown: Text(verbatim: "–").foregroundStyle(DesignTokens.textSecondary)
-        case .notApplicable: Text(verbatim: "—").foregroundStyle(DesignTokens.textSecondary)
-        }
-      }
-      cell(.soldUnits) { soldCell }
-      cell(.realProfit) { amount(row.realProfit, signed: true) }
-      cell(.usage) { usageCell }
+    case .margin: cell(.margin) { marginCell }
+    case .soldUnits: cell(.soldUnits) { soldCell }
+    case .realProfit: cell(.realProfit) { amount(row.realProfit, signed: true) }
+    case .usage: cell(.usage) { usageCell }
     }
-    .appFont(.callout)
-    .padding(.vertical, DesignTokens.spacingXS)
-    .background(isSelected ? DesignTokens.accentSoft : Color.clear)
+  }
+
+  /// Tooltip lines without the missing ones; `nil` without any.
+  static func lines(_ parts: String?...) -> String? {
+    let present = parts.compactMap { $0 }.filter { !$0.isEmpty }
+    return present.isEmpty ? nil : present.joined(separator: "\n")
+  }
+
+  @ViewBuilder
+  private var marginCell: some View {
+    switch row.margin {
+    case .known(let value):
+      Text(verbatim: ProductionJobOverviewText.percent(value))
+        .foregroundStyle(value < 0 ? DesignTokens.negative : DesignTokens.textPrimary)
+    case .unknown: Text(verbatim: "–").foregroundStyle(DesignTokens.textSecondary)
+    case .notApplicable: Text(verbatim: "—").foregroundStyle(DesignTokens.textSecondary)
+    }
   }
 
   private func cell<Content: View>(
@@ -1408,10 +1698,19 @@ struct ProductionJobOverviewRowView: View {
         AppLocalization.text("Entered by hand; an empty field returns to the route estimate.")
       )
     case .estimated(let value):
+      let help = AppLocalization.text(
+        "Route estimate from the logistics settings by volume; click to enter the actual cost.")
+      guard row.place.countsAsHomeHub else {
+        return (ProductionJobOverviewText.money(value), help)
+      }
+      // Owner decision 05.12.2026: like in the planner.
       return (
         ProductionJobOverviewText.money(value),
-        AppLocalization.text(
-          "Route estimate from the logistics settings by volume; click to enter the actual cost.")
+        [
+          AppLocalization.text(
+            "Produced in a configured production structure: like in the planner it counts as the Home Hub."),
+          help,
+        ].joined(separator: "\n")
       )
     case .allianceHandover:
       return ("0", AppLocalization.text("Hand-over at the production location."))
@@ -1436,20 +1735,26 @@ struct ProductionJobOverviewRowView: View {
 
   @ViewBuilder
   private var taxCell: some View {
-    let rateHelp = row.salesTaxRate.map {
-      AppLocalization.format("Sales tax rate %@", ProductionJobOverviewText.percent($0))
-    }
+    let splitHelp = ProductionJobOverviewText.saleSplitHelp(row, .tax)
     if row.usage.usage == .sale(.alliance) {
       let display = row.salesTax.amount.map { ProductionJobOverviewText.money($0) } ?? "—"
       editable(
         .allianceFee,
         display: display,
-        help: [
-          rateHelp,
-          AppLocalization.text("Click to enter the alliance fee in percent; empty means 0 %."),
-        ].compactMap { $0 }.joined(separator: "\n"))
+        help: Self.lines(
+          ProductionJobOverviewText.allianceFeeHelp(row),
+          splitHelp,
+          AppLocalization.text(
+            "Click to enter the alliance fee in percent; an empty field returns to the public contract fee of the Home Hub, otherwise 0 %."
+          )) ?? "")
     } else {
-      amount(row.salesTax, help: rateHelp)
+      amount(
+        row.salesTax,
+        help: Self.lines(
+          row.salesTaxRate.map {
+            AppLocalization.format("Sales tax rate %@", ProductionJobOverviewText.percent($0))
+          },
+          splitHelp))
     }
   }
 

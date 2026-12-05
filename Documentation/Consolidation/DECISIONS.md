@@ -1868,6 +1868,69 @@ Von Claude festgelegt (zur Abnahme, Einzelheiten im Plan, Abschnitt A):
 - Lage und Inhalt der Spalte „Gelistet“; die Marktaufträge laden die
   Produktionsübersicht beim Öffnen und nach jedem Sync.
 
+## 05.12.2026: Industrie – Produktionsübersicht, Überarbeitung der Industriejobs
+
+Anlass: Der Eigentümer hat die Tabelle „Industriejobs“ geprüft (Screenshot).
+Die Logistik fehlte, damit auch Prod.-kosten und Gewinn bei Jobs wie Svipul,
+Loki und Tengu. Steuern fehlten teilweise, der Real Gewinn war nur teilweise
+berechnet, verkaufte Jobs ließen sich nicht abtrennen, und die Tabelle war zu
+breit. Diagnose an einer Lesekopie der Daten: Der Home Hub liegt in UALX-3,
+die Jobs liefen in B9E-H6 (konfigurierte Struktur, kein Hub-System). Die
+Übersicht kannte nur Strecken ab einem Hub am Produktionsort, deshalb stand
+die Logistik auf „—“, und alles Abgeleitete blieb unbekannt. Gelistet und
+Verkauft passten zu Orders und Wallet; die Spalten lagen rechts außerhalb des
+sichtbaren Bereichs.
+
+Antworten des Eigentümers auf die Rückfragen:
+
+1. **Logistik wie im Planer:** Jede konfigurierte Produktionsstruktur zählt
+   als Produktionsbasis am Home Hub. Verkauf im Home Hub kostet 0, Main und
+   Coalition rechnen mit der vorhandenen Strecke ab Home Hub. Ein Transport
+   zwischen Struktur und Home Hub wird nicht gerechnet.
+2. **Verkaufte Jobs gruppieren:** Abgeschlossene Zeilen stehen in einer
+   eigenen, einklappbaren Tabelle „Abgeschlossen“ unter der Haupttabelle
+   (eingeklappt, gleiche Spalten und Sortierung); die Haupttabelle zeigt nur
+   Offenes.
+3. **Abgeschlossen** ist eine ausgelieferte Verkaufszeile, deren Einheiten
+   alle verkauft sind, und eine ausgelieferte Zeile mit Verwendung
+   Weiterproduktion oder Verbrauch. Vor der Auslieferung verkaufte Jobs
+   bleiben offen.
+4. **Spalten-Menü mit Gruppen** wie die Kategorien der Produktionsstatistik:
+   Job (Charakter, System), Blaupause (Runs, ME, TE), Kostendetails
+   (Material, Install., Logistik, BPO/BPC, Steuer, Broker) und Planwerte
+   (Verkauf ges., Min. +10 %, Marge). Vorgabe: Job und Planwerte; die Wahl
+   bleibt gespeichert. Dazu schmalere Spalten.
+5. **Echte Werte für Verkauftes:** Verkauf ges., Steuer und Broker rechnen
+   verkaufte Einheiten mit den Werten laut Wallet, offene Einheiten mit
+   Plan-VK und aktuellen Sätzen; der Tooltip zeigt die Aufteilung. Prod.-kosten
+   bleiben unverändert.
+6. **Allianzgebühr wie im Planer:** Ohne eingetragenen Satz gilt die
+   bestätigte öffentliche Vertragsgebühr des Home Hubs, sonst 0 %. Das ändert
+   die 0 %-Vorgabe vom 03.12.2026. Hinweis: Für UALX-3 ist derzeit keine
+   Vertragsgebühr bestätigt, praktisch gilt also bis zur Bestätigung weiter
+   0 %.
+7. **Gelistet und Verkauft:** kein Rechenfehler, die Spalten waren nur nicht
+   sichtbar; keine Regeländerung.
+
+Von Claude festgelegt (zur Abnahme):
+- „Konfigurierte Struktur“ heißt: Die Anlage des Jobs ist per Struktur-ID
+  eine der Strukturen in Daten & Einstellungen. Fremde Anlagen im selben
+  System bleiben ohne Strecke. Liegt eine Struktur selbst an einem Hub-Ort oder
+  in einem Hub-System, gilt dieser Hub.
+- Die Vertragsgebühr eines Vertragsverkaufs (Maklergebühr und
+  Vertragssteuer zusammen) steht in der Steuerspalte, wie die Allianzgebühr.
+- Verkauf/Einheit bleibt der Plan-VK; eine ganz verkaufte Zeile ohne Plan-VK
+  zeigt dort weiter „—“.
+- Die Gruppe „Abgeschlossen“ ist bei jedem Öffnen eingeklappt (nicht
+  gespeichert). Ihre Zeilen sind nur aufgeklappt auswählbar; beim Einklappen
+  fallen sie aus der Auswahl.
+- Wird die sortierte Spalte ausgeblendet, gilt wieder Datum, neueste zuerst;
+  eine offene Eingabe in einer ausgeblendeten Spalte wird gespeichert. Tab
+  springt nur zwischen sichtbaren Feldern.
+- Neue Breiten: Datum 104, Status 80, Charakter 116, Produkt 196, System 92,
+  Beträge 88 (Plan-VK, Prog. und Real Gewinn 100), Gelistet 64, Verkauft 76,
+  Verwendung 156 Punkte.
+
 ## 05.12.2026: Navigation – Reaktionen unter Kaufanalysen
 
 Anlass: Der Eigentümer hat Kaufanalysen und Reaktionen nebeneinander

@@ -193,11 +193,93 @@ struct ProductionJobOverviewViewTests {
 
   @Test
   func theListedColumnFollowsTheSalePrice() {
-    let columns = ProductionJobOverviewLayout.shownColumns
+    let columns = ProductionJobOverviewLayout.allColumns
     #expect(columns == ProductionJobOverviewColumn.allCases)
     #expect(
       columns.firstIndex(of: .listed) == columns.firstIndex(of: .plannedPrice).map { $0 + 1 })
     #expect(AppLanguage.german.localized("Listed") == "Gelistet")
+  }
+
+  // MARK: Column groups and completed rows (owner decision 05.12.2026)
+
+  @Test
+  func theCompactDefaultShowsCharacterSystemAndPlannedValues() {
+    let groups = ProductionJobOverviewColumnGroup.defaultGroups
+    #expect(groups == [.job, .planValues])
+    #expect(
+      ProductionJobOverviewColumnGroup.decode(ProductionJobOverviewColumnGroup.defaultStorageValue)
+        == groups)
+    let compact = ProductionJobOverviewLayout.columns(groups: groups)
+    #expect(
+      compact == [
+        .date, .status, .character, .product, .system, .units, .productionCost, .saleTotal,
+        .costPerUnit, .minimumSalePrice, .plannedPrice, .listed, .projectedProfit, .margin,
+        .soldUnits, .realProfit, .usage,
+      ])
+    // Every group shows every column in table order; no group hides the
+    // always shown ones.
+    let all = Set(ProductionJobOverviewColumnGroup.allCases)
+    #expect(ProductionJobOverviewLayout.columns(groups: all) == ProductionJobOverviewColumn.allCases)
+    let fixed = ProductionJobOverviewLayout.columns(groups: [])
+    #expect(
+      fixed == [
+        .date, .status, .product, .units, .productionCost, .costPerUnit, .plannedPrice, .listed,
+        .projectedProfit, .soldUnits, .realProfit, .usage,
+      ])
+    // Each column belongs to at most one group.
+    let grouped = ProductionJobOverviewColumnGroup.allCases.flatMap(\.columns)
+    #expect(grouped.count == Set(grouped).count)
+    #expect(
+      ProductionJobOverviewColumnGroup.group(of: .logistics) == .costDetails
+        && ProductionJobOverviewColumnGroup.group(of: .salesTax) == .costDetails)
+  }
+
+  @Test
+  func columnGroupsAreStoredInTableOrderAndUnknownValuesAreIgnored() {
+    #expect(ProductionJobOverviewColumnGroup.encode([.planValues, .job]) == "job,planValues")
+    #expect(ProductionJobOverviewColumnGroup.encode([]) == "")
+    #expect(ProductionJobOverviewColumnGroup.decode("") == [])
+    #expect(
+      ProductionJobOverviewColumnGroup.decode("costDetails,unknown,blueprint")
+        == [.costDetails, .blueprint])
+    #expect(ProductionJobOverviewColumnGroup.storageKey == "production-jobs.column-groups")
+  }
+
+  @Test
+  func theSaleTooltipsSplitSoldAndOpenUnits() throws {
+    // 1 of 4 sold (2.1 M, 84 k tax, 42 k broker), 3 open at 2 M.
+    let row = try #require(Self.row())
+    let gross = try #require(ProductionJobOverviewText.saleSplitHelp(row, .gross))
+    #expect(
+      gross
+        == [
+          AppLocalization.format(
+            "Sold: %@ units, %@ according to the wallet", ProductionJobOverviewText.count(1),
+            ProductionJobOverviewText.exactMoney(2_100_000)),
+          AppLocalization.format(
+            "Open: %@ units at the planned values, %@", ProductionJobOverviewText.count(3),
+            ProductionJobOverviewText.exactMoney(6_000_000)),
+        ].joined(separator: "\n"))
+    let tax = try #require(ProductionJobOverviewText.saleSplitHelp(row, .tax))
+    #expect(tax.contains(ProductionJobOverviewText.exactMoney(84_000)))
+    let broker = try #require(ProductionJobOverviewText.saleSplitHelp(row, .broker))
+    #expect(broker.contains(ProductionJobOverviewText.exactMoney(42_000)))
+    // Rows without a sale and rows not for sale have no split tooltip.
+    #expect(ProductionJobOverviewText.saleSplitHelp(try #require(Self.row(usage: .consumption)), .gross) == nil)
+    #expect(ProductionJobOverviewText.allianceFeeHelp(row) == nil)
+    #expect(
+      AppLanguage.german.localized("Sold: %@ units, %@ according to the wallet")
+        == "Verkauft: %@ Einheiten, %@ laut Wallet")
+  }
+
+  @Test
+  func editableFieldsNameTheirColumn() {
+    #expect(ProductionJobEditField.Kind.plannedPrice.column == .plannedPrice)
+    #expect(ProductionJobEditField.Kind.logistics.column == .logistics)
+    // The alliance fee sits in the tax column (owner decision 04.12.2026).
+    #expect(ProductionJobEditField.Kind.allianceFee.column == .salesTax)
+    #expect(AppLanguage.german.localized("Columns") == "Spalten")
+    #expect(AppLanguage.german.localized("Completed") == "Abgeschlossen")
   }
 
   @Test

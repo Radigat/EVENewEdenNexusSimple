@@ -6,6 +6,13 @@ Testdaten; Live- und Eigentümerabnahme offen (Abschnitt J). Das tatsächliche
 Verhalten beschreibt [PRODUCT.md](../PRODUCT.md), Abschnitt
 „Produktionsübersicht“.
 
+Nachtrag 05.12.2026: Die Überarbeitung der Industriejobs ändert die Regeln
+zu Logistik (konfigurierte Produktionsstruktur zählt als Home Hub),
+Allianzgebühr (öffentliche Vertragsgebühr des Home Hubs, sonst 0 %) und
+Verkauf ges./Steuer/Broker (verkaufte Einheiten laut Wallet). Neu sind die
+Gruppe „Abgeschlossen“ und das Menü „Spalten“. Maßgeblich ist
+[DECISIONS.md](Consolidation/DECISIONS.md), Eintrag vom 05.12.2026.
+
 Die Produktionsübersicht zeigt heute nur Zeilen, die „Produktion erfassen“ im
 Planer schreibt. Der Eigentümer möchte dort stattdessen die echten
 Produktionen aus der ESI sehen. Damit die Übersicht stimmt, wird jedes Produkt

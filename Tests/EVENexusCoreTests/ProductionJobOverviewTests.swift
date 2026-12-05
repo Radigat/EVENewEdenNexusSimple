@@ -493,6 +493,221 @@ struct ProductionJobOverviewTests {
     #expect(nothing == .unknown)
   }
 
+  @Test
+  func aConfiguredStructureOutsideEveryHubSystemCountsAsTheHomeHub() {
+    // Owner decision 05.12.2026: like in the planner. B9E-H6 has two
+    // configured structures, the Home Hub is in UALX-3.
+    let structures = [
+      ProductionFacilityStructure(
+        structureID: 1_046_987_538_959, solarSystemID: 30_002_110, solarSystemName: "B9E-H6"),
+      ProductionFacilityStructure(
+        structureID: 1_047_214_915_313, solarSystemID: 30_004_807, solarSystemName: "UALX-3"),
+    ]
+    let hubs = [
+      ProductionFacilityHub(
+        role: .main, locationID: 60_003_760, solarSystemID: 30_000_142, solarSystemName: "Jita"),
+      ProductionFacilityHub(
+        role: .home, locationID: 1_046_664_001_931, solarSystemID: 30_004_807,
+        solarSystemName: "UALX-3"),
+    ]
+    let stored = ProductionFacilityResolver.resolve(
+      facilityID: 1_046_987_538_959, storedSolarSystemID: 30_002_110,
+      facilityName: "B9E-H6 - GEZ T1 Ship Comp Equip", structures: structures, hubs: hubs)
+    #expect(stored.source == .storedSystem)
+    #expect(stored.isConfiguredStructure)
+    #expect(stored.hubRoles.isEmpty)
+    #expect(stored.countsAsHomeHub)
+    #expect(stored.transportOrigins == [.home])
+
+    // A structure in the Home system keeps its real hub.
+    let atHome = ProductionFacilityResolver.resolve(
+      facilityID: 1_047_214_915_313, facilityName: nil, structures: structures, hubs: hubs)
+    #expect(atHome.isConfiguredStructure && atHome.hubRoles == [.home])
+    #expect(!atHome.countsAsHomeHub && atHome.transportOrigins == [.home])
+
+    // A foreign structure in the same system is no production base.
+    let foreign = ProductionFacilityResolver.resolve(
+      facilityID: 1_000_000_000_777, storedSolarSystemID: 30_002_110,
+      facilityName: "Fremde Struktur", structures: structures, hubs: hubs)
+    #expect(!foreign.isConfiguredStructure && !foreign.countsAsHomeHub)
+    #expect(foreign.transportOrigins.isEmpty)
+  }
+
+  @Test
+  func logisticsFromAProductionStructureStartAtTheHomeHub() {
+    let structure = ProductionFacilityPlace(
+      solarSystemID: 30_002_110, systemName: "B9E-H6", facilityName: "Factory", hubRoles: [],
+      source: .storedSystem, isConfiguredStructure: true)
+    let courier = TradeTransportBasis(
+      legs: [.courier(TradeCourierLeg(origin: "Home", destination: "Jita", iskPerCubicMeter: 1_000))])
+    func estimate(_ target: OpportunityHubRole) -> ProductionJobLogisticsEstimate {
+      ProductionJobLogisticsEstimator.estimate(
+        place: structure, target: target, typeID: 2_001, name: "Ship", units: 3,
+        packagedVolumePerUnit: 10, unitCollateral: 1_000_000,
+        transportBases: [TradeRoute(source: .home, target: .main): courier])
+    }
+    // Sold at the Home Hub: no transport, like in the planner.
+    #expect(estimate(.home) == .cost(0))
+    let expected = TradeCalculator.transportQuote(
+      typeID: 2_001, name: "Ship", quantity: 3, packagedVolumePerUnit: 10,
+      unitCollateral: 1_000_000, transport: courier
+    ).total
+    #expect(expected.map { $0 > 0 } == true)
+    #expect(estimate(.main) == expected.map { .cost($0) })
+    #expect(estimate(.coalition) == .unavailable(.routeMissing))
+  }
+
+  @Test
+  func theAllianceFeeIsManualThenTheHomeHubsContractFeeThenZero() throws {
+    func row(manual: Double?, contract: Double?) throws -> ProductionJobOverviewRow {
+      let record = Self.record(
+        id: 1, blueprintTypeID: 1_001, productTypeID: 2_001, runs: 4, start: Self.jobStart,
+        blueprintID: 500, cost: 200_000)
+      var input = Self.input(
+        records: [record],
+        valuations: [1: Self.valuation(jobID: 1, own: 4_000_000, market: 4_400_000)],
+        copyCosts: [1: Self.copyCost(jobID: 1, cost: 300_000)],
+        settings: [
+          1: ProductionJobSettings(
+            jobID: 1, usage: .sale(.alliance), plannedUnitPrice: 1_500_000,
+            allianceFeeRate: manual)
+        ])
+      input.allianceContractFeeRate = contract
+      return try #require(ProductionJobOverview.rows(input).first)
+    }
+    let contract = try row(manual: nil, contract: 0.01)
+    #expect(contract.salesTaxRate == 0.01 && contract.allianceFeeSource == .publicContract)
+    expectClose(contract.salesTax.amount, 6_000_000 * 0.01)
+    expectClose(contract.minimumSalePricePerUnit.amount, 4_500_000 * 1.1 / 0.99 / 4)
+    let manual = try row(manual: 0.02, contract: 0.01)
+    #expect(manual.salesTaxRate == 0.02 && manual.allianceFeeSource == .manual)
+    let assumption = try row(manual: nil, contract: nil)
+    #expect(assumption.salesTaxRate == 0 && assumption.allianceFeeSource == .assumption)
+    // An invalid contract rate never applies.
+    let invalid = try row(manual: nil, contract: 1.5)
+    #expect(invalid.salesTaxRate == 0 && invalid.allianceFeeSource == .assumption)
+    // Hub rows have no alliance fee source.
+    #expect(try #require(Self.shipRow()).allianceFeeSource == nil)
+  }
+
+  // MARK: Sold units as paid, open units as planned (05.12.2026)
+
+  @Test
+  func soldUnitsShowTheirWalletValuesAndOpenUnitsThePlannedValues() throws {
+    // 1 of 4 sold for 2.1 M with 84 k tax from the journal and 42 k broker;
+    // 3 open at 2 M with 4 % tax and 2 % broker.
+    let sale = ProductionJobSale(
+      jobID: 1, source: .market, characterID: 9, referenceID: 77,
+      soldAt: Self.now.addingTimeInterval(-Self.day), quantity: 1, grossAmount: 2_100_000,
+      salesTaxPaid: 84_000, brokerFee: 42_000, assignment: .fifo)
+    let row = try #require(Self.shipRow(sales: [sale]))
+    let split = try #require(row.saleSplit)
+    #expect(split.soldUnits == 1 && split.openUnits == 3)
+    #expect(split.soldGross == 2_100_000 && split.soldTax == 84_000 && split.soldBroker == 42_000)
+    expectClose(split.plannedGross, 6_000_000)
+    expectClose(row.saleTotal.amount, 8_100_000)
+    expectClose(row.salesTax.amount, 84_000 + 6_000_000 * 0.04)
+    expectClose(row.brokerFee.amount, 42_000 + 6_000_000 * 0.02)
+    // Production cost and the minimum price stay cost based.
+    #expect(row.productionCost == .known(5_000_000))
+    expectClose(row.minimumSalePricePerUnit.amount, 5_000_000 * 1.1 / 0.94 / 4)
+
+    // Without a journal share the tax of a sold unit follows the rate.
+    let rateSale = ProductionJobSale(
+      jobID: 1, source: .market, soldAt: Self.now, quantity: 4, grossAmount: 9_000_000,
+      brokerFee: 180_000, assignment: .fifo)
+    let sold = try #require(Self.shipRow(sales: [rateSale], prices: [:]))
+    // Everything sold: no planned price needed.
+    #expect(sold.saleTotal == .known(9_000_000))
+    expectClose(sold.salesTax.amount, 9_000_000 * 0.04)
+    #expect(sold.brokerFee == .known(180_000))
+
+    // A market sale without a known broker fee leaves the broker unknown.
+    let noBroker = ProductionJobSale(
+      jobID: 1, source: .market, soldAt: Self.now, quantity: 1, grossAmount: 2_000_000,
+      salesTaxPaid: 80_000, assignment: .fifo)
+    let unknown = try #require(Self.shipRow(sales: [noBroker]))
+    #expect(unknown.brokerFee == .unknown)
+    expectClose(unknown.salesTax.amount, 80_000 + 6_000_000 * 0.04)
+  }
+
+  @Test
+  func anAllianceRowSoldByContractShowsTheContractFeeAsTax() throws {
+    func row(_ sale: ProductionJobSale) throws -> ProductionJobOverviewRow {
+      try #require(
+        Self.shipRow(
+          settings: ProductionJobSettings(jobID: 1, usage: .sale(.alliance)), sales: [sale]))
+    }
+    // All 4 units by one contract of 6.3 M with 63 k fees, no planned price.
+    let contract = try row(
+      ProductionJobSale(
+        jobID: 1, source: .contract, characterID: 9, referenceID: 5, contractID: 11,
+        soldAt: Self.now, quantity: 4, grossAmount: 6_300_000, contractFee: 63_000,
+        assignment: .fifo))
+    #expect(contract.plannedPrice == .unavailable)
+    #expect(contract.saleTotal == .known(6_300_000))
+    #expect(contract.salesTax == .known(63_000))
+    #expect(contract.brokerFee == .notApplicable)
+    // A combined deposit booking leaves the fee unknown, never 0.
+    let unknownFee = try row(
+      ProductionJobSale(
+        jobID: 1, source: .contract, characterID: 9, referenceID: 5, contractID: 11,
+        soldAt: Self.now, quantity: 4, grossAmount: 6_300_000, contractFeeUnknown: true,
+        assignment: .fifo))
+    #expect(unknownFee.salesTax == .unknown)
+    #expect(unknownFee.saleTotal == .known(6_300_000))
+    // A sale by hand pays no fee.
+    let manual = try row(
+      ProductionJobSale(
+        jobID: 1, source: .manual, soldAt: Self.now, quantity: 4, grossAmount: 6_500_000,
+        assignment: .manual))
+    #expect(manual.salesTax == .known(0))
+    #expect(manual.saleTotal == .known(6_500_000))
+    // Partly sold without a planned price: the open part is unknown.
+    let partial = try row(
+      ProductionJobSale(
+        jobID: 1, source: .manual, soldAt: Self.now, quantity: 1, grossAmount: 1_600_000,
+        assignment: .manual))
+    #expect(partial.saleTotal == .unknown)
+    #expect(partial.salesTax == .unknown)
+  }
+
+  // MARK: Completed rows (05.12.2026)
+
+  @Test
+  func completedRowsAreDeliveredAndSoldOutOrForFurtherProductionOrConsumption() throws {
+    func sale(_ quantity: Int64) -> ProductionJobSale {
+      ProductionJobSale(
+        jobID: 1, source: .manual, soldAt: Self.now, quantity: quantity,
+        grossAmount: Double(quantity) * 2_000_000, assignment: .manual)
+    }
+    #expect(try #require(Self.shipRow(sales: [sale(4)])).isCompleted)
+    #expect(try #require(Self.shipRow(sales: [sale(3)])).isCompleted == false)
+    #expect(try #require(Self.shipRow()).isCompleted == false)
+    #expect(try #require(Self.shipRow(usage: .furtherProduction)).isCompleted)
+    #expect(try #require(Self.shipRow(usage: .consumption)).isCompleted)
+    #expect(try #require(Self.shipRow(usage: .unassigned)).isCompleted == false)
+    #expect(
+      try #require(
+        Self.shipRow(
+          settings: ProductionJobSettings(jobID: 1, usage: .sale(.alliance)), sales: [sale(4)])
+      ).isCompleted)
+
+    // Sold before delivery stays open; so do unknown units.
+    let rows = Self.filterRows()
+    #expect(rows.first { $0.jobID == 6 }?.isCompleted == false)
+    #expect(rows.first { $0.jobID == 3 }?.isCompleted == true)
+    #expect(rows.first { $0.jobID == 4 }?.isCompleted == true)
+    let unknownUnits = ProductionJobOverview.rows(
+      Self.input(
+        records: [
+          Self.record(id: 9, blueprintTypeID: 9_999, productTypeID: 9_998, runs: 3)
+        ],
+        settings: [9: ProductionJobSettings(jobID: 9, usage: .sale(.hub(.home)))]))
+    #expect(unknownUnits.first?.units == nil)
+    #expect(unknownUnits.first?.isCompleted == false)
+  }
+
   // MARK: Filters, summary, sorting
 
   @Test

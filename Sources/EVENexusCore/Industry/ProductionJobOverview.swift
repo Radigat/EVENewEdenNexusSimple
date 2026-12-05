@@ -248,6 +248,8 @@ public struct ProductionFacilityPlace: Hashable, Sendable {
   /// Coalition.
   public let hubRoles: [OpportunityHubRole]
   public let source: Source
+  /// The facility is one of the configured production structures.
+  public let isConfiguredStructure: Bool
 
   public static let unknown = Self(
     solarSystemID: nil, systemName: nil, facilityName: nil, hubRoles: [], source: .unknown)
@@ -257,16 +259,29 @@ public struct ProductionFacilityPlace: Hashable, Sendable {
     systemName: String?,
     facilityName: String?,
     hubRoles: [OpportunityHubRole],
-    source: Source
+    source: Source,
+    isConfiguredStructure: Bool = false
   ) {
     self.solarSystemID = solarSystemID
     self.systemName = systemName
     self.facilityName = facilityName
     self.hubRoles = hubRoles
     self.source = source
+    self.isConfiguredStructure = isConfiguredStructure
   }
 
   public var isSystemKnown: Bool { solarSystemID != nil }
+
+  /// A configured production structure outside every hub system counts as
+  /// the production base at the Home Hub, like in the planner (owner
+  /// decision 05.12.2026): its products leave from the Home Hub.
+  public var countsAsHomeHub: Bool { hubRoles.isEmpty && isConfiguredStructure }
+
+  /// Hubs the outbound transport starts from: the hubs at the place,
+  /// otherwise the Home Hub for a configured production structure.
+  public var transportOrigins: [OpportunityHubRole] {
+    countsAsHomeHub ? [.home] : hubRoles
+  }
 }
 
 /// Resolves a job facility to its system (owner decision 03.12.2026, plan
@@ -283,6 +298,8 @@ public enum ProductionFacilityResolver {
     hubs: [ProductionFacilityHub]
   ) -> ProductionFacilityPlace {
     let name = facilityName.flatMap { $0.isEmpty ? nil : $0 }
+    let isConfiguredStructure =
+      facilityID.map { id in structures.contains { $0.structureID == id } } ?? false
     if let storedSolarSystemID {
       let systemName =
         storedSystemName.flatMap { $0.isEmpty ? nil : $0 }
@@ -295,7 +312,8 @@ public enum ProductionFacilityResolver {
         systemName: systemName,
         facilityName: name,
         hubRoles: hubRoles(facilityID: facilityID, solarSystemID: storedSolarSystemID, hubs: hubs),
-        source: .storedSystem)
+        source: .storedSystem,
+        isConfiguredStructure: isConfiguredStructure)
     }
     if let facilityID,
       let structure = structures.first(where: { $0.structureID == facilityID })
@@ -306,7 +324,8 @@ public enum ProductionFacilityResolver {
         facilityName: name,
         hubRoles: hubRoles(
           facilityID: facilityID, solarSystemID: structure.solarSystemID, hubs: hubs),
-        source: .configuredStructure)
+        source: .configuredStructure,
+        isConfiguredStructure: true)
     }
     if let facilityID,
       let hub = hubs.first(where: { $0.locationID == facilityID }),
@@ -317,7 +336,8 @@ public enum ProductionFacilityResolver {
         systemName: hub.solarSystemName,
         facilityName: name,
         hubRoles: hubRoles(facilityID: facilityID, solarSystemID: solarSystemID, hubs: hubs),
-        source: .hubStation)
+        source: .hubStation,
+        isConfiguredStructure: isConfiguredStructure)
     }
     guard name != nil || facilityID != nil else { return .unknown }
     return ProductionFacilityPlace(
@@ -325,7 +345,8 @@ public enum ProductionFacilityResolver {
       systemName: nil,
       facilityName: name,
       hubRoles: hubRoles(facilityID: facilityID, solarSystemID: nil, hubs: hubs),
-      source: name == nil ? .unknown : .facilityNameOnly)
+      source: name == nil ? .unknown : .facilityNameOnly,
+      isConfiguredStructure: isConfiguredStructure)
   }
 
   private static func hubRoles(
@@ -694,6 +715,10 @@ public struct ProductionJobOverviewInput: Sendable {
   /// `OpenSellOrderAllocation.listingsByJob`); `nil` without any usable
   /// order data, so the listed units stay unknown.
   public var listings: [Int64: [ProductionJobListing]]?
+  /// Confirmed public-contract fee rate of the Home Hub: the alliance fee
+  /// of rows without a manual rate, like in the planner (owner decision
+  /// 05.12.2026); `nil` keeps the documented 0 % assumption.
+  public var allianceContractFeeRate: Double?
   /// Jobs started before this date are not shown (owner decision 03.12.2026).
   public var startDate: Date
   public var now: Date
@@ -716,6 +741,7 @@ public struct ProductionJobOverviewInput: Sendable {
     blueprintEfficiencies: [Int64: ProductionJobBlueprintEfficiency] = [:],
     materialEfficiencyPresets: [Int64: Int] = [:],
     listings: [Int64: [ProductionJobListing]]? = nil,
+    allianceContractFeeRate: Double? = nil,
     startDate: Date,
     now: Date
   ) {
@@ -736,6 +762,7 @@ public struct ProductionJobOverviewInput: Sendable {
     self.blueprintEfficiencies = blueprintEfficiencies
     self.materialEfficiencyPresets = materialEfficiencyPresets
     self.listings = listings
+    self.allianceContractFeeRate = allianceContractFeeRate
     self.startDate = startDate
     self.now = now
   }
@@ -814,6 +841,33 @@ public enum ProductionJobListedUnits: Hashable, Sendable {
   }
 }
 
+/// Sale total, sales tax and broker fee of a sale row, split into the sold
+/// units with the values actually paid according to the wallet and the open
+/// units at the planned price and the current rates (owner decision
+/// 05.12.2026). A part is `nil` when it is unknown; a part without units is
+/// 0.
+public struct ProductionJobSaleSplit: Hashable, Sendable {
+  public let soldUnits: Int64
+  /// Gross amount of the assigned sales.
+  public let soldGross: Double?
+  /// Sales tax share of market sales (journal, otherwise the rate) plus the
+  /// attributable contract fees; transfers and sales by hand pay none.
+  public let soldTax: Double?
+  /// Frozen broker fees of market sales; `nil` also when not applicable.
+  public let soldBroker: Double?
+  /// Open units; `nil` when the units are unknown.
+  public let openUnits: Int64?
+  public let plannedGross: Double?
+  public let plannedTax: Double?
+  public let plannedBroker: Double?
+
+  public static func total(_ sold: Double?, _ planned: Double?) -> Double? {
+    guard let sold, let planned else { return nil }
+    let total = sold + planned
+    return total.isFinite ? total : nil
+  }
+}
+
 public struct ProductionJobOverviewRow: Identifiable, Hashable, Sendable {
   public var id: Int64 { jobID }
   public let jobID: Int64
@@ -845,13 +899,18 @@ public struct ProductionJobOverviewRow: Identifiable, Hashable, Sendable {
   /// The job ran from a copy without any matching contract offer (0 ISK).
   public let blueprintCostLacksOffers: Bool
   public let salesTaxRate: Double?
+  /// Where the fee rate of an alliance row comes from; `nil` for other rows.
+  public let allianceFeeSource: PlannerAllianceFeeSource?
   public let brokerFeeRate: Double?
+  /// Sold units as paid, open units at the planned rates.
   public let salesTax: ProductionJobAmount
   public let brokerFee: ProductionJobAmount
   public let productionCost: ProductionJobAmount
   public let costPerUnit: ProductionJobAmount
-  /// Planned price × units.
+  /// Gross amount of the sold units plus planned price × open units.
   public let saleTotal: ProductionJobAmount
+  /// The parts of sale total, tax and broker; `nil` for rows not for sale.
+  public let saleSplit: ProductionJobSaleSplit?
   public let minimumSalePricePerUnit: ProductionJobAmount
   public let plannedPrice: ProductionJobPlannedPrice
   public let projectedProfit: ProductionJobAmount
@@ -874,6 +933,24 @@ public struct ProductionJobOverviewRow: Identifiable, Hashable, Sendable {
   public let sales: [ProductionJobSale]
   /// Not yet delivered: material, costs and profit are provisional ("~").
   public var isProvisional: Bool { !status.isDelivered }
+
+  /// Delivered and done (owner decision 05.12.2026): every unit of a sale
+  /// row is sold, or the row is for further production or consumption.
+  /// Such rows leave the open table for the group „Abgeschlossen“. A row
+  /// sold before delivery, a row without a usage and a sale row with unknown
+  /// units stay open.
+  public var isCompleted: Bool {
+    guard status.isDelivered else { return false }
+    switch usage.usage {
+    case .furtherProduction, .consumption:
+      return true
+    case .sale:
+      guard let units else { return false }
+      return soldUnits >= units
+    case .unassigned:
+      return false
+    }
+  }
 }
 
 // MARK: - Calculation
@@ -973,6 +1050,7 @@ public enum ProductionJobOverview {
     // Target, fees and logistics.
     let target = usage.usage.saleTarget
     let salesTaxRate: Double?
+    var allianceFeeSource: PlannerAllianceFeeSource?
     let brokerFeeRate: Double?
     let brokerFeeIsApplicable: Bool
     let logistics: ProductionJobLogistics
@@ -998,7 +1076,18 @@ public enum ProductionJobOverview {
         }
       }
     case .alliance:
-      salesTaxRate = settings?.allianceFeeRate ?? 0
+      // Manual rate, otherwise the confirmed public-contract fee of the Home
+      // Hub like in the planner, otherwise 0 % (owner decision 05.12.2026).
+      if let manual = settings?.allianceFeeRate {
+        salesTaxRate = manual
+        allianceFeeSource = .manual
+      } else if let contract = validRate(input.allianceContractFeeRate) {
+        salesTaxRate = contract
+        allianceFeeSource = .publicContract
+      } else {
+        salesTaxRate = 0
+        allianceFeeSource = .assumption
+      }
       brokerFeeRate = nil
       brokerFeeIsApplicable = false
       logistics = validMoney(settings?.logisticsCostTotal).map { .manual($0) } ?? .allianceHandover
@@ -1062,10 +1151,10 @@ public enum ProductionJobOverview {
         installationCost: installationCost, logistics: logistics,
         blueprintCost: blueprintCost,
         blueprintCostLacksOffers: copyCost?.lacksOffers ?? false,
-        salesTaxRate: nil, brokerFeeRate: nil,
+        salesTaxRate: nil, allianceFeeSource: nil, brokerFeeRate: nil,
         salesTax: .notApplicable, brokerFee: .notApplicable,
         productionCost: productionCost, costPerUnit: costPerUnit,
-        saleTotal: .notApplicable, minimumSalePricePerUnit: .notApplicable,
+        saleTotal: .notApplicable, saleSplit: nil, minimumSalePricePerUnit: .notApplicable,
         plannedPrice: .notApplicable, projectedProfit: .notApplicable,
         margin: .notApplicable, soldUnits: soldUnits, openUnits: 0,
         listedUnits: .notApplicable, listings: [], listedNet: .notApplicable,
@@ -1122,6 +1211,10 @@ public enum ProductionJobOverview {
         if proceeds != 0, proceeds.isFinite { margin = profit / proceeds }
       }
     }
+    let saleSplit = Self.saleSplit(
+      sales: sales, soldUnits: soldUnits, openUnits: openUnits,
+      price: plannedPrice.unitPrice, salesTaxRate: salesTaxRate,
+      brokerFeeRate: brokerFeeRate, brokerFeeIsApplicable: brokerFeeIsApplicable)
 
     return ProductionJobOverviewRow(
       jobID: record.jobID, characterID: record.characterID,
@@ -1137,11 +1230,15 @@ public enum ProductionJobOverview {
       installationCost: installationCost, logistics: logistics,
       blueprintCost: blueprintCost,
       blueprintCostLacksOffers: copyCost?.lacksOffers ?? false,
-      salesTaxRate: salesTaxRate, brokerFeeRate: brokerFeeIsApplicable ? brokerFeeRate : nil,
-      salesTax: amount(calculation.salesTax),
-      brokerFee: brokerFeeIsApplicable ? amount(calculation.brokerFee) : .notApplicable,
+      salesTaxRate: salesTaxRate, allianceFeeSource: allianceFeeSource,
+      brokerFeeRate: brokerFeeIsApplicable ? brokerFeeRate : nil,
+      salesTax: amount(ProductionJobSaleSplit.total(saleSplit.soldTax, saleSplit.plannedTax)),
+      brokerFee: brokerFeeIsApplicable
+        ? amount(ProductionJobSaleSplit.total(saleSplit.soldBroker, saleSplit.plannedBroker))
+        : .notApplicable,
       productionCost: productionCost, costPerUnit: costPerUnit,
-      saleTotal: units == nil ? .unknown : amount(calculation.saleTotal),
+      saleTotal: amount(ProductionJobSaleSplit.total(saleSplit.soldGross, saleSplit.plannedGross)),
+      saleSplit: saleSplit,
       minimumSalePricePerUnit: units == nil
         ? .unknown : amount(calculation.minimumSalePricePerUnit),
       plannedPrice: plannedPrice,
@@ -1179,6 +1276,69 @@ public enum ProductionJobOverview {
     guard retained > 0 else { return nil }
     let net = price * Double(openUnits) * retained
     return net.isFinite ? net : nil
+  }
+
+  /// Sale total, tax and broker of a sale row (owner decision 05.12.2026):
+  /// the sold units with the wallet values (gross; the journal's tax share,
+  /// otherwise the rate; the frozen broker fee; the attributable contract
+  /// fee in the tax), the open units at the planned price and the current
+  /// rates. Broker parts are `nil` when the broker fee is not applicable.
+  static func saleSplit(
+    sales: [ProductionJobSale],
+    soldUnits: Int64,
+    openUnits: Int64?,
+    price: Double?,
+    salesTaxRate: Double?,
+    brokerFeeRate: Double?,
+    brokerFeeIsApplicable: Bool
+  ) -> ProductionJobSaleSplit {
+    var soldGross: Double? = 0
+    var soldTax: Double? = 0
+    var soldBroker: Double? = brokerFeeIsApplicable ? 0 : nil
+    func add(_ total: inout Double?, _ value: Double?) {
+      guard let current = total, let value, value.isFinite, value >= 0 else {
+        total = nil
+        return
+      }
+      total = current + value
+    }
+    for sale in sales {
+      let gross = validMoney(sale.grossAmount)
+      add(&soldGross, gross)
+      switch sale.source {
+      case .market:
+        add(
+          &soldTax,
+          sale.salesTaxPaid ?? gross.flatMap { gross in validRate(salesTaxRate).map { gross * $0 } })
+        if brokerFeeIsApplicable { add(&soldBroker, sale.brokerFee) }
+      case .contract:
+        add(&soldTax, sale.contractFeeUnknown ? nil : (sale.contractFee ?? 0))
+        if brokerFeeIsApplicable { add(&soldBroker, 0) }
+      case .transfer, .manual:
+        add(&soldTax, 0)
+        if brokerFeeIsApplicable { add(&soldBroker, 0) }
+      }
+    }
+    let plannedGross: Double?
+    let plannedTax: Double?
+    let plannedBroker: Double?
+    switch openUnits {
+    case nil:
+      (plannedGross, plannedTax, plannedBroker) = (nil, nil, nil)
+    case let open? where open <= 0:
+      (plannedGross, plannedTax, plannedBroker) = (0, 0, brokerFeeIsApplicable ? 0 : nil)
+    case let open?:
+      let gross = validMoney(price).map { $0 * Double(open) }.flatMap { $0.isFinite ? $0 : nil }
+      plannedGross = gross
+      plannedTax = gross.flatMap { gross in validRate(salesTaxRate).map { gross * $0 } }
+      plannedBroker =
+        brokerFeeIsApplicable
+        ? gross.flatMap { gross in validRate(brokerFeeRate).map { gross * $0 } } : nil
+    }
+    return ProductionJobSaleSplit(
+      soldUnits: soldUnits, soldGross: soldGross, soldTax: soldTax, soldBroker: soldBroker,
+      openUnits: openUnits, plannedGross: plannedGross, plannedTax: plannedTax,
+      plannedBroker: plannedBroker)
   }
 
   /// The row value of the listed net: not applicable and unknown follow the
@@ -1618,7 +1778,9 @@ public enum ProductionJobOverviewSorter {
 /// Outbound transport of a job to a target hub (plan C3): 0 when the target
 /// hub is at the production place or in its system, otherwise the trade
 /// route from a hub at the production place to the target by volume with
-/// the planned price as collateral. Without a known system or a route the
+/// the planned price as collateral. A configured production structure
+/// outside every hub system counts as the Home Hub, like in the planner
+/// (owner decision 05.12.2026). Without a known system or a route the
 /// estimate stays unavailable with its reason; nothing is guessed.
 public enum ProductionJobLogisticsEstimator {
   public static func estimate(
@@ -1632,9 +1794,10 @@ public enum ProductionJobLogisticsEstimator {
     transportBases: [TradeRoute: TradeTransportBasis]
   ) -> ProductionJobLogisticsEstimate {
     guard place.isSystemKnown else { return .unavailable(.productionSystemUnknown) }
-    if place.hubRoles.contains(target) { return .cost(0) }
+    let origins = place.transportOrigins
+    if origins.contains(target) { return .cost(0) }
     guard
-      let basis = place.hubRoles.lazy.compactMap({
+      let basis = origins.lazy.compactMap({
         transportBases[TradeRoute(source: $0, target: target)]
       }).first
     else { return .unavailable(.routeMissing) }

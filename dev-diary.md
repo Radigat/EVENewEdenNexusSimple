@@ -11285,6 +11285,25 @@ Nicht geprüft: Hinweis „Mit den Materialien versenden“ in der App; formale 
 - SwiftPM-Hauptprojekt erfolgreich: 65 XCTest-Fälle, 250 Swift-Testing-Fälle der App und 1.061 Core-Fälle, davon drei optionale SDE-/Benchmarktests übersprungen (insgesamt 1.373 bestanden). Separates EVEStaticDataKit: 12 bestanden, ein optionaler Real-SDE-Test übersprungen. Nativer macOS-Debug-Build und Xcode-Tests erfolgreich, 1.058 Core-Tests bestanden und dieselben drei übersprungen. Beide Sprachdateien und `git diff --check` geprüft.
 - Der [Produktüberblick](PRODUCT.md#funktionsbereiche) beschreibt die neuen Wege. Live-Prüfung mit ESI-Daten und Eigentümerabnahme stehen aus.
 
+## 05.12.2026: Produktionsübersicht – Überarbeitung der Industriejobs
+
+- **Auftrag des Eigentümers (Screenshot der Tabelle „Industriejobs“):** Logistik fehlte, Steuern teilweise, Prod.-kosten und Real Gewinn nur teilweise berechnet; verkaufte Jobs gesondert gruppieren; Tabelle zu breit, Spalten schmaler und ein Schalter wie in der Produktionsstatistik.
+- **Diagnose (Lesekopie der Daten im Sitzungs-Scratchpad, nichts verändert):** Home Hub ist UALX-3, Svipul, Loki und Tengu liefen in B9E-H6 (konfigurierte Struktur, kein Hub-System). `ProductionJobLogisticsEstimator` kannte nur Strecken ab einem Hub am Produktionsort, deshalb Logistik „—“ und damit Prod.-kosten, Kosten/Einheit, Min. +10 %, Prog. und Real Gewinn unbekannt. Steuer „—“ bei der Ark: Allianzzeile ohne Plan-VK, die Steuerspalte rechnete nur mit Plan-VK. Gelistet und Verkauft passten zu Orders und Wallet (z. B. Gila 9 gelistet, 1 verkauft), lagen aber außerhalb des sichtbaren Bereichs.
+- **Eigentümerentscheide (zwei Rückfragerunden):** vollständig in `Documentation/Consolidation/DECISIONS.md` (05.12.2026).
+- **Umsetzung:**
+  - Kern (`ProductionJobOverview.swift`): `ProductionFacilityPlace.isConfiguredStructure`, `countsAsHomeHub` und `transportOrigins`; der Schätzer startet bei einer konfigurierten Struktur außerhalb aller Hub-Systeme am Home Hub. `ProductionJobOverviewInput.allianceContractFeeRate` und `ProductionJobOverviewRow.allianceFeeSource` (Handwert, öffentliche Vertragsgebühr des Home Hubs, sonst 0 %). Neue `ProductionJobSaleSplit`: Verkauf ges., Steuer und Broker aus Wallet für verkaufte und aus Plan für offene Einheiten. `ProductionJobOverviewRow.isCompleted`.
+  - Laufzeit (`RuntimeState.loadProductionJobOverview`): übergibt `publicContractFeeRate(for: .home)` und erhält die Strukturkennung beim Nachtragen der Systemnamen.
+  - Ansicht (`ProductionJobOverviewView.swift`): Menü „Spalten“ mit vier Gruppen (`ProductionJobOverviewColumnGroup`, gespeichert unter `production-jobs.column-groups`, Vorgabe Job und Planwerte), Zeilen zeichnen nur sichtbare Spalten, schmalere Breiten, eigene eingeklappte Tafel „Abgeschlossen“, Auswahl und Tab nur über sichtbare Zeilen und Spalten, Tooltips für die Aufteilung, die Herkunft der Allianzgebühr und die Logistik ab Struktur, Fußnoten. Texte in beiden `Localizable.strings`, zwei überholte Schlüssel ersetzt.
+  - Doku: PRODUCT.md (Produktionsübersicht, Allianzverkauf im Planer), Nachtrag im Plan `PRODUKTIONSUEBERSICHT_ESI_PLAN.md`, DECISIONS.md.
+- **Erwartung mit den echten Daten (nachgerechnet, nicht in der App gesehen):** Svipul (12 Runs, Verkauf im Home Hub) bekommt Logistik 0 und Prod.-kosten ≈ 534,18 + 79,86 + 57,65 = 671,69 Mio. ISK, also ≈ 55,97 Mio. ISK je Einheit. Die Allianzgebühr bleibt bei 0 %, solange für UALX-3 keine öffentliche Vertragsgebühr bestätigt ist.
+- **Prüfung:**
+  - Neue Tests: 6 im Kern (Struktur als Home Hub, Logistik ab Struktur, Allianzgebühr-Vorrang, Echt/Plan-Aufteilung, Vertragsgebühr in der Steuer, Abgeschlossen) und 4 in der App (kompakte Vorgabe, Speicherformat der Gruppen, Spalte je Bearbeitungsfeld, Tooltip der Aufteilung); bestehender Spaltentest angepasst.
+  - `swift test` grün: 1067 Core-Tests in 71 Suites, 254 App-Tests in 37 Suites, 65 XCTest-Fälle. `swift test --package-path Packages/EVEStaticDataKit` grün (13 Tests).
+  - `xcodebuild … test` (Debug, `CODE_SIGNING_ALLOWED=NO`) `TEST SUCCEEDED`, 1067 Tests in 71 Suites.
+  - `Scripts/check_planner_guide.py`: keine Planer-Quelle geändert. `git diff --check` fehlerfrei; `plutil -lint` beider Sprachdateien ok.
+- **Nicht geprüft:** Sichtprüfung der neuen Spalten und der Gruppe „Abgeschlossen“. Eine isolierte Instanz bräuchte Charaktere mit Jobs und Orders, das berührt den Schlüsselbund. Live-Prüfung und Eigentümerabnahme stehen aus.
+- **Offen:** Abnahme der Punkte „Von Claude festgelegt“ im DECISIONS-Eintrag; Commit nur auf Auftrag.
+
 ## 05.12.2026: Navigation – Reaktionen als Reiter unter Kaufanalysen
 
 - **Auftrag des Eigentümers (zwei Screenshots):** prüfen, ob Reaktionen und Kaufanalysen zusammenpassen, und nach der Prüfung umsetzen. Entscheid in `Documentation/Consolidation/DECISIONS.md` (05.12.2026).
