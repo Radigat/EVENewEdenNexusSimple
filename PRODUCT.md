@@ -217,14 +217,13 @@ Texte, Sortierungen und Berechnungen. Entscheidung:
 - „New Eden HUD“ läuft immer dunkel. Die Farbschema-Auswahl ist dann gesperrt
   und zeigt den Hinweis „New Eden HUD ist immer dunkel“; der gespeicherte Wert
   bleibt und gilt wieder in „Klassisch“.
-- Im HUD zeigt die Seitenleiste die Bereiche in Gruppen: Übersicht
-  (Dashboard, Nettowert), Industrie (Planer, Reaktionen, Baupläne,
-  Produktionsübersicht, Produktionsstatistik), Chancen (Main-, Home-, Coalition-Hub), Markt (Handel,
-  Handelslogbuch, Marktbestand, Lagerverkauf-Abgleich, Öffentliche Verträge,
-  Moon- und Mineralien-Kaufanalyse), Assets (Alle Gegenstände, Lager), System
-  (Daten & Einstellungen). „Klassisch“ zeigt die flache Liste „Etablierte
-  Abläufe“ in bisheriger Reihenfolge. Auswahl und Auswahlmarkierung (macOS)
-  sind in beiden Stilen gleich.
+- Beide Stile zeigen dieselben 15 Ziele. „Klassisch“ verwendet eine flache Liste.
+  Das HUD gliedert die Ziele in fünf Gruppen.
+  - **Übersicht** mit Dashboard und Nettowert
+  - **Industrie** mit Planer, Reaktionen, Bauplänen und Produktion
+  - **Markt** mit Hub-Chancen, Handel, Marktbestand, Doktrin-Bedarf, Lagerverkauf-Abgleich, Öffentlichen Verträgen und Kaufanalysen
+  - **Assets** mit Inventar
+  - **System** mit Daten & Einstellungen
 - Im HUD liegt hinter dem Detailbereich ein Raster (32 pt, Akzentfarbe sehr
   schwach). Es füllt immer die ganze Detailspalte bis an den Fensterrand, auch
   wenn eine Ansicht ihren Inhalt schmaler hält; graue Randstreifen gibt es nicht.
@@ -259,30 +258,41 @@ Texte, Sortierungen und Berechnungen. Entscheidung:
 
 ## Funktionsbereiche
 
-Die Navigation bildet die folgenden Arbeitsbereiche ab:
+Ein neues Fenster öffnet das Dashboard. Die Startwerte der zusammengefassten Bereiche sind **Main** für den Verkaufs-Hub, **Mondmaterialien** für die Kaufanalysen, **Alle Gegenstände** für das Inventar und **Handelsrouten** für den Handel. Produktion startet mit **ESI-Jobs** oder mit dem früher gespeicherten **Planer-Archiv**.
+
+Die Auswahl der Hub-Rolle, der Materialart, des Inventarmodus und der Unterseiten von Handel und Produktion bleibt beim Wechsel in einen anderen Bereich in diesem Fenster erhalten. Ein Dashboard-Link öffnet die zum angeklickten Inhalt gehörende Unterseite. Bei ausreichender Breite stehen die Auswahlmöglichkeiten als Reiter über dem Inhalt, bei schmalem Fenster in einem Menü.
+
+Ein manueller Scan unter **Hub-Chancen** läuft beim Umschalten des Verkaufs-Hubs weiter
+und kann von der gewählten Rolle aus gestoppt werden. Filter gelten je Hub, Favoriten
+für alle drei. „Alle Chancen“ auf der Main-Hub-Karte des Dashboards öffnet immer Main.
+
+Die Tabelle benennt die Arbeitsbereiche und ihre Unterseiten.
 
 | Bereich | Zweck und wesentliche Grenze |
 | --- | --- |
 | Dashboard | verdichteter Überblick über Jobs, persönliche Wallet-Salden, Finanzen und Markt; übernimmt die Charakterdaten aus dem zentralen Startablauf |
-| Planner | Produktionsgraph, Build/Buy/Warehouse-Auswahl, Installation, Logistik, Gebühren, Erlös, Profit und ROI |
+| Planer | Produktionsgraph, Build/Buy/Warehouse-Auswahl, Installation, Logistik, Gebühren, Erlös, Profit und ROI |
 | Daten & Einstellungen → Logistik | [Streckenübersicht](#logistik-strecken-services-und-eigene-sprünge) mit Hauptschalter, Regel und Rush je Strecke und Beispielkosten, JF-Service-Routen samt Routenrechner und Mindestpreis-Vorgabe sowie der eigene Jump Freighter mit Sprungpunkten je Highsec-Markt im horizontalen Einstellungsmenü; Änderungen werden erst beim Speichern in die gemeinsame Production Basis übernommen |
-| Main Hub Opportunities | Fertigungskandidaten und sortierbare Chancenkennzahlen für den exakt konfigurierten Main Hub; der Hammer neben dem Produktnamen hängt die konkrete Charge an den Planner-Entwurf an |
-| Home Hub Opportunities | dieselbe Chancenansicht für Verkäufe am Home Hub (Material vom Main Hub, ohne Rückweg); eigene Filter, gemeinsamer Scan mit dem Main Hub |
-| Coalition Hub Opportunities | Chancenansicht für Verkäufe am Coalition Hub inklusive sortierbarem Transport Home → Coalition (JF-Service-Route oder eigener Jump Freighter); eigene Filter, gemeinsamer Scan |
-| Doctrine stock | Doktrin-Bedarf: Items und Schiffe der Allianz-Doktrinen (Import aus dem Brave-Wiki, Soll-Vorgaben, Verkäufe und Verluste aus Allumis) am Home Hub mit Soll aus Allumis, Ist (gelistet), Fehlmenge, Verkäufen je Tag, Reichweite, Doktrin-Zuordnung und Schnellkalkulation Bauen oder Import vom Main Hub |
-| Stock sale comparison | Lagerverkauf-Abgleich: aus dem Spiel kopierte Items samt Anzahl je Hub gegen die Neuproduktion bewerten; Mindestpreis für Sell-Order und Direktverkauf, Marktpreise, Gewinn und Empfehlung |
-| Market orders | Marktaufträge: offene Kauf- und Verkaufsaufträge aller verbundenen Charaktere aus dem gespeicherten ESI-Charakter-Sync in zwei scrollbaren Tabellen (Sell oben, Buy unten) mit Charakter, System, Station/Struktur, Item, Anzahl (verbleibend / ursprünglich), Preis und Gesamtwert; Sell-Orders zusätzlich mit Herkunft der Units (Produktion, Handelslogbuch), Kosten/Einheit und potenziellem Gewinn (Abschnitt „Marktaufträge“) |
-| Public Contracts | lokaler, resumierbarer Index öffentlicher ESI-Contracts mit sicherem Stopp und Teilstatus |
-| Reactions | veröffentlichte Reaktionsrezepte, vollständige Batch-Kosten, Logistik und Make-or-Buy-Vergleich |
-| Moon purchase analysis | Mengen- und Preisvergleich ausgewählter Marktrollen für Mondmaterialien; vollständiger Tabellenexport als PNG |
-| Mineral purchase analysis | Mengen- und Preisvergleich der acht Standardmineralien (Tritanium, Pyerite, Mexallon, Isogen, Nocxium, Zydrine, Megacyte, Morphite) aus der veröffentlichten SDE-Gruppe `Mineral` an allen ausgewählten Märkten; seltene Sondermineralien der Gruppe (z. B. Crystalline Kangite, Eleutrium, Chromodynamic Tricarboxyls) sind ausgeschlossen; vollständiger Tabellenexport als PNG |
-| All items | faktische persönliche und optional autorisierte Corporation-Bestände an allen bekannten Orten |
-| Warehouse | nur planungsfähiger Bestand an exakt konfigurierten Produktionsorten, abzüglich Schutzbeständen und Reservierungen |
-| Blueprints | persönliche BPO/BPC-Instanzen, Runs, ME/TE und belegte Forschungskostenschätzung |
-| Production Overview | Produktionsübersicht: eine Zeile je ESI-Industriejob mit Verwendung (auch automatisch aus offenen Sell-Orders), Kosten, Plan-VK, gelisteten Units, Prog. Gewinn zum Order-Preis und Verkäufen aus der Wallet; umschaltbar auf das Planer-Archiv der früher im Planer erfassten Zeilen (Abschnitt „Produktionsübersicht“) |
-| Production statistics | Produktionsstatistik: dauerhafte Summe der laut ESI tatsächlich produzierten Items aus den ausgelieferten Industriejobs der Charaktere, ohne Planerdaten (Abschnitt „Produktionsstatistik“) |
-| Net Worth | tägliche lokale Bewertung von Wallet, Assets, laufender Produktion, Orders, Contracts und zugänglichen Corporation-Anteilen |
-| Data & Settings | allgemeine Darstellung, SDE, ESI, Industrie- und Marktkonfiguration |
+| Hub-Chancen → Main | Fertigungskandidaten und sortierbare Chancenkennzahlen für den exakt konfigurierten Main Hub; der Hammer neben dem Produktnamen hängt die konkrete Charge an den Planner-Entwurf an |
+| Hub-Chancen → Home | dieselbe Chancenansicht für Verkäufe am Home Hub (Material vom Main Hub, ohne Rückweg); eigene Filter, gemeinsamer Scan mit dem Main Hub |
+| Hub-Chancen → Coalition | Chancenansicht für Verkäufe am Coalition Hub inklusive sortierbarem Transport Home → Coalition (JF-Service-Route oder eigener Jump Freighter); eigene Filter, gemeinsamer Scan |
+| Handel → Handelsrouten | Kauf und Verkauf zwischen zwei Hubs mit Routenwahl, Transportkosten und Gewinn je Artikel |
+| Handel → Handelslogbuch | Handelskäufe und Verkäufe mit Wallet-Abgleich und offenen Mengen |
+| Marktbestand | gespeicherte Hub-Bestände sowie Absatz und Bestandsänderungen je Item |
+| Doktrin-Bedarf | Doktrin-Bedarf: Items und Schiffe der Allianz-Doktrinen (Import aus dem Brave-Wiki, Soll-Vorgaben, Verkäufe und Verluste aus Allumis) am Home Hub mit Soll aus Allumis, Ist (gelistet), Fehlmenge, Verkäufen je Tag, Reichweite, Doktrin-Zuordnung und Schnellkalkulation Bauen oder Import vom Main Hub |
+| Lagerverkauf-Abgleich | Lagerverkauf-Abgleich: aus dem Spiel kopierte Items samt Anzahl je Hub gegen die Neuproduktion bewerten; Mindestpreis für Sell-Order und Direktverkauf, Marktpreise, Gewinn und Empfehlung |
+| Handel → Marktaufträge | Marktaufträge: offene Kauf- und Verkaufsaufträge aller verbundenen Charaktere aus dem gespeicherten ESI-Charakter-Sync in zwei scrollbaren Tabellen (Sell oben, Buy unten) mit Charakter, System, Station/Struktur, Item, Anzahl (verbleibend / ursprünglich), Preis und Gesamtwert; Sell-Orders zusätzlich mit Herkunft der Units (Produktion, Handelslogbuch), Kosten/Einheit und potenziellem Gewinn (Abschnitt „Marktaufträge“) |
+| Öffentliche Verträge | lokaler, resumierbarer Index öffentlicher ESI-Contracts mit sicherem Stopp und Teilstatus |
+| Reaktionen | veröffentlichte Reaktionsrezepte, vollständige Batch-Kosten, Logistik und Make-or-Buy-Vergleich |
+| Kaufanalysen → Mondmaterialien | Mengen- und Preisvergleich ausgewählter Marktrollen für Mondmaterialien; vollständiger Tabellenexport als PNG |
+| Kaufanalysen → Mineralien | Mengen- und Preisvergleich der acht Standardmineralien (Tritanium, Pyerite, Mexallon, Isogen, Nocxium, Zydrine, Megacyte, Morphite) aus der veröffentlichten SDE-Gruppe `Mineral` an allen ausgewählten Märkten; seltene Sondermineralien der Gruppe (z. B. Crystalline Kangite, Eleutrium, Chromodynamic Tricarboxyls) sind ausgeschlossen; vollständiger Tabellenexport als PNG |
+| Inventar → Alle Gegenstände | faktische persönliche und optional autorisierte Corporation-Bestände an allen bekannten Orten |
+| Inventar → Produktionslager | nur planungsfähiger Bestand an exakt konfigurierten Produktionsorten, abzüglich Schutzbeständen und Reservierungen |
+| Baupläne | persönliche BPO/BPC-Instanzen, Runs, ME/TE und belegte Forschungskostenschätzung |
+| Produktion → ESI-Jobs und Planer-Archiv | Produktionsübersicht: eine Zeile je ESI-Industriejob mit Verwendung (auch automatisch aus offenen Sell-Orders), Kosten, Plan-VK, gelisteten Units, Prog. Gewinn zum Order-Preis und Verkäufen aus der Wallet; umschaltbar auf das Planer-Archiv der früher im Planer erfassten Zeilen (Abschnitt „Produktionsübersicht“) |
+| Produktion → Statistik | Produktionsstatistik: dauerhafte Summe der laut ESI tatsächlich produzierten Items aus den ausgelieferten Industriejobs der Charaktere, ohne Planerdaten (Abschnitt „Produktionsstatistik“) |
+| Nettowert | tägliche lokale Bewertung von Wallet, Assets, laufender Produktion, Orders, Contracts und zugänglichen Corporation-Anteilen |
+| Daten & Einstellungen | allgemeine Darstellung, SDE, ESI, Industrie- und Marktkonfiguration |
 
 Einen eigenständigen regionsübergreifenden Market Browser gibt es nicht mehr,
 weder als Navigationsbereich noch im Code: Ansicht, regionsweiter Abrufdienst,
@@ -787,8 +797,7 @@ und ROI bleiben getrennt nachvollziehbar.
 
 ### Handel
 
-Der Bereich **Handel** steht in der Seitenleiste direkt unter den
-Coalition-Hub-Chancen. Er vergleicht Marktgruppen zwischen den Hubs nach dem
+Unter **Handel → Handelsrouten** vergleicht die App Marktgruppen zwischen den Hubs nach dem
 Referenzbild des Eigentümers. Die verbindlichen Formeln stehen im
 [Handel-Plan, Abschnitt C](Documentation/HANDEL_PLAN.md).
 
@@ -1019,8 +1028,8 @@ Grundlage ist der [Marktbestand-Plan](Documentation/MARKTBESTAND_PLAN.md).
 Umgesetzt sind die Erfassung, der Hintergrundbetrieb, die Bestandsspalten im
 Handel (siehe dort), der Item-Verlauf und die Ansicht **Marktbestand**.
 
-- **Ansicht Marktbestand:** eigener Eintrag in der Seitenleiste, zwischen
-  Handelslogbuch und Lagerverkauf-Abgleich.
+- **Ansicht Marktbestand:** eigener Eintrag in der Seitenleiste zwischen
+  Handel und Doktrin-Bedarf.
   - **Hub-Auswahl:** Main, Home, Coalition; nur Hubs mit eigenem Ort. Die
     Auswahl wird gespeichert.
   - **Tabelle:** alle Items des letzten Bestandspunkts samt im Zeitraum
@@ -1182,8 +1191,7 @@ Handel (siehe dort), der Item-Verlauf und die Ansicht **Marktbestand**.
 
 ### Handelslogbuch
 
-Das **Handelslogbuch** steht in der Seitenleiste direkt unter „Handel“. Es
-speichert Einkäufe in einer eigenen SQLite-Datei
+Das **Handelslogbuch** unter **Handel** speichert Einkäufe in einer eigenen SQLite-Datei
 `dataRoot/trade/trade-logbook.sqlite` (Migrationen über `user_version`). Die
 SwiftData-Datenbank bleibt unberührt.
 - Die App-Sicherung erfasst die Datei mit, weil sie den gesamten Datenordner
@@ -1524,9 +1532,7 @@ Regeln und Eigentümerentscheide: [Doktrin-Bedarf-Plan](Documentation/DOKTRIN_BE
 
 ### Lagerverkauf-Abgleich
 
-Der **Lagerverkauf-Abgleich** steht in der Seitenleiste unter dem
-Doktrin-Bedarf, also drei Einträge unter dem
-Handelslogbuch. Er beantwortet, zu welchem Preis vorrätige oder schon
+Der **Lagerverkauf-Abgleich** steht in der Seitenleiste direkt unter dem Doktrin-Bedarf. Er beantwortet, zu welchem Preis vorrätige oder schon
 produzierte Items am gewählten Hub mindestens verkauft werden müssen, damit
 der Verkauf Gewinn gegenüber einer Neuproduktion bringt. Verbindliche Regeln
 und Eigentümerentscheide: [Lagerverkauf-Plan](Documentation/LAGERVERKAUF_PLAN.md).
@@ -1605,8 +1611,7 @@ noch vom Eigentümer abgenommen. Die Eigentümerentscheide stehen in
 [DECISIONS.md](Documentation/Consolidation/DECISIONS.md) (30.11. und
 01.12.2026).
 
-- **Ort:** eigener Bereich „Marktaufträge“ in der Gruppe Markt, direkt nach
-  dem Lagerverkauf-Abgleich.
+- **Ort:** unter **Handel → Marktaufträge**.
 - **Quelle:** die offenen Orders jedes verbundenen Charakters
   (`/characters/{id}/orders/`, Scope `esi-markets.read_character_orders.v1`)
   aus dem zuletzt gespeicherten Charakter-Sync. Die Ansicht ruft selbst nichts
@@ -1676,11 +1681,16 @@ noch vom Eigentümer abgenommen. Die Eigentümerentscheide stehen in
 
 ### Assets und Warehouse
 
-`All items` zeigt faktischen Bestand. `Warehouse` ist eine Planungsprojektion
+Unter **Inventar** zeigt **Alle Gegenstände** den faktischen Bestand. **Produktionslager** ist eine Planungsprojektion
 für exakt konfigurierte Produktionsorte. Schiffe und deren verschachtelte
 Inhalte sind nicht als Produktionsmaterial verfügbar; normale Hangarcontainer
-können verfügbar bleiben. Schutzbestände werden vom faktischen Bestand
-abgezogen, aktive Reservierungen anschließend von der planbaren Menge.
+können verfügbar bleiben. **Planbar gesamt** zeigt je Item die Summe über die einbezogenen
+Eigentümer und Produktionsorte. Vom Bestand gehen zuerst die Mindestmenge und
+anschließend die Lagerreservierungen aktiver Pläne ab. Bei 100 Stück, einem
+Mindestbestand von 20 und 30 reservierten Stück sind 50 Stück planbar. Die
+Positionsmenge am einzelnen Lagerort und der Alarm für fehlenden Mindestbestand
+bleiben separat sichtbar. Beim Laden steht „…“. Fehlt eine belastbare Datenbasis,
+steht „—“ mit einem Hinweis.
 
 Corporation-Bestände benötigen die vorgesehenen Scopes und Rollen und werden
 je Corporation dedupliziert. Fehlende Rechte ergeben keinen scheinbar leeren
@@ -2316,8 +2326,7 @@ gleichzeitig mit dem Coalition-Hub-Scan.
 Die Seitenleisten-Karte **Automatic data** zeigt den Stand in der Zeile
 **Home-Hub-Markt**.
 
-Der Navigationsbereich **Home-Hub-Chancen** steht direkt unter den
-Main-Hub-Chancen.
+Unter **Hub-Chancen** wählt **Home** den Verkauf am eigenen Standort.
 
 - **Oberfläche:** dieselbe wie bei den Main-Hub-Chancen, mit Filtern, Spalten,
   Runs/ME/TE, Favoriten und Planer-Übergabe über den Hammer.
@@ -2407,7 +2416,7 @@ jede Rolle hat eigenen Zustand und eigene Dateien. Ein Abbruch beendet beide.
 
 Die Karte **Automatic data** zeigt dazu die Zeile **Coalition-Hub-Markt**.
 
-Der Bereich **Coalition-Hub-Chancen** steht direkt unter den Home-Hub-Chancen.
+Unter **Hub-Chancen** wählt **Coalition** den Verkauf am Koalitionsstandort.
 
 - **Grundlage:** dieselbe Oberfläche und Filterlogik, mit eigenen Schlüsseln
   (`market-opportunities.coalition.…`, `manufacturing-opportunity.coalition.…`).
@@ -3262,10 +3271,12 @@ implementiert und automatisch geprüft, weder sichtgeprüft noch live. Entscheid
 [DECISIONS.md](Documentation/Consolidation/DECISIONS.md) vom 03. und
 04.12.2026.
 
-- **Umschalter:** Die Toolbar schaltet zwischen **ESI-Jobs** (Vorgabe) und
-  **Planer-Archiv**. Das Archiv zeigt die früher im Planer erfassten Zeilen
-  mit Bearbeiten, **Verkaufsbelege** und Doppelklick in den historischen
-  Plan. Der Planer erfasst keine Produktion mehr, das Archiv wächst nicht
+- **Auswahl unter Produktion:** **ESI-Jobs** zeigt die Jobs, **Planer-Archiv**
+  die früher im Planer erfassten Zeilen und **Statistik** die Auswertung der ausgelieferten Jobs.
+  Ein neues Fenster übernimmt die frühere Auswahl von ESI-Jobs oder Planer-Archiv
+  als Startwert. Ohne frühere Auswahl startet es bei ESI-Jobs. Im Archiv lassen sich die
+  Zeilen bearbeiten und die **Verkaufsbelege** öffnen. Ein Doppelklick auf eine Zeile
+  öffnet den historischen Plan. Der Planer erfasst keine Produktion mehr, das Archiv wächst nicht
   weiter.
 - **Zeilen:** eine je ESI-Industriejob der Charaktere: Fertigung, Reaktion,
   Erfindung und Kopieren, laufend, pausiert, fertig oder ausgeliefert.

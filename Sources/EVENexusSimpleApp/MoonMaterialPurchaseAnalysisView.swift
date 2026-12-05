@@ -4,7 +4,7 @@ import SwiftData
 import SwiftUI
 import UniformTypeIdentifiers
 
-enum MaterialPurchaseAnalysisKind: Hashable {
+enum MaterialPurchaseAnalysisKind: String, CaseIterable {
   case moonMaterials
   case minerals
 
@@ -80,18 +80,6 @@ enum MaterialPurchaseAnalysisKind: Hashable {
     case .moonMaterials: "Moon-Material-Kaufanalyse"
     case .minerals: "Mineralien-Kaufanalyse"
     }
-  }
-}
-
-struct MoonMaterialPurchaseAnalysisView: View {
-  var body: some View {
-    MaterialPurchaseAnalysisView(kind: .moonMaterials)
-  }
-}
-
-struct MineralPurchaseAnalysisView: View {
-  var body: some View {
-    MaterialPurchaseAnalysisView(kind: .minerals)
   }
 }
 
@@ -223,7 +211,7 @@ private struct MaterialPurchaseRecommendationCell: View {
   }
 }
 
-private struct MaterialPurchaseAnalysisView: View {
+struct MaterialPurchaseAnalysisView: View {
   let kind: MaterialPurchaseAnalysisKind
   @Environment(RuntimeState.self) private var runtime
   @Query private var characters: [StoredCharacter]

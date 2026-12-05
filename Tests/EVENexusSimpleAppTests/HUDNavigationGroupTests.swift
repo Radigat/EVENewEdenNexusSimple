@@ -1,3 +1,4 @@
+import EVENexusCore
 import SwiftUI
 import XCTest
 
@@ -5,45 +6,35 @@ import XCTest
 
 @MainActor
 final class HUDNavigationGroupTests: XCTestCase {
-  func testClassicKeepsTheEstablishedFlatOrder() {
+  func testClassicListsFifteenWorkspacesInTheEstablishedOrder() {
     XCTAssertEqual(
       NavigationSection.establishedCases,
       [
-        .dashboard, .planner, .manufacturingOpportunities,
-        .homeHubOpportunities, .coalitionHubOpportunities, .trade,
-        .tradeLogbook, .marketStock, .doctrineStock, .stockSaleComparison,
-        .marketOrders, .publicContracts, .reactions, .moonMaterialAnalysis, .mineralPurchaseAnalysis, .items,
-        .warehouse, .blueprints, .productionBook, .productionStatistics,
-        .netWorth, .data,
+        .dashboard, .planner, .hubOpportunities, .trade, .marketStock, .doctrineStock,
+        .stockSaleComparison, .publicContracts, .reactions, .purchaseAnalyses, .inventory,
+        .blueprints, .production, .netWorth, .data,
       ]
     )
   }
 
-  func testHUDGroupsFollowThePlanOrder() {
+  func testHUDListsTheSameWorkspacesUnderFiveGroups() {
     XCTAssertEqual(
       NavigationGroup.allCases,
-      [.overview, .industry, .opportunities, .market, .assets, .system]
+      [.overview, .industry, .market, .assets, .system]
     )
     XCTAssertEqual(NavigationGroup.overview.sections, [.dashboard, .netWorth])
     XCTAssertEqual(
       NavigationGroup.industry.sections,
-      [.planner, .reactions, .blueprints, .productionBook, .productionStatistics]
-    )
-    XCTAssertEqual(
-      NavigationGroup.opportunities.sections,
-      [
-        .manufacturingOpportunities, .homeHubOpportunities,
-        .coalitionHubOpportunities,
-      ]
+      [.planner, .reactions, .blueprints, .production]
     )
     XCTAssertEqual(
       NavigationGroup.market.sections,
       [
-        .trade, .tradeLogbook, .marketStock, .doctrineStock,
-        .stockSaleComparison, .marketOrders, .publicContracts, .moonMaterialAnalysis, .mineralPurchaseAnalysis,
+        .hubOpportunities, .trade, .marketStock, .doctrineStock,
+        .stockSaleComparison, .publicContracts, .purchaseAnalyses,
       ]
     )
-    XCTAssertEqual(NavigationGroup.assets.sections, [.items, .warehouse])
+    XCTAssertEqual(NavigationGroup.assets.sections, [.inventory])
     XCTAssertEqual(NavigationGroup.system.sections, [.data])
   }
 
@@ -56,11 +47,77 @@ final class HUDNavigationGroupTests: XCTestCase {
     }
   }
 
+  func testWindowRemembersEachWorkspaceSelectionAndNewWindowsStartIndependently() {
+    var first = WorkspaceNavigationState(initialProductionMode: .plannerArchive)
+    XCTAssertEqual(first.section, .dashboard)
+    XCTAssertEqual(first.productionMode, .plannerArchive)
+
+    first.open(.hub(.coalition))
+    first.open(.purchase(.minerals))
+    first.inventoryMode = .productionWarehouse
+    first.tradePage = .orders
+    first.open(.section(.dashboard))
+    first.open(.section(.hubOpportunities))
+    XCTAssertEqual(first.hubRole, .coalition)
+    first.open(.section(.purchaseAnalyses))
+    XCTAssertEqual(first.purchaseKind, .minerals)
+    first.open(.section(.inventory))
+    XCTAssertEqual(first.inventoryMode, .productionWarehouse)
+    first.open(.section(.trade))
+    XCTAssertEqual(first.tradePage, .orders)
+    first.open(.section(.production))
+    XCTAssertEqual(first.productionMode, .plannerArchive)
+
+    let second = WorkspaceNavigationState()
+    XCTAssertEqual(second.section, .dashboard)
+    XCTAssertEqual(second.hubRole, .main)
+    XCTAssertEqual(second.tradePage, .routes)
+    XCTAssertEqual(second.inventoryMode, .allItems)
+    XCTAssertEqual(second.productionMode, .esiJobs)
+  }
+
+  func testExplicitDestinationsOverrideRememberedChoicesInsideTheSameWorkspace() {
+    var navigation = WorkspaceNavigationState()
+    for role in [OpportunityHubRole.home, .coalition, .main] {
+      navigation.open(.hub(role))
+      XCTAssertEqual(navigation.section, .hubOpportunities)
+      XCTAssertEqual(navigation.hubRole, role)
+    }
+    for kind in [MaterialPurchaseAnalysisKind.minerals, .moonMaterials] {
+      navigation.open(.purchase(kind))
+      XCTAssertEqual(navigation.section, .purchaseAnalyses)
+      XCTAssertEqual(navigation.purchaseKind, kind)
+    }
+    navigation.open(.reactions(negativeOnly: true))
+    XCTAssertEqual(navigation.section, .reactions)
+    XCTAssertTrue(navigation.opensNegativeReactions)
+    navigation.open(.reactions(negativeOnly: false))
+    XCTAssertFalse(navigation.opensNegativeReactions)
+  }
+
+  func testCancelledSettingsNavigationKeepsTheDestinationAndSubpageTogether() {
+    let guardState = ProfileNavigationGuard()
+    var navigation = WorkspaceNavigationState()
+    navigation.open(.settings(.industrySettings))
+    guardState.updateDirtyState(true)
+    guardState.attemptNavigation { navigation.open(.purchase(.minerals)) }
+    guardState.cancelNavigation()
+    XCTAssertEqual(navigation.section, .data)
+    XCTAssertEqual(navigation.dataSettingsSection, .industrySettings)
+    guardState.attemptNavigation { navigation.open(.hub(.coalition)) }
+    guardState.completeSave(success: false)
+    XCTAssertEqual(navigation.section, .data)
+    XCTAssertEqual(navigation.hubRole, .main)
+    guardState.attemptNavigation { navigation.open(.hub(.home)) }
+    guardState.completeDiscard()
+    XCTAssertEqual(navigation.section, .hubOpportunities)
+    XCTAssertEqual(navigation.hubRole, .home)
+  }
+
   func testGroupTitlesAreLocalizedInBothLanguages() {
     let expected: [NavigationGroup: (en: String, de: String)] = [
       .overview: ("Overview", "Übersicht"),
       .industry: ("Industry", "Industrie"),
-      .opportunities: ("Opportunities", "Chancen"),
       .market: ("Market", "Markt"),
       .assets: ("Assets", "Assets"),
       .system: ("System", "System"),

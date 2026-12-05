@@ -4257,3 +4257,18 @@
 "Unknown: a share has no known cost." = "Unbekannt: Einem Anteil fehlen die Kosten.";
 "Pot. profit" = "Pot. Gewinn";
 "Not assigned yet: the order is newer than the last assignment or the production overview could not be loaded." = "Noch nicht zugeordnet: Die Order ist neuer als die letzte Zuordnung, oder die Produktionsübersicht konnte nicht geladen werden.";
+
+"Hub opportunities" = "Hub-Chancen";
+"Purchase analyses" = "Kaufanalysen";
+"Inventory" = "Inventar";
+"Sales hub" = "Verkaufs-Hub";
+"Main" = "Main";
+"Home" = "Home";
+"Coalition" = "Coalition";
+"Trade routes" = "Handelsrouten";
+
+"Plannable total" = "Planbar gesamt";
+"Plannable total is the quantity of this item across all included owners and production locations after minimum stock and active plan reservations." = "„Planbar gesamt“ zeigt die Menge je Item über alle einbezogenen Eigentümer und Produktionsorte nach Abzug von Mindestbestand und Reservierungen aktiver Pläne.";
+"Preparing plannable quantities…" = "Planbare Mengen werden ermittelt …";
+"Plannable quantities require complete inventory and minimum-stock data." = "Für die planbaren Mengen fehlen vollständige Lager- oder Mindestbestandsdaten.";
+"Plannable quantities are unavailable because active plan reservations could not be read." = "Die planbaren Mengen sind unbekannt, weil die Reservierungen aktiver Pläne nicht gelesen werden konnten.";

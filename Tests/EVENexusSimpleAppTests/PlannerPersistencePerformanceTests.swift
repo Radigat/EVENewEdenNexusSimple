@@ -9,6 +9,40 @@ import Testing
 @Suite("Planner persistence limits")
 struct PlannerPersistencePerformanceTests {
   @Test
+  func plannableWarehouseTotalsUseActiveReservationsAndKeepMissingSourcesUnknown() async throws {
+    let typeID: Int64 = 34
+    let plan = makePlan(stockAllocations: [
+      StockAllocation(typeID: typeID, quantity: 24, source: StockSource(kind: .warehouse, reference: "A")),
+      StockAllocation(typeID: typeID, quantity: 6, source: StockSource(kind: .assetSnapshot, reference: "B")),
+      StockAllocation(typeID: typeID, quantity: 50, source: StockSource(kind: .manual, reference: "C")),
+    ])
+    let payload = StoredPlanSnapshotPayload(id: plan.id, encodedSnapshot: try JSONEncoder().encode(plan))
+    let source = [payload]
+    let prepared = await StoredPlanReservationProjection.prepare(payloads: source)
+    let available = WarehousePlanningAvailability(prepared: prepared, source: source, fetchFailed: false)
+    let stock = WarehouseStockLine(typeID: typeID, factualQuantity: 100, targetQuantity: 20)
+    #expect(stock.allocatableQuantity == 80)
+    #expect(stock.missingToTarget == 0)
+    #expect(available.quantity(for: stock) == 50)
+    #expect(available.quantity(for: WarehouseStockLine(typeID: typeID, factualQuantity: 100, targetQuantity: 0)) == 70)
+    #expect(available.quantity(for: WarehouseStockLine(typeID: typeID, factualQuantity: 25, targetQuantity: 10)) == 0)
+    #expect(available.quantity(for: WarehouseStockLine(typeID: typeID, factualQuantity: 10, targetQuantity: 20)) == 0)
+    let noPlans = WarehousePlanningAvailability(prepared: .empty, source: [], fetchFailed: false)
+    #expect(noPlans.quantity(for: stock) == 80)
+
+    let loading = WarehousePlanningAvailability(prepared: .empty, source: source, fetchFailed: false)
+    #expect(loading.quantity(for: stock) == nil)
+    #expect(loading.display(stock) == "…")
+    let brokenSource = source + [StoredPlanSnapshotPayload(id: UUID(), encodedSnapshot: Data())]
+    let incomplete = await StoredPlanReservationProjection.prepare(payloads: brokenSource)
+    let unreadable = WarehousePlanningAvailability(prepared: incomplete, source: brokenSource, fetchFailed: false)
+    #expect(unreadable.quantity(for: stock) == nil)
+    #expect(unreadable.display(stock) == "—")
+    #expect(WarehousePlanningAvailability(prepared: .empty, source: [], fetchFailed: true).quantity(for: stock) == nil)
+    #expect(WarehousePlanningAvailability.stockUnavailable.quantity(for: stock) == nil)
+  }
+
+  @Test
   func recoveryConfirmationUsesSelectedLanguageAndDescribesReplacement() {
     let source = URL(fileURLWithPath: "/fixture/earlier.store")
     let backup = URL(fileURLWithPath: "/fixture/backup")

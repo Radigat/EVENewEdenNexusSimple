@@ -2,13 +2,96 @@ import EVENexusCore
 import SwiftData
 import SwiftUI
 
-enum AssetInventoryViewMode: Equatable, Sendable {
+enum AssetInventoryViewMode: String, CaseIterable, Sendable {
   case allItems
   case productionWarehouse
 }
 
 struct AssetsWarehouseView: View {
   let mode: AssetInventoryViewMode
+
+  var body: some View {
+    switch mode {
+    case .allItems:
+      AssetInventoryContent(mode: mode, reservations: .stockUnavailable)
+    case .productionWarehouse:
+      ProductionWarehouseInventory()
+    }
+  }
+}
+
+private struct ProductionWarehouseInventory: View {
+  @Query(filter: #Predicate<StoredPlan> { $0.isActive })
+  private var activePlans: [StoredPlan]
+  @State private var prepared = PreparedPlanReservations.empty
+
+  var body: some View {
+    let source = OpportunityWarehouseInputs.planPayloads(activePlans)
+    AssetInventoryContent(
+      mode: .productionWarehouse,
+      reservations: WarehousePlanningAvailability(
+        prepared: prepared, source: source, fetchFailed: _activePlans.fetchError != nil
+      )
+    )
+    .task(id: source) {
+      guard prepared.source != source else { return }
+      let next = await StoredPlanReservationProjection.prepare(payloads: source)
+      guard !Task.isCancelled else { return }
+      prepared = next
+    }
+  }
+}
+
+enum WarehousePlanningAvailability {
+  case loading
+  case stockUnavailable
+  case plansUnavailable
+  case ready([Int64: Int64])
+
+  init(prepared: PreparedPlanReservations, source: [StoredPlanSnapshotPayload], fetchFailed: Bool) {
+    if fetchFailed {
+      self = .plansUnavailable
+    } else if prepared.source != source {
+      self = .loading
+    } else if prepared.invalidSnapshotCount > 0 {
+      self = .plansUnavailable
+    } else {
+      self = .ready(prepared.quantities)
+    }
+  }
+
+  func quantity(for stock: WarehouseStockLine) -> Int64? {
+    guard case .ready(let reserved) = self else { return nil }
+    return max(0, stock.allocatableQuantity - max(0, reserved[stock.typeID, default: 0]))
+  }
+
+  func display(_ stock: WarehouseStockLine) -> String {
+    if let quantity = quantity(for: stock) { return quantity.formatted() }
+    if case .loading = self { return "…" }
+    return "—"
+  }
+
+  func orders(
+    _ lhs: WarehouseStockLine, before rhs: WarehouseStockLine, by direction: AppTableSortDirection
+  ) -> Bool? {
+    guard let left = quantity(for: lhs), let right = quantity(for: rhs), left != right
+    else { return nil }
+    return direction.orders(left, before: right)
+  }
+
+  var notice: LocalizedStringKey? {
+    switch self {
+    case .loading: "Preparing plannable quantities…"
+    case .stockUnavailable: "Plannable quantities require complete inventory and minimum-stock data."
+    case .plansUnavailable: "Plannable quantities are unavailable because active plan reservations could not be read."
+    case .ready: nil
+    }
+  }
+}
+
+private struct AssetInventoryContent: View {
+  let mode: AssetInventoryViewMode
+  let reservations: WarehousePlanningAvailability
 
   @Environment(RuntimeState.self) private var runtime
   @Environment(\.modelContext) private var modelContext
@@ -34,6 +117,8 @@ struct AssetsWarehouseView: View {
   @State private var targetError: String?
   @State private var isResolvingNames = false
   @State private var isPreparingWarehouse = false
+  @State private var preparedAssetIdentity: String?
+  @State private var hasCompleteProductionStock = false
   @State private var isStoragePositionExplanationExpanded = false
   @State private var warehouse = AssetWarehouse(inventories: [])
   @State private var inventoryCount = 0
@@ -56,6 +141,8 @@ struct AssetsWarehouseView: View {
   )
 
   var body: some View {
+    let assetIdentity = assetProjectionIdentity
+    let planning = planningAvailability(for: assetIdentity)
     ScrollView {
       VStack(alignment: .leading, spacing: DesignTokens.spacingMD) {
         HStack(alignment: .firstTextBaseline) {
@@ -76,15 +163,15 @@ struct AssetsWarehouseView: View {
         warehouseSummary
         inventoryFilterPanel
         if mode == .productionWarehouse {
-          targetStockPanel
+          targetStockPanel(planning)
         }
-        warehouseLocations
+        warehouseLocations(planning)
       }
       .padding(DesignTokens.spacingLG)
     }
     .navigationTitle(AppLocalization.text(viewTitle))
-    .task(id: assetProjectionIdentity) {
-      await prepareWarehouse()
+    .task(id: assetIdentity) {
+      await prepareWarehouse(identity: assetIdentity)
     }
     .task(id: nameResolutionIdentity) {
       await resolveNames()
@@ -329,26 +416,32 @@ struct AssetsWarehouseView: View {
   }
 
   private var hasCharacterWithCorporationScopes: Bool {
-    characters.contains { character in
-      guard
-        let authorization = try? JSONDecoder().decode(
-          AuthorizationSnapshot.self,
-          from: character.authorizationSnapshot
-        )
-      else { return false }
-      return CorporationAssetSyncService.requiredScopes.isSubset(
-        of: authorization.scopes
-      )
-    }
+    characters.contains(where: hasCorporationScopes)
   }
 
-  private var targetStockPanel: some View {
+  private func hasCorporationScopes(_ character: StoredCharacter) -> Bool {
+    guard let authorization = try? JSONDecoder().decode(
+      AuthorizationSnapshot.self, from: character.authorizationSnapshot
+    ) else { return false }
+    return CorporationAssetSyncService.requiredScopes.isSubset(of: authorization.scopes)
+  }
+
+  private func targetStockPanel(_ planning: WarehousePlanningAvailability) -> some View {
     Panel(title: "Minimum stock & alarms") {
       Text(
         "Set the minimum quantity that should remain across the configured production locations. The planner uses only stock above this minimum. A missing quantity is the active replenishment alarm."
       )
       .appFont(.caption)
       .foregroundStyle(DesignTokens.textSecondary)
+
+      Text("Plannable total is the quantity of this item across all included owners and production locations after minimum stock and active plan reservations.")
+        .appFont(.caption)
+        .foregroundStyle(DesignTokens.textSecondary)
+      if let notice = planning.notice {
+        Text(notice)
+          .appFont(.caption)
+          .foregroundStyle(DesignTokens.caution)
+      }
 
       HStack(alignment: .top, spacing: DesignTokens.spacingSM) {
         WarehouseItemSearchField(selection: $selectedTargetItem)
@@ -379,7 +472,7 @@ struct AssetsWarehouseView: View {
           .foregroundStyle(DesignTokens.textSecondary)
       } else {
         let alarmCount = stockTargets.filter {
-          stockLine(typeID: $0.typeID).missingToTarget > 0
+          stockLine(typeID: $0.typeID, target: $0.targetQuantity).missingToTarget > 0
         }.count
         let alarmMessage =
           alarmCount == 0
@@ -402,15 +495,17 @@ struct AssetsWarehouseView: View {
             stockTargetHeader("Target", column: .target)
             stockTargetHeader("Free above target", column: .allocatable)
             stockTargetHeader("Missing to target", column: .missing)
+            stockTargetHeader("Plannable total", column: .plannable)
             Text("")
           }
           .appFont(.caption.bold())
           .foregroundStyle(DesignTokens.textSecondary)
           Divider()
-          ForEach(sortedStockTargets) { target in
+          ForEach(sortedStockTargets(planning)) { target in
             StockTargetEditorRow(
               target: target,
-              stock: stockLine(typeID: target.typeID),
+              stock: stockLine(typeID: target.typeID, target: target.targetQuantity),
+              planning: planning,
               onCommit: { quantity in
                 saveMinimum(
                   typeID: target.typeID,
@@ -422,12 +517,13 @@ struct AssetsWarehouseView: View {
             )
           }
         }
+        .warehouseTableScrolling(minimumWidth: 820)
       }
     }
   }
 
   @ViewBuilder
-  private var warehouseLocations: some View {
+  private func warehouseLocations(_ planning: WarehousePlanningAvailability) -> some View {
     if !warehouse.locations.isEmpty {
       VStack(alignment: .leading, spacing: DesignTokens.spacingSM) {
         if visibleLocations.isEmpty {
@@ -438,7 +534,7 @@ struct AssetsWarehouseView: View {
           .foregroundStyle(DesignTokens.textSecondary)
         } else {
           ForEach(visibleLocations) { location in
-            warehouseLocation(location)
+            warehouseLocation(location, planning: planning)
           }
         }
       }
@@ -446,7 +542,7 @@ struct AssetsWarehouseView: View {
   }
 
   private func warehouseLocation(
-    _ location: AssetWarehouseLocation
+    _ location: AssetWarehouseLocation, planning: WarehousePlanningAvailability
   ) -> some View {
     let isExpanded = expandedLocationIDs.contains(location.id)
     let displayedOwners = visibleOwners(in: location)
@@ -514,7 +610,7 @@ struct AssetsWarehouseView: View {
                 .foregroundStyle(DesignTokens.textSecondary)
               }
             } content: {
-              ownerContents(owner, locationID: location.id)
+              ownerContents(owner, locationID: location.id, planning: planning)
                 .padding(.top, DesignTokens.spacingSM)
             }
             .accessibilityIdentifier(
@@ -565,7 +661,8 @@ struct AssetsWarehouseView: View {
 
   private func ownerContents(
     _ owner: AssetWarehouseOwner,
-    locationID: Int64
+    locationID: Int64,
+    planning: WarehousePlanningAvailability
   ) -> some View {
     let key = ownerRowsKey(
       locationID: locationID,
@@ -599,10 +696,11 @@ struct AssetsWarehouseView: View {
           }
           .padding(.top, DesignTokens.spacingXS)
         }
-        ownerContentRows(section.rows, owner: owner, targets: targets)
+        ownerContentRows(section.rows, owner: owner, targets: targets, planning: planning)
       }
     }
     .appFont(.caption)
+    .warehouseTableScrolling(minimumWidth: mode == .productionWarehouse ? 720 : nil)
   }
 
   private var ownerContentHeader: some View {
@@ -616,6 +714,7 @@ struct AssetsWarehouseView: View {
       ownerContentHeader("Storage position", column: .storage)
       if mode == .productionWarehouse {
         ownerContentHeader("Minimum", column: .minimum, alignment: .trailing)
+        ownerContentHeader("Plannable total", column: .plannable, alignment: .trailing)
       }
     }
     .appFont(.caption.bold())
@@ -625,14 +724,15 @@ struct AssetsWarehouseView: View {
   private func ownerContentRows(
     _ rows: [AssetWarehouseOwnerContentLine],
     owner: AssetWarehouseOwner,
-    targets: [Int64: Int64]
+    targets: [Int64: Int64],
+    planning: WarehousePlanningAvailability
   ) -> some View {
     LazyVGrid(
       columns: ownerContentColumns,
       alignment: .leading,
       spacing: 7
     ) {
-      ForEach(sortedOwnerRows(rows, owner: owner, targets: targets)) { row in
+      ForEach(sortedOwnerRows(rows, owner: owner, targets: targets, planning: planning)) { row in
         EVEItemText(
           value: typeName(row.typeID),
           typeID: row.typeID,
@@ -662,6 +762,8 @@ struct AssetsWarehouseView: View {
           }
           .id("\(row.typeID)-\(targets[row.typeID, default: 0])")
           .disabled(resolvedName == nil)
+          Text(planning.display(stockLine(typeID: row.typeID, target: targets[row.typeID, default: 0])))
+            .appFont(.body.monospacedDigit())
         }
       }
     }
@@ -674,6 +776,7 @@ struct AssetsWarehouseView: View {
       GridItem(.flexible(minimum: 145), alignment: .leading),
     ]
     if mode == .productionWarehouse {
+      columns.append(GridItem(.fixed(105), alignment: .trailing))
       columns.append(GridItem(.fixed(105), alignment: .trailing))
     }
     return columns
@@ -691,10 +794,10 @@ struct AssetsWarehouseView: View {
     )
   }
 
-  private var sortedStockTargets: [StoredStockTarget] {
+  private func sortedStockTargets(_ planning: WarehousePlanningAvailability) -> [StoredStockTarget] {
     stockTargets.sorted { lhs, rhs in
-      let lhsStock = stockLine(typeID: lhs.typeID)
-      let rhsStock = stockLine(typeID: rhs.typeID)
+      let lhsStock = stockLine(typeID: lhs.typeID, target: lhs.targetQuantity)
+      let rhsStock = stockLine(typeID: rhs.typeID, target: rhs.targetQuantity)
       let ordered: Bool?
       switch stockTargetSort.column {
       case .item:
@@ -710,6 +813,8 @@ struct AssetsWarehouseView: View {
         )
       case .missing:
         ordered = compareStockTarget(lhsStock.missingToTarget, rhsStock.missingToTarget)
+      case .plannable:
+        ordered = planning.orders(lhsStock, before: rhsStock, by: stockTargetSort.direction)
       }
       return ordered ?? (lhs.typeID < rhs.typeID)
     }
@@ -739,7 +844,8 @@ struct AssetsWarehouseView: View {
   private func sortedOwnerRows(
     _ rows: [AssetWarehouseOwnerContentLine],
     owner: AssetWarehouseOwner,
-    targets: [Int64: Int64]
+    targets: [Int64: Int64],
+    planning: WarehousePlanningAvailability
   ) -> [AssetWarehouseOwnerContentLine] {
     rows.sorted { lhs, rhs in
       let ordered: Bool?
@@ -763,6 +869,12 @@ struct AssetsWarehouseView: View {
         ordered = compareOwnerContent(
           targets[lhs.typeID, default: 0],
           targets[rhs.typeID, default: 0]
+        )
+      case .plannable:
+        ordered = planning.orders(
+          stockLine(typeID: lhs.typeID, target: targets[lhs.typeID, default: 0]),
+          before: stockLine(typeID: rhs.typeID, target: targets[rhs.typeID, default: 0]),
+          by: ownerContentSort.direction
         )
       }
       return ordered ?? (lhs.id < rhs.id)
@@ -1069,11 +1181,11 @@ struct AssetsWarehouseView: View {
     return locationNames[owner.ownerID] ?? owner.ownerName
   }
 
-  private func stockLine(typeID: Int64) -> WarehouseStockLine {
+  private func stockLine(typeID: Int64, target: Int64) -> WarehouseStockLine {
     WarehouseStockLine(
       typeID: typeID,
       factualQuantity: factualQuantities[typeID, default: 0],
-      targetQuantity: targetQuantities[typeID, default: 0]
+      targetQuantity: target
     )
   }
 
@@ -1202,7 +1314,15 @@ struct AssetsWarehouseView: View {
     return snapshotPart + "|" + targetPart + "|" + typePart + "|" + ownerPart
   }
 
-  private func prepareWarehouse() async {
+  private func planningAvailability(for identity: String) -> WarehousePlanningAvailability {
+    guard mode == .productionWarehouse else { return .stockUnavailable }
+    guard preparedAssetIdentity == identity else { return .loading }
+    guard hasCompleteProductionStock, _characters.fetchError == nil, _stockTargets.fetchError == nil
+    else { return .stockUnavailable }
+    return reservations
+  }
+
+  private func prepareWarehouse(identity: String) async {
     isPreparingWarehouse = true
     defer { isPreparingWarehouse = false }
     var payloads = characters.compactMap { character in
@@ -1231,7 +1351,7 @@ struct AssetsWarehouseView: View {
         })
     }
     let prepared = await runtime.prepareAssetWarehouse(
-      identity: assetProjectionIdentity,
+      identity: identity,
       payloads: payloads
     )
     guard !Task.isCancelled else { return }
@@ -1254,6 +1374,25 @@ struct AssetsWarehouseView: View {
     factualQuantities = visible.factualQuantities
     totalUnits = visible.totalUnits
     ownerRowsByKey = preparedRows
+    if mode == .productionWarehouse {
+      let owners = visible.ownerStatuses.filter(\.hasSnapshot)
+      let people = Set(owners.filter { $0.ownerKind == .character }.map(\.ownerID))
+      let corporations = Set(owners.filter { $0.ownerKind == .corporation }.map(\.ownerID))
+      // A corporation can be represented by several characters. Require a
+      // source for included corporations, including an authorized first sync,
+      // without requiring a hangar for an unrelated character's corporation.
+      let corporationSources = includeCorporationHangars ? characters.filter {
+        $0.corporationAssetSnapshot != nil || hasCorporationScopes($0)
+      } : []
+      hasCompleteProductionStock =
+        !runtime.productionBasis.productionWarehouseScope.locationIDs.isEmpty
+        && !characters.isEmpty && !visible.warehouse.hasIncompleteStock
+        && characters.allSatisfy { people.contains($0.characterID) }
+        && (!includeCorporationHangars || (!corporationSources.isEmpty && corporationSources.allSatisfy {
+          $0.corporationID.map(corporations.contains) == true
+        }))
+    }
+    preparedAssetIdentity = identity
     await organizeOwnerRows()
   }
 
@@ -1388,6 +1527,21 @@ struct AssetsWarehouseView: View {
   }
 }
 
+private extension View {
+  @ViewBuilder
+  func warehouseTableScrolling(minimumWidth: CGFloat?) -> some View {
+    if let minimumWidth {
+      ScrollView(.horizontal) {
+        self.containerRelativeFrame(.horizontal, alignment: .leading) { viewportWidth, _ in
+          max(viewportWidth, minimumWidth)
+        }
+      }
+    } else {
+      self
+    }
+  }
+}
+
 private enum OwnerContentRowProjection {
   static func organized(
     _ rowsByKey: [AssetWarehouseOwnerContentKey: [AssetWarehouseOwnerContentLine]],
@@ -1412,6 +1566,7 @@ private enum StockTargetSortColumn: Hashable {
   case target
   case allocatable
   case missing
+  case plannable
 }
 
 private enum OwnerContentSortColumn: Hashable {
@@ -1419,11 +1574,13 @@ private enum OwnerContentSortColumn: Hashable {
   case quantity
   case storage
   case minimum
+  case plannable
 }
 
 private struct StockTargetEditorRow: View {
   let target: StoredStockTarget
   let stock: WarehouseStockLine
+  let planning: WarehousePlanningAvailability
   let onCommit: (Int64) -> Void
   let onDelete: () -> Void
 
@@ -1445,6 +1602,8 @@ private struct StockTargetEditorRow: View {
           stock.missingToTarget > 0
             ? DesignTokens.caution : DesignTokens.textSecondary
         )
+      Text(planning.display(stock))
+        .appFont(.body.monospacedDigit())
       Button(role: .destructive, action: onDelete) {
         Image(systemName: "trash")
       }

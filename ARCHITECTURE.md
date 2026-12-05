@@ -8,6 +8,10 @@
 > ist vollständig archiviert und keine zweite aktive Implementierung.
 > Auswahl und Grenzen: [Konsolidierungsentscheidungen](Documentation/Consolidation/DECISIONS.md).
 
+## Fenster und Navigation
+
+`ContentView` hält die Auswahl des Arbeitsbereichs und seiner Unterseiten je Fenster. HUD und klassische Seitenleiste verwenden dieselben übergeordneten Ziele. Dashboard-Links öffnen eine bestimmte Unterseite. **Hub-Chancen** übergibt die Hub-Rolle an die bestehende Chancenansicht. **Kaufanalysen** verwendet die Materialart und **Inventar** den Bestandsmodus. **Handel** und **Produktion** binden jeweils die aktive Fachansicht ein. Die Zuordnung der Bereiche ist im [Produktüberblick](PRODUCT.md#funktionsbereiche) beschrieben.
+
 ## Additive fachliche Integration
 
 SwiftData V3 ergänzt einen versionierten, revisionsgesicherten Arbeitsdatenverbund.
@@ -543,7 +547,7 @@ qualifying blueprint keeps the per-product `productionDefinition` selection.
 The result is held per activity for the active catalog file and replaced when
 that file changes.
 
-The Trade area (`TradeView`, `NavigationSection.trade`) is pure
+The routes page under Trade (`TradeView`) is pure
 presentation. It reads hub market summaries, demand snapshots, fees and
 resolved transport legs through `RuntimeState` (`tradeMarketState`,
 `marketStockOverview`, `tradeHubFees`, `tradeTransportBases`, and the catalog
@@ -676,10 +680,11 @@ refused untouched.
   the order states → `ProductionJobOverviewView` („Gelistet“, tooltips,
   „aus Order“) and `MarketOrdersView` (four sell columns, summary). Nothing
   of the allocation itself is stored.
-- View of the production overview (P5): `ProductionBookView` switches
-  between `ProductionJobOverviewView` (default, `@AppStorage`
-  `production-book.mode`) and the unchanged `ProductionPlannerArchiveView`;
-  the sale receipts toolbar button lives only in the archive and opens the
+- `ProductionBookView` receives the window’s selected `ProductionBookMode` and
+  presents `ProductionJobOverviewView`, `ProductionPlannerArchiveView` or
+  `ProductionStatisticsView`. The previous `production-book.mode` preference
+  initializes the window with ESI jobs or the planner archive. ESI jobs are the
+  default. The sale receipts toolbar button lives only in the archive and opens the
   consolidation sheet of `ContentView` through a callback.
   `ProductionJobOverviewView` filters and sorts the runtime rows once per
   change (core comparator, default date descending) and renders a custom
@@ -725,7 +730,7 @@ Market orders (owner request 30.11.2026, PRODUCT.md section
   per-character states from the stored `net-worth.open-orders.<id>` settings;
   `CharacterMarketOrderComparator` sorts typed with a stable
   character/order-ID tie-breaker.
-- `MarketOrdersView` (`NavigationSection.marketOrders`) only reads stored
+- `MarketOrdersView` (under Trade) only reads stored
   snapshots; its refresh runs `CharacterBatchSynchronizer`. It shows the
   overview's `sellRows` and `buyRows` in two tables with their own sort
   state; `MarketOrderTableLayout.sellShare` splits the height.
@@ -1510,7 +1515,7 @@ cost from that basis, so run edits re-price the transport. Self-jumping capitals
 stay unavailable: blocked without jump logistics, and left to the Planner with
 it.
 
-`ManufacturingOpportunitiesView(hubRole:)` serves all three navigation entries.
+`ManufacturingOpportunitiesView(hubRole:)` serves all three role selections of Hub Opportunities.
 `ManufacturingOpportunityContractContext` (universe-wide
 `PublicContractReferenceSnapshot`, the hub's confirmed
 `publicContractFeeRate`) enters

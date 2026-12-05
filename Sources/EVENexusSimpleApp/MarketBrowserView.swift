@@ -30,7 +30,68 @@ enum ManufacturingOpportunitySettingKey {
   static let blueprintAvailability = "market-opportunities.filter.blueprint-availability"
 }
 
-struct ManufacturingOpportunitiesView: View {
+/// One manual scan serves every sales hub. A repeated click while an earlier
+/// scan is finishing must not replace the only task that can stop it.
+@MainActor
+@Observable
+final class OpportunityManualScan {
+  private(set) var task: Task<Void, Never>?
+
+  func start(_ operation: @escaping @MainActor () async -> Void) {
+    guard task == nil else { return }
+    task = Task {
+      if !Task.isCancelled {
+        await operation()
+      }
+      task = nil
+    }
+  }
+
+  func cancel() {
+    task?.cancel()
+  }
+}
+
+struct ManufacturingOpportunitiesView<Results: View>: View {
+  let hubRole: OpportunityHubRole
+  @State private var manualScan = OpportunityManualScan()
+  private let results: Results
+
+  init(hubRole: OpportunityHubRole, @ViewBuilder results: (OpportunityHubRole) -> Results) {
+    self.hubRole = hubRole
+    self.results = results(hubRole)
+  }
+
+  var body: some View {
+    VStack(spacing: 0) {
+      results.id(hubRole)
+    }
+    .environment(manualScan)
+    .onDisappear { manualScan.cancel() }
+  }
+}
+
+extension ManufacturingOpportunitiesView where Results == HubOpportunityResultsView {
+  init(
+    hubRole: OpportunityHubRole = .main,
+    onOpenMarketSettings: @escaping () -> Void = {},
+    onOpenMainHubOpportunities: @escaping () -> Void = {},
+    onOpenHomeHubOpportunities: @escaping () -> Void = {},
+    onBuildInPlanner: @escaping (PlannerLaunchRequest) -> Void
+  ) {
+    self.init(hubRole: hubRole) { role in
+      HubOpportunityResultsView(
+        hubRole: role,
+        onOpenMarketSettings: onOpenMarketSettings,
+        onOpenMainHubOpportunities: onOpenMainHubOpportunities,
+        onOpenHomeHubOpportunities: onOpenHomeHubOpportunities,
+        onBuildInPlanner: onBuildInPlanner
+      )
+    }
+  }
+}
+
+struct HubOpportunityResultsView: View {
   let onBuildInPlanner: (PlannerLaunchRequest) -> Void
   /// `main` keeps the historical Main-Hub workspace; `home` shows the
   /// Home-Hub scan with its own persisted filters (HUB_CHANCEN_PLAN P5).
@@ -156,7 +217,7 @@ struct ManufacturingOpportunitiesView: View {
   @State private var ownedBlueprintTypeIDs: Set<Int64>?
   @State private var tableSort: ManufacturingOpportunitySortDescriptor?
   @State private var selectedTypeID: Int64?
-  @State private var analysisTask: Task<Void, Never>?
+  @Environment(OpportunityManualScan.self) private var manualScan
   @State private var preparedWarehouse = PreparedAssetWarehouse.empty
   @State private var preparedWarehouseIdentity: String?
   @State private var isPreparingWarehouse = false
@@ -439,7 +500,12 @@ struct ManufacturingOpportunitiesView: View {
 
   var body: some View {
     if let unavailable = homeHubUnavailableState {
-      unavailable
+      VStack(alignment: .trailing, spacing: 0) {
+        if manualScan.task != nil {
+          stopScanButton.padding(DesignTokens.spacingMD)
+        }
+        unavailable
+      }
     } else {
       workspaceBody
     }
@@ -745,7 +811,6 @@ struct ManufacturingOpportunitiesView: View {
       scheduleExpandedProductionTreeReload()
     }
     .onDisappear {
-      analysisTask?.cancel()
       productionTreeTask?.cancel()
       productionTreeRunSyncTask?.cancel()
     }
@@ -884,10 +949,8 @@ struct ManufacturingOpportunitiesView: View {
           : AppLocalization.text("Data basis and explanations")
       )
       .accessibilityIdentifier("market-opportunities.data-basis.open")
-      if runtime.isAnalyzingManufacturingOpportunities {
-        Button("Stop safely", role: .cancel) { analysisTask?.cancel() }
-          .buttonStyle(.bordered)
-          .accessibilityIdentifier("market-opportunities.cancel")
+      if runtime.isAnalyzingManufacturingOpportunities || manualScan.task != nil {
+        stopScanButton
       } else {
         Button {
           startAnalysis()
@@ -900,6 +963,13 @@ struct ManufacturingOpportunitiesView: View {
         .accessibilityIdentifier("market-opportunities.scan")
       }
     }
+  }
+
+  private var stopScanButton: some View {
+    Button("Stop safely", role: .cancel) { manualScan.cancel() }
+      .buttonStyle(.bordered)
+      .disabled(manualScan.task == nil)
+      .accessibilityIdentifier("market-opportunities.cancel")
   }
 
   private var filterDeck: some View {
@@ -4835,13 +4905,9 @@ struct ManufacturingOpportunitiesView: View {
   }
 
   private func startAnalysis() {
-    analysisTask?.cancel()
     shoppingCopyStatus = nil
-    analysisTask = Task { @MainActor in
-      await runtime.analyzeManufacturingOpportunities(
-        settings: currentSettings
-      )
-      analysisTask = nil
+    manualScan.start { [runtime, settings = currentSettings] in
+      await runtime.analyzeManufacturingOpportunities(settings: settings)
     }
   }
 
@@ -6235,12 +6301,12 @@ final class HubOpenMetrics {
   }
 }
 
-private struct StoredPlanSnapshotPayload: Hashable, Sendable {
+struct StoredPlanSnapshotPayload: Hashable, Sendable {
   let id: UUID
   let encodedSnapshot: Data
 }
 
-private struct PreparedPlanReservations: Sendable {
+struct PreparedPlanReservations: Sendable {
   let source: [StoredPlanSnapshotPayload]
   let allocations: [StockAllocation]
   let blueprintReservations: [BlueprintRunReservation]
@@ -6256,7 +6322,7 @@ private struct PreparedPlanReservations: Sendable {
   )
 }
 
-private enum StoredPlanReservationProjection {
+enum StoredPlanReservationProjection {
   static func prepare(
     payloads: [StoredPlanSnapshotPayload]
   ) async -> PreparedPlanReservations {
@@ -6854,7 +6920,7 @@ enum OpportunityWarehouseInputs {
     }.sorted()
   }
 
-  fileprivate static func planPayloads(
+  static func planPayloads(
     _ activePlans: [StoredPlan]
   ) -> [StoredPlanSnapshotPayload] {
     activePlans

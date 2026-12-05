@@ -51,12 +51,7 @@ struct RuntimeFeatureStateTests {
   }
 
   @Test
-  func tradeFollowsCoalitionHubOpportunitiesWithFourRoutes() {
-    let sections = NavigationSection.allCases
-    let coalition = sections.firstIndex(of: .coalitionHubOpportunities)
-    let trade = sections.firstIndex(of: .trade)
-    #expect(coalition != nil && trade == coalition.map { $0 + 1 })
-    #expect(NavigationSection.establishedCases.contains(.trade))
+  func tradeSupportsFourConfiguredRoutes() {
     #expect(TradeModeOption.allCases.map(\.mode) == TradeMode.allCases)
     let runtime = RuntimeState(startBackgroundServices: false)
     // Without configured hubs no market data or fees are invented.
@@ -66,20 +61,7 @@ struct RuntimeFeatureStateTests {
   }
 
   @Test
-  func stockSaleComparisonFollowsTradeLogbookAndPersistsItsList() throws {
-    let sections = NavigationSection.allCases
-    let logbook = sections.firstIndex(of: .tradeLogbook)
-    // Owner decision 29.10.2026: Market stock sits between the logbook and
-    // the stock sale comparison; since 25.11.2026 the doctrine stock follows
-    // Market stock directly.
-    #expect(
-      logbook != nil
-        && sections.firstIndex(of: .marketStock) == logbook.map { $0 + 1 }
-        && sections.firstIndex(of: .doctrineStock) == logbook.map { $0 + 2 }
-        && sections.firstIndex(of: .stockSaleComparison) == logbook.map { $0 + 3 }
-    )
-    #expect(NavigationSection.establishedCases.contains(.stockSaleComparison))
-    #expect(NavigationSection.establishedCases.contains(.marketStock))
+  func stockSaleComparisonPersistsItsList() throws {
     // The default basis has only the default Main Hub; Home and Coalition
     // are not listed until configured.
     #expect(RuntimeState(startBackgroundServices: false).marketStockHubRoles == [.main])
@@ -112,11 +94,7 @@ struct RuntimeFeatureStateTests {
   }
 
   @Test
-  func tradeLogbookFollowsTradeAndPersistsInItsOwnFile() async throws {
-    let sections = NavigationSection.allCases
-    let trade = sections.firstIndex(of: .trade)
-    #expect(trade != nil && sections.firstIndex(of: .tradeLogbook) == trade.map { $0 + 1 })
-
+  func tradeLogbookPersistsInItsOwnFile() async throws {
     let root = FileManager.default.temporaryDirectory
       .appendingPathComponent("trade-logbook-runtime-\(UUID().uuidString)", isDirectory: true)
     defer { try? FileManager.default.removeItem(at: root) }
@@ -780,24 +758,24 @@ struct RuntimeFeatureStateTests {
   }
 
   @Test
-  func homeHubOpportunitiesFollowMainHubInNavigationAndCarryTheTargetMarket() {
-    let sections = NavigationSection.allCases
-    let main = sections.firstIndex(of: .manufacturingOpportunities)
-    let home = sections.firstIndex(of: .homeHubOpportunities)
-    #expect(main != nil && home == main.map { $0 + 1 })
-    #expect(NavigationSection.establishedCases.contains(.homeHubOpportunities))
-
-    let homeRequest = MainHubOpportunityPlannerHandoff.request(
-      productTypeID: 100,
-      productName: "Fixture Product",
-      requestedRuns: 2,
-      wantedQuantity: 2,
-      materialEfficiency: 10,
-      timeEfficiency: 20,
-      targetMarket: .home
-    )
-    #expect(homeRequest.targetMarket == .home)
-    #expect(homeRequest.inputLine.contains("Fixture Product"))
+  func opportunitiesHandTheSelectedHubAndBatchToThePlanner() {
+    for role in OpportunityHubRole.allCases {
+      let request = MainHubOpportunityPlannerHandoff.request(
+        productTypeID: 100,
+        productName: "Fixture Product",
+        requestedRuns: 2,
+        wantedQuantity: 6,
+        materialEfficiency: 10,
+        timeEfficiency: 20,
+        targetMarket: role
+      )
+      #expect(request.targetMarket == role)
+      #expect(request.requestedRuns == 2)
+      #expect(request.wantedQuantity == 6)
+      #expect(request.materialEfficiency == 10)
+      #expect(request.timeEfficiency == 20)
+      #expect(request.inputLine.contains("Fixture Product"))
+    }
     let legacyRequest = MainHubOpportunityPlannerHandoff.request(
       productTypeID: 100,
       productName: "Fixture Product",
@@ -810,11 +788,7 @@ struct RuntimeFeatureStateTests {
   }
 
   @Test
-  func coalitionHubOpportunitiesFollowHomeHubAndAdaptTheirTexts() {
-    let sections = NavigationSection.allCases
-    let home = sections.firstIndex(of: .homeHubOpportunities)
-    let coalition = sections.firstIndex(of: .coalitionHubOpportunities)
-    #expect(home != nil && coalition == home.map { $0 + 1 })
+  func coalitionHubOpportunitiesAdaptTheirTextsAndKeepIndependentFilters() {
     #expect(
       OpportunityHubText.adapt("Marktchancen · Main Hub", for: .coalition)
         == "Marktchancen · Coalition Hub"
@@ -1103,6 +1077,139 @@ struct RuntimeFeatureStateTests {
   }
 
   @Test
+  func tradeSubnavigationFitsTheDetailColumnAtMinimumWindowSize() {
+    let controller = NSHostingController(
+      rootView: WorkspaceNavigationBar(
+        title: "Trade", selection: .constant(TradeWorkspacePage.orders),
+        idPrefix: "trade.navigation"
+      ) { option in
+        Text(option.title)
+      }
+      .environment(\.locale, Locale(identifier: "de"))
+    )
+    // A 640-point window with its 220-point sidebar open has 420 points for
+    // the detail column. Also exercise a narrower proposal and a wide window.
+    for width: CGFloat in [300, 420, 1200] {
+      let size = controller.sizeThatFits(in: CGSize(width: width, height: 480))
+      #expect(size.width <= width + 1)
+      #expect(size.height > 0 && size.height <= 80)
+    }
+  }
+
+  // The actual hub screen may normalize role-specific filter preferences on appearance.
+  @Test(.enabled(if: ProcessInfo.processInfo.environment["EVE_NEXUS_USER_DEFAULTS_SUITE"].map {
+    !$0.isEmpty && $0 != AppDataPaths.applicationIdentifier
+  } == true))
+  func hubSelectionRemainsIndependentInTwoNativeMinimumSizeWindows() throws {
+    let schema = Schema(versionedSchema: EVENexusSchemaV3.self)
+    let container = try ModelContainer(
+      for: schema,
+      configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)]
+    )
+    let root = FileManager.default.temporaryDirectory
+      .appendingPathComponent("two-window-navigation-\(UUID().uuidString)", isDirectory: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    // Real app windows share the runtime and database, but own their navigation.
+    let runtime = RuntimeState(
+      dataRoot: root, startBackgroundServices: false, esiTransport: OfflineNavigationTransport()
+    )
+    let consolidation = ConsolidationController()
+    let size = NSSize(width: 640, height: 480)
+
+    func makeWindow(style: AppInterfaceStyle) -> NSWindow {
+      let controller = NSHostingController(
+        rootView: ContentView(runtime: runtime)
+          .modelContainer(container)
+          .environmentObject(consolidation)
+          .environment(runtime)
+          .environment(\.interfaceStyle, style)
+          .environment(\.locale, Locale(identifier: "en"))
+      )
+      let window = NSWindow(
+        contentRect: NSRect(origin: .zero, size: size),
+        styleMask: [.titled, .resizable, .fullSizeContentView], backing: .buffered, defer: false
+      )
+      window.isReleasedWhenClosed = false
+      window.contentViewController = controller
+      window.toolbarStyle = .unified
+      window.setContentSize(size)
+      return window
+    }
+
+    let classic = makeWindow(style: .classic)
+    let hud = makeWindow(style: .hud)
+    defer {
+      classic.close()
+      hud.close()
+    }
+
+    func settle() {
+      for window in [classic, hud] { window.contentView?.layoutSubtreeIfNeeded() }
+      drainMainRunLoop()
+      for window in [classic, hud] { window.contentView?.layoutSubtreeIfNeeded() }
+    }
+
+    func descendants(_ view: NSView) -> [NSView] {
+      [view] + view.subviews.flatMap(descendants)
+    }
+
+    func selectSection(_ section: NavigationSection, in window: NSWindow, style: AppInterfaceStyle) throws {
+      // The public NSTableView includes a row for each section header.
+      let groups = style == .classic
+        ? [NavigationSection.establishedCases] : NavigationGroup.allCases.map(\.sections)
+      let rows = groups.flatMap { [nil] + $0.map(Optional.some) }
+      let row = try #require(rows.firstIndex(of: section))
+      let content = try #require(window.contentView)
+      let table = try #require(descendants(content).compactMap { $0 as? NSTableView }.first {
+        $0.numberOfRows == rows.count
+      })
+      table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+      settle()
+      #expect(table.selectedRow == row)
+    }
+
+    func hubPicker(in window: NSWindow) throws -> NSSegmentedControl {
+      let content = try #require(window.contentView)
+      let picker = try #require(descendants(content).compactMap { $0 as? NSSegmentedControl }.first {
+        control in
+        (0..<control.segmentCount).map { control.label(forSegment: $0) } == ["Main", "Home", "Coalition"]
+      })
+      let frame = picker.convert(picker.bounds, to: nil)
+      let layout = window.contentLayoutRect
+      #expect(layout.size == size)
+      #expect(frame.width > 0 && frame.height > 0)
+      #expect(layout.contains(frame), "Hub picker \(frame) in usable content \(layout)")
+      // In a unified window the toolbar captures any overlapping top-edge click.
+      let windowRoot = try #require(content.superview)
+      let topEdge = NSPoint(x: frame.midX, y: frame.maxY - 0.5)
+      let point = windowRoot.superview?.convert(topEdge, from: nil) ?? topEdge
+      let hit = try #require(windowRoot.hitTest(point))
+      #expect(hit === picker || hit.isDescendant(of: picker))
+      return picker
+    }
+
+    func chooseHub(_ role: OpportunityHubRole, in window: NSWindow) throws {
+      let picker = try hubPicker(in: window)
+      picker.selectedSegment = try #require(OpportunityHubRole.allCases.firstIndex(of: role))
+      #expect(picker.sendAction(picker.action, to: picker.target))
+      settle()
+    }
+
+    settle()
+    try selectSection(.hubOpportunities, in: classic, style: .classic)
+    try selectSection(.hubOpportunities, in: hud, style: .hud)
+    try chooseHub(.coalition, in: classic)
+    #expect(try hubPicker(in: hud).selectedSegment == 0)
+    try chooseHub(.home, in: hud)
+    try selectSection(.inventory, in: classic, style: .classic)
+    #expect(try hubPicker(in: hud).selectedSegment == 1)
+    try selectSection(.hubOpportunities, in: classic, style: .classic)
+    // Re-entering reads SwiftUI's state, independent of the old control.
+    #expect(try hubPicker(in: classic).selectedSegment == 2)
+    #expect(try hubPicker(in: hud).selectedSegment == 1)
+  }
+
+  @Test
   func settingsNavigationWidthDoesNotFollowOversizedPageContent() {
     for windowSize in [
       NSSize(width: 900, height: 540),
@@ -1276,7 +1383,7 @@ struct RuntimeFeatureStateTests {
     #expect(NavigationSection.establishedCases.contains(.planner))
     #expect(NavigationSection.allCases.contains(.planner))
     #expect(
-      NavigationSection.establishedCases.contains(.mineralPurchaseAnalysis)
+      NavigationSection.establishedCases.contains(.purchaseAnalyses)
     )
     #expect(DataSettingsSection.allCases.contains(.logistics))
     #expect(DataSettingsSection.allCases.contains(.general))
@@ -1939,3 +2046,9 @@ struct InventionCostEstimateTests {
 
 /// Synchronous, so it may be asked from an asynchronous context.
 private func runsOnMainThread() -> Bool { Thread.isMainThread }
+
+struct OfflineNavigationTransport: ESIHTTPTransporting {
+  func data(for request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+    throw URLError(.notConnectedToInternet)
+  }
+}

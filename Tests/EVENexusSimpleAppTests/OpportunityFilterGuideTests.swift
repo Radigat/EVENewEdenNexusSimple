@@ -1,3 +1,5 @@
+import AppKit
+import SwiftUI
 import CoreGraphics
 import EVENexusCore
 import Foundation
@@ -169,5 +171,112 @@ struct OpportunityFilterGuideTests {
         )
       }
     }
+  }
+}
+
+@MainActor
+struct OpportunityManualScanTests {
+  @Test
+  func sharedScanCanBeStoppedAfterAnotherHubRequestsAnUpdate() async throws {
+    let scan = OpportunityManualScan()
+    let (started, signal) = AsyncStream<Void>.makeStream()
+    let (work, finishWork) = AsyncStream<Void>.makeStream()
+    var launches = 0
+    var cancelled = false
+    scan.start {
+      launches += 1
+      signal.finish()
+      for await _ in work {}
+      cancelled = Task.isCancelled
+    }
+    let first = try #require(scan.task)
+    for await _ in started {}
+    scan.start { launches += 1 }
+    #expect(scan.task == first)
+    #expect(!first.isCancelled)
+    scan.cancel()
+    finishWork.finish()
+    await first.value
+    #expect(cancelled)
+    #expect(launches == 1)
+    #expect(scan.task == nil)
+
+    scan.start { launches += 1 }
+    let next = try #require(scan.task)
+    await next.value
+    #expect(launches == 2)
+  }
+
+  @Test
+  func changingSalesHubReplacesResultsAndKeepsTheManualScan() async throws {
+    let log = HubScanVisitLog()
+    let window = NSWindow(
+      contentRect: NSRect(x: -2_000, y: -2_000, width: 140, height: 80),
+      styleMask: [.borderless], backing: .buffered, defer: false
+    )
+    window.isReleasedWhenClosed = false
+    window.contentView = NSHostingView(rootView: HubSwitchFixture(log: log))
+    window.orderBack(nil)
+    defer { window.close() }
+
+    func visit(_ role: OpportunityHubRole) async throws -> HubScanVisitLog.Visit {
+      log.role = role
+      let deadline = ContinuousClock.now.advanced(by: .seconds(3))
+      while log.visits[role] == nil, ContinuousClock.now < deadline {
+        window.layoutIfNeeded()
+        try await Task.sleep(for: .milliseconds(10))
+      }
+      return try #require(log.visits[role])
+    }
+
+    let main = try await visit(.main)
+    let (work, finishWork) = AsyncStream<Void>.makeStream()
+    defer { finishWork.finish() }
+    main.scan.start { for await _ in work {} }
+    let task = try #require(main.scan.task)
+    let home = try await visit(.home)
+    let coalition = try await visit(.coalition)
+    #expect(Set([main.resultsID, home.resultsID, coalition.resultsID]).count == 3)
+    #expect(home.scan === main.scan)
+    #expect(coalition.scan === main.scan)
+    #expect(coalition.scan.task == task)
+    #expect(!task.isCancelled)
+
+    coalition.scan.cancel()
+    finishWork.finish()
+    await task.value
+    #expect(task.isCancelled)
+    #expect(main.scan.task == nil)
+  }
+}
+
+@MainActor
+@Observable
+private final class HubScanVisitLog {
+  typealias Visit = (scan: OpportunityManualScan, resultsID: UUID)
+
+  var role = OpportunityHubRole.main
+  @ObservationIgnored var visits: [OpportunityHubRole: Visit] = [:]
+}
+
+private struct HubSwitchFixture: View {
+  let log: HubScanVisitLog
+
+  var body: some View {
+    ManufacturingOpportunitiesView(hubRole: log.role) { role in
+      HubResultsProbe(role: role, log: log)
+    }
+  }
+}
+
+private struct HubResultsProbe: View {
+  let role: OpportunityHubRole
+  let log: HubScanVisitLog
+  @Environment(OpportunityManualScan.self) private var scan
+  @State private var resultsID = UUID()
+
+  var body: some View {
+    Text(role.rawValue)
+      .onAppear { log.visits[role] = (scan, resultsID) }
   }
 }

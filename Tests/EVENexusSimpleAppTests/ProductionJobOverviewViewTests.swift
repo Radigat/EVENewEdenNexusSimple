@@ -1,5 +1,8 @@
+import AppKit
 import EVENexusCore
 import Foundation
+import SwiftData
+import SwiftUI
 import Testing
 
 @testable import EVENexusSimpleApp
@@ -54,6 +57,68 @@ struct ProductionJobOverviewViewTests {
     // Owner decision 04.12.2026.
     #expect(ProductionJobOverviewView.defaultSort.column == .date)
     #expect(ProductionJobOverviewView.defaultSort.direction == .descending)
+  }
+
+  @Test
+  func onlyThePlannerArchiveOffersTheWorkingSaleReceiptsToolbarAction() async throws {
+    let schema = Schema(versionedSchema: EVENexusSchemaV3.self)
+    let container = try ModelContainer(
+      for: schema, configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)])
+    let root = FileManager.default.temporaryDirectory
+      .appendingPathComponent("production-archive-action-\(UUID().uuidString)", isDirectory: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let runtime = RuntimeState(
+      dataRoot: root, startBackgroundServices: false, esiTransport: OfflineNavigationTransport())
+    let selection = ArchiveToolbarSelection()
+    let controller = NSHostingController(rootView:
+      ArchiveToolbarFixture(selection: selection)
+        .modelContainer(container)
+        .environment(runtime)
+        .environmentObject(ConsolidationController())
+    )
+    let window = NSWindow(contentViewController: controller)
+    window.isReleasedWhenClosed = false
+    window.setContentSize(NSSize(width: 920, height: 640))
+    window.setFrameOrigin(NSPoint(x: -2_000, y: -2_000))
+    window.orderBack(nil)
+    defer { window.close() }
+
+    // AppKit sends the same SwiftUI button action through its toolbar overflow menu.
+    func receiptAction() -> NSMenuItem? {
+      window.toolbar?.items.compactMap(\.menuFormRepresentation)
+        .first { $0.title == "Verkaufsbelege" }
+    }
+    func waitUntil(_ condition: () -> Bool) async throws {
+      let deadline = ContinuousClock.now.advanced(by: .seconds(15))
+      while !condition(), ContinuousClock.now < deadline {
+        window.layoutIfNeeded()
+        try await Task.sleep(for: .milliseconds(10))
+      }
+      try #require(condition())
+    }
+    func openReceipts() async throws {
+      selection.mode = .plannerArchive
+      try await waitUntil { receiptAction() != nil }
+      let item = try #require(receiptAction())
+      let action = try #require(item.action)
+      let before = selection.receiptRequests
+      #expect(item.isEnabled)
+      #expect(NSApp.sendAction(action, to: item.target, from: item))
+      #expect(selection.receiptRequests == before + 1)
+    }
+
+    try await openReceipts()
+    selection.mode = .statistics
+    try await waitUntil { receiptAction() == nil && runtime.productionStatisticsState == .ready }
+
+    try await openReceipts()
+    selection.mode = .esiJobs
+    // refreshOverviewWithMatching publishes the rows before and after the
+    // valuation. Its second publication follows the final SwiftData fetch.
+    try await waitUntil { receiptAction() == nil && runtime.productionJobOverviewRevision >= 2 }
+    selection.mode = nil
+    try await waitUntil { selection.hasRemovedPage }
+    withExtendedLifetime(container) {}
   }
 
   @Test
@@ -321,5 +386,28 @@ struct ProductionJobOverviewViewTests {
       }
     }
     return keys
+  }
+}
+
+@MainActor
+@Observable
+private final class ArchiveToolbarSelection {
+  var mode: ProductionBookMode? = .plannerArchive
+  @ObservationIgnored var receiptRequests = 0
+  @ObservationIgnored var hasRemovedPage = false
+}
+
+private struct ArchiveToolbarFixture: View {
+  let selection: ArchiveToolbarSelection
+
+  var body: some View {
+    NavigationStack {
+      if let mode = selection.mode {
+        ProductionBookView(mode: mode, onOpenHistoricalPlan: { _ in },
+          onOpenSaleReceipts: { selection.receiptRequests += 1 })
+      } else {
+        Color.clear.onAppear { selection.hasRemovedPage = true }
+      }
+    }
   }
 }

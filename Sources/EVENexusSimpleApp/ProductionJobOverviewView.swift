@@ -8,25 +8,27 @@ import SwiftUI
 // Rows are computed in the core and only shown here; sorting and filtering
 // run once per change, never per `body` (GESCHWINDIGKEIT T26).
 
-/// Mode of the production overview page: the ESI jobs or the unchanged
-/// planner archive (owner decision 03.12.2026, default ESI).
+/// The production workspace opens ESI jobs by default and recognizes saved archive selections.
 enum ProductionBookMode: String, CaseIterable, Identifiable {
   case esiJobs
   case plannerArchive
+  case statistics
 
   var id: Self { self }
 
   static let storageKey = "production-book.mode"
   static let defaultMode: Self = .esiJobs
 
-  static func resolve(_ rawValue: String) -> Self {
-    Self(rawValue: rawValue) ?? defaultMode
+  /// Only the former two-page picker wrote this preference.
+  static func resolve(_ legacySelection: String?) -> Self {
+    legacySelection == plannerArchive.rawValue ? .plannerArchive : defaultMode
   }
 
   var title: String {
     switch self {
     case .esiJobs: AppLocalization.text("ESI jobs")
     case .plannerArchive: AppLocalization.text("Planner archive")
+    case .statistics: AppLocalization.text("Statistics")
     }
   }
 }

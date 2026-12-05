@@ -80,13 +80,13 @@ struct DashboardHubMineralTests {
   }
 
   @Test
-  func marketSettingsLinkCarriesTheSettingsPage() {
-    let request = DashboardNavigationRequest(
-      section: .data,
-      dataSettingsSection: .marketSettings
-    )
-    #expect(request.section == .data)
-    #expect(request.dataSettingsSection == .marketSettings)
-    #expect(DashboardNavigationRequest(section: .mineralPurchaseAnalysis).dataSettingsSection == nil)
+  func dashboardMineralsCanOpenBothTheAnalysisAndMarketSettings() {
+    var navigation = WorkspaceNavigationState()
+    navigation.open(.purchase(.minerals))
+    #expect(navigation.section == .purchaseAnalyses)
+    #expect(navigation.purchaseKind == .minerals)
+    navigation.open(.settings(.marketSettings))
+    #expect(navigation.section == .data)
+    #expect(navigation.dataSettingsSection == .marketSettings)
   }
 }

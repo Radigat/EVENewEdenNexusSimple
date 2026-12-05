@@ -3662,3 +3662,20 @@
 "Pot. profit" = "Pot. profit";
 "Not assigned yet: the order is newer than the last assignment or the production overview could not be loaded." = "Not assigned yet: the order is newer than the last assignment or the production overview could not be loaded.";
 "Unresolved location" = "Unresolved location";
+
+"Hub opportunities" = "Hub opportunities";
+"Purchase analyses" = "Purchase analyses";
+"Inventory" = "Inventory";
+"Sales hub" = "Sales hub";
+"Main" = "Main";
+"Home" = "Home";
+"Coalition" = "Coalition";
+"Trade routes" = "Trade routes";
+"All items" = "All items";
+"Production warehouse" = "Production warehouse";
+
+"Plannable total" = "Plannable total";
+"Plannable total is the quantity of this item across all included owners and production locations after minimum stock and active plan reservations." = "Plannable total is the quantity of this item across all included owners and production locations after minimum stock and active plan reservations.";
+"Preparing plannable quantities…" = "Preparing plannable quantities…";
+"Plannable quantities require complete inventory and minimum-stock data." = "Plannable quantities require complete inventory and minimum-stock data.";
+"Plannable quantities are unavailable because active plan reservations could not be read." = "Plannable quantities are unavailable because active plan reservations could not be read.";

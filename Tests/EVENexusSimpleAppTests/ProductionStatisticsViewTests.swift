@@ -197,12 +197,9 @@ struct ProductionStatisticsViewTests {
   }
 
   @Test
-  func theSectionSitsInTheIndustryGroupAfterTheProductionOverview() {
-    #expect(NavigationSection.productionStatistics.group == .industry)
-    let sections = NavigationGroup.industry.sections
-    #expect(
-      sections.firstIndex(of: .productionStatistics)
-        == sections.firstIndex(of: .productionBook).map { $0 + 1 })
+  func productionStatisticsAreReachableInTheIndustryWorkspace() {
+    #expect(NavigationSection.production.group == .industry)
+    #expect(ProductionBookMode.allCases.contains(.statistics))
   }
 
   private static func job(id: Int64, status: String) -> ESIIndustryJobDTO {

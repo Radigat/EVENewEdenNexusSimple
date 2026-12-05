@@ -8,12 +8,9 @@ import Testing
 @MainActor
 struct MarketOrdersViewTests {
   @Test
-  func theSectionFollowsTheStockSaleComparisonInTheMarketGroup() {
-    #expect(NavigationSection.marketOrders.group == .market)
-    let sections = NavigationGroup.market.sections
-    #expect(
-      sections.firstIndex(of: .marketOrders)
-        == sections.firstIndex(of: .stockSaleComparison).map { $0 + 1 })
+  func marketOrdersAreAvailableAlongsideTradeRoutesAndTheLogbook() {
+    #expect(NavigationSection.trade.group == .market)
+    #expect(TradeWorkspacePage.allCases == [.routes, .logbook, .orders])
   }
 
   @Test

@@ -155,7 +155,7 @@ struct PlannerBuildLinkTests {
     #expect(appliers == ["ContentView.swift"])
     let sources = try appSources()
     let content = try #require(sources.first { $0.name == "ContentView.swift" })
-    #expect(content.source.contains("selection == .planner ? nil : plannerBuildRouter"))
+    #expect(content.source.contains("navigation.section == .planner ? nil : plannerBuildRouter"))
     let navigation = try #require(
       content.source.components(separatedBy: "private func openPlannerBuild(").last
     )

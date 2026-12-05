@@ -1,6 +1,6 @@
 # EVE New Eden Nexus - Assets, Industry, Markets – Projektstatus
 
-Stand: 08.11.2026. Modellvorgaben je Werkzeug: [MODEL_POLICY.md](MODEL_POLICY.md).
+Stand: 05.12.2026. Modellvorgaben je Werkzeug: [MODEL_POLICY.md](MODEL_POLICY.md).
 Es gibt nur einen aktiven Projektstand: `/Users/svenstolze/Developer/EVE New Eden Nexus - Assets, Industry, Markets`.
 Legacy-Projekte dienen ausschließlich als Quelle für die Konsolidierung.
 
@@ -1123,3 +1123,7 @@ Entscheide: [DECISIONS.md](Documentation/Consolidation/DECISIONS.md)
   Schlüsselbund), Live-Abnahme mit echten Orders, Jobs und Wallet-Daten.
 - **Offen:** Sicht-, Live- und Eigentümerabnahme nach Abschnitt J des Plans,
   Abnahme der von Claude festgelegten Punkte; Commit nur auf Auftrag.
+
+## Gemeinsame Navigationsbereiche (05.12.2026)
+
+Die Seitenleiste enthält 15 Ziele. Hub-Chancen, Kaufanalysen und Inventar verwenden Auswahlen innerhalb der Detailansicht. Handel bündelt Handelsrouten, Handelslogbuch und Marktaufträge. Produktion öffnet ESI-Jobs, Planer-Archiv oder Statistik. Die Zuordnung steht im [Produktüberblick](PRODUCT.md#funktionsbereiche), die Prüfungen im [Entwicklungstagebuch](dev-diary.md).

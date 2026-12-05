@@ -7,24 +7,17 @@ import SwiftUI
 enum NavigationSection: String, CaseIterable, Identifiable {
   case dashboard
   case planner
-  case manufacturingOpportunities
-  case homeHubOpportunities
-  case coalitionHubOpportunities
+  case hubOpportunities
   case trade
-  case tradeLogbook
   case marketStock
   case doctrineStock
   case stockSaleComparison
-  case marketOrders
   case publicContracts
   case reactions
-  case moonMaterialAnalysis
-  case mineralPurchaseAnalysis
-  case items
-  case warehouse
+  case purchaseAnalyses
+  case inventory
   case blueprints
-  case productionBook
-  case productionStatistics
+  case production
   case netWorth
   case data
 
@@ -38,24 +31,17 @@ enum NavigationSection: String, CaseIterable, Identifiable {
     switch self {
     case .dashboard: "Dashboard"
     case .planner: "Planner"
-    case .manufacturingOpportunities: "Main Hub Opportunities"
-    case .homeHubOpportunities: "Home Hub Opportunities"
-    case .coalitionHubOpportunities: "Coalition Hub Opportunities"
+    case .hubOpportunities: "Hub opportunities"
     case .trade: "Trade"
-    case .tradeLogbook: "Trade logbook"
-    case .marketOrders: "Market orders"
     case .marketStock: "Market stock"
     case .doctrineStock: "Doctrine stock"
     case .stockSaleComparison: "Stock sale comparison"
     case .publicContracts: "Public Contracts"
     case .reactions: "Reactions"
-    case .moonMaterialAnalysis: "Moon purchase analysis"
-    case .mineralPurchaseAnalysis: "Mineral purchase analysis"
-    case .items: "All items"
-    case .warehouse: "Warehouse"
+    case .purchaseAnalyses: "Purchase analyses"
+    case .inventory: "Inventory"
     case .blueprints: "Blueprints"
-    case .productionBook: "Production Overview"
-    case .productionStatistics: "Production statistics"
+    case .production: "Production"
     case .netWorth: "Net Worth"
     case .data: "Data & Settings"
     }
@@ -65,24 +51,17 @@ enum NavigationSection: String, CaseIterable, Identifiable {
     switch self {
     case .dashboard: "gauge.with.dots.needle.67percent"
     case .planner: "hammer.fill"
-    case .manufacturingOpportunities: "chart.line.uptrend.xyaxis"
-    case .homeHubOpportunities: "house.fill"
-    case .coalitionHubOpportunities: "flag.fill"
+    case .hubOpportunities: "chart.line.uptrend.xyaxis"
     case .trade: "arrow.left.arrow.right"
-    case .tradeLogbook: "book.closed.fill"
-    case .marketOrders: "list.bullet.rectangle"
     case .marketStock: "chart.bar.xaxis"
     case .doctrineStock: "shield.lefthalf.filled"
     case .stockSaleComparison: "scalemass.fill"
     case .publicContracts: "doc.text.magnifyingglass"
     case .reactions: "atom"
-    case .moonMaterialAnalysis: "chart.xyaxis.line"
-    case .mineralPurchaseAnalysis: "circle.grid.3x3.fill"
-    case .items: "square.grid.2x2.fill"
-    case .warehouse: "shippingbox.fill"
+    case .purchaseAnalyses: "chart.xyaxis.line"
+    case .inventory: "square.grid.2x2.fill"
     case .blueprints: "doc.on.doc.fill"
-    case .productionBook: "books.vertical.fill"
-    case .productionStatistics: "chart.bar.doc.horizontal"
+    case .production: "books.vertical.fill"
     case .netWorth: "chart.line.uptrend.xyaxis"
     case .data: "externaldrive.fill"
     }
@@ -93,16 +72,10 @@ enum NavigationSection: String, CaseIterable, Identifiable {
   var group: NavigationGroup {
     switch self {
     case .dashboard, .netWorth: .overview
-    case .planner, .reactions, .blueprints, .productionBook,
-      .productionStatistics:
-      .industry
-    case .manufacturingOpportunities, .homeHubOpportunities,
-      .coalitionHubOpportunities:
-      .opportunities
-    case .trade, .tradeLogbook, .marketStock, .doctrineStock, .stockSaleComparison, .marketOrders,
-      .publicContracts, .moonMaterialAnalysis, .mineralPurchaseAnalysis:
-      .market
-    case .items, .warehouse: .assets
+    case .planner, .reactions, .blueprints, .production: .industry
+    case .hubOpportunities, .trade, .marketStock, .doctrineStock,
+      .stockSaleComparison, .publicContracts, .purchaseAnalyses: .market
+    case .inventory: .assets
     case .data: .system
     }
   }
@@ -113,7 +86,6 @@ enum NavigationSection: String, CaseIterable, Identifiable {
 enum NavigationGroup: String, CaseIterable, Identifiable {
   case overview
   case industry
-  case opportunities
   case market
   case assets
   case system
@@ -124,7 +96,6 @@ enum NavigationGroup: String, CaseIterable, Identifiable {
     switch self {
     case .overview: "Overview"
     case .industry: "Industry"
-    case .opportunities: "Opportunities"
     case .market: "Market"
     case .assets: "Assets"
     case .system: "System"
@@ -141,11 +112,60 @@ enum NavigationGroup: String, CaseIterable, Identifiable {
   }
 }
 
-struct DashboardNavigationRequest {
-  let section: NavigationSection
-  var negativeReactionsOnly = false
-  /// Page of Data & Settings to show when `section` is `.data`.
-  var dataSettingsSection: DataSettingsSection? = nil
+enum TradeWorkspacePage: String, CaseIterable {
+  case routes, logbook, orders
+
+  var title: LocalizedStringKey {
+    switch self {
+    case .routes: "Trade routes"
+    case .logbook: "Trade logbook"
+    case .orders: "Market orders"
+    }
+  }
+}
+
+/// Explicit links address a subpage. A sidebar selection restores that
+/// workspace's most recent subpage in this window.
+enum WorkspaceDestination: Equatable {
+  case section(NavigationSection)
+  case hub(OpportunityHubRole)
+  case purchase(MaterialPurchaseAnalysisKind)
+  case settings(DataSettingsSection)
+  case reactions(negativeOnly: Bool)
+}
+
+struct WorkspaceNavigationState: Equatable {
+  var section: NavigationSection = .dashboard
+  var hubRole: OpportunityHubRole = .main
+  var purchaseKind: MaterialPurchaseAnalysisKind = .moonMaterials
+  var inventoryMode: AssetInventoryViewMode = .allItems
+  var tradePage: TradeWorkspacePage = .routes
+  var productionMode: ProductionBookMode
+  var dataSettingsSection: DataSettingsSection = .general
+  var opensNegativeReactions = false
+
+  init(initialProductionMode: ProductionBookMode = .esiJobs) {
+    productionMode = initialProductionMode
+  }
+
+  mutating func open(_ destination: WorkspaceDestination) {
+    switch destination {
+    case .section(let section):
+      self.section = section
+    case .hub(let role):
+      hubRole = role
+      section = .hubOpportunities
+    case .purchase(let kind):
+      purchaseKind = kind
+      section = .purchaseAnalyses
+    case .settings(let page):
+      dataSettingsSection = page
+      section = .data
+    case .reactions(let negativeOnly):
+      opensNegativeReactions = negativeOnly
+      section = .reactions
+    }
+  }
 }
 
 enum DataSettingsSection: String, CaseIterable, Identifiable {
@@ -407,9 +427,11 @@ struct ContentView: View {
   private var storedBases: [StoredProductionBasis]
   @Query(sort: \StoredCharacter.characterName)
   private var storedCharacters: [StoredCharacter]
-  @State private var selection: NavigationSection? = .dashboard
-  @State private var opensNegativeReactions = false
-  @State private var dataSettingsSelection: DataSettingsSection = .general
+  @State private var navigation = WorkspaceNavigationState(
+    initialProductionMode: ProductionBookMode.resolve(
+      AppDefaults.store.string(forKey: ProductionBookMode.storageKey)
+    )
+  )
   @State private var historicalPlannerRequest: HistoricalPlannerRequest?
   @State private var plannerLaunchRequest: PlannerLaunchRequest?
   /// Build link (hammer) clicks from every area except the Planner.
@@ -474,134 +496,49 @@ struct ContentView: View {
       VStack(spacing: 0) {
         EVEOnlineServiceBanner()
         Group {
-          switch selection ?? .dashboard {
+          switch navigation.section {
           case .dashboard:
-            DashboardView { request in
-              opensNegativeReactions = request.negativeReactionsOnly
-              if let dataSection = request.dataSettingsSection {
-                guardedDataSettingsSelection.wrappedValue = dataSection
-              }
-              guardedSelection.wrappedValue = request.section
-            }
+            DashboardView(onNavigate: open)
           case .planner:
             PlannerView(
               historicalPlannerRequest: $historicalPlannerRequest,
               launchRequest: $plannerLaunchRequest,
               buildRequest: $plannerBuildRequest,
               runtime: runtime,
-              onOpenDataSettings: { section in
-                guardedDataSettingsSelection.wrappedValue = section
-                guardedSelection.wrappedValue = .data
-              }
+              onOpenDataSettings: { open(.settings($0)) }
             )
-          case .manufacturingOpportunities:
-            ManufacturingOpportunitiesView { request in
-              historicalPlannerRequest = nil
-              plannerLaunchRequest = request
-              selection = .planner
-            }
-          case .homeHubOpportunities:
-            ManufacturingOpportunitiesView(
-              hubRole: .home,
-              onOpenMarketSettings: {
-                guardedDataSettingsSelection.wrappedValue = .marketSettings
-                guardedSelection.wrappedValue = .data
-              },
-              onOpenMainHubOpportunities: {
-                guardedSelection.wrappedValue = .manufacturingOpportunities
-              }
-            ) { request in
-              historicalPlannerRequest = nil
-              plannerLaunchRequest = request
-              selection = .planner
-            }
-          case .coalitionHubOpportunities:
-            ManufacturingOpportunitiesView(
-              hubRole: .coalition,
-              onOpenMarketSettings: {
-                guardedDataSettingsSelection.wrappedValue = .marketSettings
-                guardedSelection.wrappedValue = .data
-              },
-              onOpenMainHubOpportunities: {
-                guardedSelection.wrappedValue = .manufacturingOpportunities
-              },
-              onOpenHomeHubOpportunities: {
-                guardedSelection.wrappedValue = .homeHubOpportunities
-              }
-            ) { request in
-              historicalPlannerRequest = nil
-              plannerLaunchRequest = request
-              selection = .planner
-            }
+          case .hubOpportunities:
+            hubWorkspace
           case .trade:
-            TradeView(
-              onOpenMarketSettings: {
-                guardedDataSettingsSelection.wrappedValue = .marketSettings
-                guardedSelection.wrappedValue = .data
-              },
-              onOpenLogistics: {
-                guardedDataSettingsSelection.wrappedValue = .logistics
-                guardedSelection.wrappedValue = .data
-              },
-              onOpenSDESettings: {
-                guardedDataSettingsSelection.wrappedValue = .sde
-                guardedSelection.wrappedValue = .data
-              }
-            )
-          case .tradeLogbook:
-            TradeLogbookView()
-          case .marketOrders:
-            MarketOrdersView()
+            tradeWorkspace
           case .marketStock:
             MarketStockView()
           case .doctrineStock:
             DoctrineStockView(
-              onOpenMarketSettings: {
-                guardedDataSettingsSelection.wrappedValue = .marketSettings
-                guardedSelection.wrappedValue = .data
-              },
-              onOpenLogistics: {
-                guardedDataSettingsSelection.wrappedValue = .logistics
-                guardedSelection.wrappedValue = .data
-              }
+              onOpenMarketSettings: { open(.settings(.marketSettings)) },
+              onOpenLogistics: { open(.settings(.logistics)) }
             )
           case .stockSaleComparison:
-            StockSaleComparisonView(
-              onOpenMarketSettings: {
-                guardedDataSettingsSelection.wrappedValue = .marketSettings
-                guardedSelection.wrappedValue = .data
-              }
-            )
+            StockSaleComparisonView(onOpenMarketSettings: { open(.settings(.marketSettings)) })
           case .publicContracts:
             PublicContractsView()
           case .reactions:
-            ReactionsView(initialNegativeFilter: $opensNegativeReactions)
-          case .moonMaterialAnalysis:
-            MoonMaterialPurchaseAnalysisView()
-          case .mineralPurchaseAnalysis:
-            MineralPurchaseAnalysisView()
-          case .items:
-            AssetsWarehouseView(mode: .allItems)
-          case .warehouse:
-            AssetsWarehouseView(mode: .productionWarehouse)
+            ReactionsView(initialNegativeFilter: $navigation.opensNegativeReactions)
+          case .purchaseAnalyses:
+            purchaseWorkspace
+          case .inventory:
+            inventoryWorkspace
           case .blueprints:
             BlueprintsView()
-          case .productionBook:
-            ProductionBookView(
-              onOpenHistoricalPlan: openHistoricalPlan,
-              onOpenSaleReceipts: { consolidationArea = .sales }
-            )
-          case .productionStatistics:
-            ProductionStatisticsView()
+          case .production:
+            productionWorkspace
           case .netWorth:
             NetWorthView()
           case .data:
-            DataSettingsWorkspace(
-              selection: guardedDataSettingsSelection
-            )
+            DataSettingsWorkspace(selection: workspaceSelection(\.dataSettingsSection))
           }
         }
-        .environment(\.navigationGroup, (selection ?? .dashboard).group)
+        .environment(\.navigationGroup, navigation.section.group)
         // The canvas always covers the whole detail column, even when an
         // area sizes itself narrower than the window (owner 29.11.2026).
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -609,10 +546,8 @@ struct ContentView: View {
       }
     }
     .toolbar {
-      if selection != .planner {
-        if selection == .blueprints {
-          Button("Wissenschaftsaufträge") { consolidationArea = .science }
-        }
+      if navigation.section == .blueprints {
+        Button("Wissenschaftsaufträge") { consolidationArea = .science }
       }
     }
     .sheet(item: $consolidationArea) { area in
@@ -624,7 +559,7 @@ struct ContentView: View {
     // while the Planner is shown (owner rule 09.11.2026).
     .environment(
       \.plannerBuildRouter,
-      selection == .planner ? nil : plannerBuildRouter
+      navigation.section == .planner ? nil : plannerBuildRouter
     )
     .onChange(of: plannerBuildRouter.request) { _, request in
       guard let request else { return }
@@ -654,6 +589,7 @@ struct ContentView: View {
       await runtime.startupDataLoad.run(steps)
     }
     .task {
+      guard runtime.startsBackgroundServices else { return }
       while !Task.isCancelled {
         await runtime.refreshEVEOnlineServiceStatus()
         do {
@@ -684,34 +620,127 @@ struct ContentView: View {
     }
   }
 
+  private var hubWorkspace: some View {
+    SettingsWorkspaceLayout {
+      WorkspaceNavigationBar(
+        title: "Sales hub", selection: workspaceSelection(\.hubRole),
+        idPrefix: "hub-opportunities.navigation", showsTitle: true
+      ) { role in
+        switch role {
+        case .main: Text("Main")
+        case .home: Text("Home")
+        case .coalition: Text("Coalition")
+        }
+      }
+    } content: {
+      ManufacturingOpportunitiesView(
+        hubRole: navigation.hubRole,
+        onOpenMarketSettings: { open(.settings(.marketSettings)) },
+        onOpenMainHubOpportunities: { open(.hub(.main)) },
+        onOpenHomeHubOpportunities: { open(.hub(.home)) }
+      ) { request in
+        profileNavigationGuard.attemptNavigation {
+          historicalPlannerRequest = nil
+          plannerLaunchRequest = request
+          navigation.open(.section(.planner))
+        }
+      }
+    }
+  }
+
+  private var tradeWorkspace: some View {
+    SettingsWorkspaceLayout {
+      WorkspaceNavigationBar(
+        title: "Trade", selection: workspaceSelection(\.tradePage), idPrefix: "trade.navigation"
+      ) { Text($0.title) }
+    } content: {
+      switch navigation.tradePage {
+      case .routes:
+        TradeView(
+          onOpenMarketSettings: { open(.settings(.marketSettings)) },
+          onOpenLogistics: { open(.settings(.logistics)) },
+          onOpenSDESettings: { open(.settings(.sde)) }
+        )
+      case .logbook: TradeLogbookView()
+      case .orders: MarketOrdersView()
+      }
+    }
+  }
+
+  private var purchaseWorkspace: some View {
+    SettingsWorkspaceLayout {
+      WorkspaceNavigationBar(
+        title: "Purchase analyses", selection: workspaceSelection(\.purchaseKind),
+        idPrefix: "purchase-analyses.navigation"
+      ) { kind in
+        switch kind {
+        case .moonMaterials: Text("Moon materials")
+        case .minerals: Text("Minerals")
+        }
+      }
+    } content: {
+      MaterialPurchaseAnalysisView(kind: navigation.purchaseKind)
+        .id(navigation.purchaseKind)
+    }
+  }
+
+  private var inventoryWorkspace: some View {
+    SettingsWorkspaceLayout {
+      WorkspaceNavigationBar(
+        title: "Inventory", selection: workspaceSelection(\.inventoryMode),
+        idPrefix: "inventory.navigation"
+      ) { mode in
+        switch mode {
+        case .allItems: Text("All items")
+        case .productionWarehouse: Text("Production warehouse")
+        }
+      }
+    } content: {
+      AssetsWarehouseView(mode: navigation.inventoryMode)
+        .id(navigation.inventoryMode)
+    }
+  }
+
+  private var productionWorkspace: some View {
+    SettingsWorkspaceLayout {
+      WorkspaceNavigationBar(
+        title: "Production", selection: workspaceSelection(\.productionMode),
+        idPrefix: "production.navigation"
+      ) { Text(verbatim: $0.title) }
+    } content: {
+      ProductionBookView(
+        mode: navigation.productionMode,
+        onOpenHistoricalPlan: openHistoricalPlan,
+        onOpenSaleReceipts: { consolidationArea = .sales }
+      )
+    }
+  }
+
   private var guardedSelection: Binding<NavigationSection?> {
     Binding(
-      get: { selection },
+      get: { navigation.section },
       set: { destination in
-        guard let destination else { return }
-        guard selection != destination else { return }
-        if profileNavigationGuard.hasUnsavedChanges {
-          profileNavigationGuard.attemptNavigation {
-            selection = destination
-          }
-        } else {
-          selection = destination
-        }
+        guard let destination, destination != navigation.section else { return }
+        open(.section(destination))
       }
     )
   }
 
-  private var guardedDataSettingsSelection: Binding<DataSettingsSection> {
+  private func open(_ destination: WorkspaceDestination) {
+    profileNavigationGuard.attemptNavigation {
+      navigation.open(destination)
+    }
+  }
+
+  private func workspaceSelection<Value: Equatable>(
+    _ keyPath: WritableKeyPath<WorkspaceNavigationState, Value>
+  ) -> Binding<Value> {
     Binding(
-      get: { dataSettingsSelection },
-      set: { destination in
-        guard dataSettingsSelection != destination else { return }
-        if profileNavigationGuard.hasUnsavedChanges {
-          profileNavigationGuard.attemptNavigation {
-            dataSettingsSelection = destination
-          }
-        } else {
-          dataSettingsSelection = destination
+      get: { navigation[keyPath: keyPath] },
+      set: { value in
+        guard navigation[keyPath: keyPath] != value else { return }
+        profileNavigationGuard.attemptNavigation {
+          navigation[keyPath: keyPath] = value
         }
       }
     )
@@ -849,10 +878,10 @@ struct ContentView: View {
   }
 
   private func openHistoricalPlan(_ row: StoredProductionOverviewRow) {
-    historicalPlannerRequest = HistoricalPlannerRequest(
-      productionOverviewRowID: row.id
-    )
-    selection = .planner
+    profileNavigationGuard.attemptNavigation {
+      historicalPlannerRequest = HistoricalPlannerRequest(productionOverviewRowID: row.id)
+      navigation.open(.section(.planner))
+    }
   }
 
   /// A build link click: unsaved settings keep their warning, and a
@@ -863,7 +892,7 @@ struct ContentView: View {
       consolidationArea = nil
       historicalPlannerRequest = nil
       plannerBuildRequest = request
-      selection = .planner
+      navigation.open(.section(.planner))
     }
   }
 }
@@ -2349,7 +2378,7 @@ enum DashboardStatusProjector {
 }
 
 struct DashboardView: View {
-  var onNavigate: (DashboardNavigationRequest) -> Void = { _ in }
+  var onNavigate: (WorkspaceDestination) -> Void = { _ in }
   @Environment(RuntimeState.self) private var runtime
   @Environment(\.modelContext) private var modelContext
   @Query(sort: \StoredCharacter.characterName)
@@ -2719,7 +2748,7 @@ struct DashboardView: View {
         }
         // Same order as the purchase panels: open, then refresh (DB7, B8).
         Button("Open purchase analysis") {
-          onNavigate(DashboardNavigationRequest(section: .mineralPurchaseAnalysis))
+          onNavigate(.purchase(.minerals))
         }.buttonStyle(.borderless)
         Button {
           Task { await runtime.refreshMineralPurchaseAnalysis(
@@ -2766,7 +2795,7 @@ struct DashboardView: View {
           ProgressView().controlSize(.small)
         }
         Button("Open purchase analysis") {
-          onNavigate(DashboardNavigationRequest(section: .mineralPurchaseAnalysis))
+          onNavigate(.purchase(.minerals))
         }.buttonStyle(.borderless)
         Button {
           Task { await runtime.refreshMineralPurchaseAnalysis(
@@ -2812,7 +2841,7 @@ struct DashboardView: View {
         .foregroundStyle(DesignTokens.textSecondary)
       Button("Open Market Settings") {
         onNavigate(
-          DashboardNavigationRequest(section: .data, dataSettingsSection: .marketSettings)
+          .settings(.marketSettings)
         )
       }
       .buttonStyle(.borderless)
@@ -3033,7 +3062,7 @@ struct DashboardView: View {
         }
         Spacer(minLength: DesignTokens.spacingSM)
         Button {
-          onNavigate(DashboardNavigationRequest(section: .manufacturingOpportunities))
+          onNavigate(.hub(.main))
         } label: {
           HStack(spacing: 2) {
             Text("All opportunities")
@@ -3147,7 +3176,7 @@ struct DashboardView: View {
         if refreshing { ProgressView().controlSize(.small) }
         Spacer()
         Button("Open purchase analysis") {
-          onNavigate(DashboardNavigationRequest(section: moon ? .moonMaterialAnalysis : .mineralPurchaseAnalysis))
+          onNavigate(.purchase(kind))
         }.buttonStyle(.borderless)
         Button {
           Task {
@@ -3785,7 +3814,7 @@ struct DashboardView: View {
           .foregroundStyle(DesignTokens.textSecondary)
         Spacer()
         Button("Open reactions") {
-          onNavigate(DashboardNavigationRequest(section: .reactions, negativeReactionsOnly: true))
+          onNavigate(.reactions(negativeOnly: true))
         }.buttonStyle(.borderless)
       }
       if runtime.isAnalyzingReactions {
@@ -5043,41 +5072,57 @@ struct DataSettingsNavigationBar: View {
   @Binding var selection: DataSettingsSection
 
   var body: some View {
+    WorkspaceNavigationBar(
+      title: "Data & Settings", selection: $selection, idPrefix: "data-settings.navigation"
+    ) { section in
+      Label(section.title, systemImage: section.icon)
+    }
+  }
+}
+
+/// One stationary row in the detail column. Let the actual labels and font
+/// size decide when a menu is needed, including on the minimum-size window.
+struct WorkspaceNavigationBar<Selection, OptionLabel: View>: View
+where Selection: CaseIterable & Hashable & RawRepresentable, Selection.RawValue == String {
+  let title: LocalizedStringKey
+  @Binding var selection: Selection
+  let idPrefix: String
+  var showsTitle = false
+  @ViewBuilder let optionLabel: (Selection) -> OptionLabel
+
+  var body: some View {
     ViewThatFits(in: .horizontal) {
-      settingsPicker
-        .pickerStyle(.segmented)
-        .labelStyle(.titleAndIcon)
-        .labelsHidden()
-        .fixedSize(horizontal: true, vertical: false)
+      HStack(spacing: DesignTokens.spacingSM) {
+        if showsTitle { Text(title).appFont(.headline) }
+        picker.pickerStyle(.segmented).labelStyle(.titleAndIcon)
+      }
+      .fixedSize(horizontal: true, vertical: false)
 
       HStack(spacing: DesignTokens.spacingSM) {
-        Label(selection.title, systemImage: selection.icon)
-          .appFont(.headline)
+        Text(title).appFont(.headline)
         Spacer(minLength: DesignTokens.spacingSM)
-        settingsPicker
-          .pickerStyle(.menu)
-          .labelsHidden()
+        picker.pickerStyle(.menu)
       }
     }
     .fixedSize(horizontal: false, vertical: true)
     .padding(.horizontal, DesignTokens.spacingLG)
     .padding(.vertical, DesignTokens.spacingSM)
+    // Keep the entire native picker below the unified window title bar.
+    .padding(.top, DesignTokens.spacingXS)
     .frame(maxWidth: .infinity)
     .background(DesignTokens.panel)
-    .accessibilityIdentifier("data-settings.navigation")
-
+    .accessibilityIdentifier(idPrefix)
   }
 
-  private var settingsPicker: some View {
-    Picker("Data & Settings", selection: $selection) {
-      ForEach(DataSettingsSection.allCases) { section in
-        Label(section.title, systemImage: section.icon)
-          .tag(section)
-          .accessibilityIdentifier(
-            "data-settings.navigation.\(section.rawValue)"
-          )
+  private var picker: some View {
+    Picker(title, selection: $selection) {
+      ForEach(Array(Selection.allCases), id: \.self) { option in
+        optionLabel(option)
+          .tag(option)
+          .accessibilityIdentifier("\(idPrefix).\(option.rawValue)")
       }
     }
+    .labelsHidden()
   }
 }
 
