@@ -134,4 +134,46 @@ struct DashboardNetWorthRangeTests {
     )
     #expect(fromNegative.relative == nil)
   }
+
+  // MARK: Daily history and transit notice
+
+  @Test
+  @MainActor
+  func laterValuationOfTheSameDayReplacesItsPoint() {
+    let history = (0...399).map { snapshot(day: Double($0), total: Double($0)) }
+    let corrected = snapshot(day: 399.01, total: 1_000)
+    let merged = DashboardWealthHistoryStore.merged(corrected, into: history)
+    #expect(merged.count == 365)
+    #expect(merged.last?.id == corrected.id)
+    #expect(merged.dropLast().last?.knownTotalValue == 398)
+    let next = DashboardWealthHistoryStore.merged(
+      snapshot(day: 400, total: 2), into: merged)
+    #expect(next.count == 365)
+    #expect(next.last?.knownTotalValue == 2)
+  }
+
+  @Test
+  func transitNoticeTextsExistInEveryLanguage() throws {
+    let keys = [
+      "Possibly in transit, not counted: %@",
+      "Ring: provisional, possible hand-over",
+      "Provisional: %lld containers or ships with %lld items from %@ may be on their way to another own character. Last known value %@, not counted.",
+      "The asset lists of %@ predate it and are read again automatically from %@.",
+      "at least %@",
+    ]
+    for language in AppLanguage.allCases {
+      let path = try #require(
+        AppLocalization.resourceBundle.path(forResource: language.rawValue, ofType: "lproj")
+      )
+      let bundle = try #require(Bundle(path: path))
+      for key in keys {
+        let missing = "\u{0}missing"
+        let value = bundle.localizedString(forKey: key, value: missing, table: nil)
+        #expect(value != missing, "\(language.rawValue): \(key)")
+      }
+    }
+    #expect(
+      AppLanguage.german.localized("Ring: provisional, possible hand-over")
+        == "Ring: vorläufig, mögliche Übergabe")
+  }
 }

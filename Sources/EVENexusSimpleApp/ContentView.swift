@@ -368,6 +368,8 @@ enum CharacterBatchSynchronizer {
     }
     var synchronizedCount = 0
     var failures: [CharacterSyncFailure] = []
+    runtime.characterBatchSyncCount += 1
+    defer { runtime.characterBatchSyncCount -= 1 }
     for character in orderedCharacters {
       guard !Task.isCancelled else { break }
       func fail(_ reason: String) {
@@ -411,9 +413,20 @@ enum CharacterBatchSynchronizer {
         )
         continue
       }
+      // Departures need the stored list before it is replaced; decoding the
+      // large asset and blueprint snapshots stays off the main actor.
+      let previousAssets = character.assetSnapshot
+      let previousBlueprints = character.blueprintSnapshot
+      let trackedAssets = await Task.detached(priority: .utility) {
+        AssetDepartureTracking.tracking(
+          latest.assets,
+          previousAssets: previousAssets,
+          previousBlueprints: previousBlueprints
+        )
+      }.value
       do {
         try CharacterSyncPersistence.apply(
-          latest,
+          latest.replacingAssets(trackedAssets),
           to: character,
           in: modelContext
         )
@@ -600,6 +613,19 @@ struct ContentView: View {
         return
       }
       await runtime.startupDataLoad.run(steps)
+    }
+    .task(id: runtime.dashboardWealthSnapshot?.assetTransit) {
+      // A possible hand-over between own characters: read the older lists
+      // again once ESI rebuilds them and value anew.
+      guard runtime.startsBackgroundServices,
+        let transit = runtime.dashboardWealthSnapshot?.assetTransit
+      else { return }
+      await DashboardWealthRevaluation.run(
+        transit: transit,
+        characters: storedCharacters,
+        runtime: runtime,
+        modelContext: modelContext
+      )
     }
     .task {
       guard runtime.startsBackgroundServices else { return }
@@ -4355,40 +4381,10 @@ struct DashboardView: View {
   /// Captures the persisted sources on the main actor and decodes the large
   /// asset, blueprint and job snapshots on a background task.
   private func loadWealthInputs() async -> [DashboardWealthCharacterInput] {
-    let rawInputs = characters.map { character in
-      DashboardWealthRawInput(
-        character: CharacterIdentity(
-          id: character.characterID,
-          name: character.characterName,
-          corporationID: character.corporationID
-        ),
-        lastSyncAt: character.lastSyncAt,
-        walletLastSyncAt: character.walletLastSyncAt,
-        wallet: character.walletBalanceSnapshot,
-        assets: character.assetSnapshot,
-        corporationAssets: character.corporationAssetSnapshot,
-        blueprints: character.blueprintSnapshot,
-        openOrders: storedSettingValue(
-          key: AppSettingKey.openOrders(characterID: character.characterID)
-        ),
-        privateContracts: storedSettingValue(
-          key: AppSettingKey.privateContracts(
-            characterID: character.characterID
-          )
-        ),
-        corporationWallet: storedSettingValue(
-          key: AppSettingKey.corporationWallet(
-            characterID: character.characterID
-          )
-        ),
-        industryJobs: storedSettingValue(
-          key: AppSettingKey.industryJobs(characterID: character.characterID)
-        )
-      )
-    }
-    return await Task.detached(priority: .userInitiated) {
-      rawInputs.map(\.decoded)
-    }.value
+    await DashboardWealthInputLoader.load(
+      characters: characters,
+      settingValue: { storedSettingValue(key: $0) }
+    )
   }
 
   private var wealthInputIdentity: String {
@@ -4450,25 +4446,12 @@ struct DashboardView: View {
 
   private func persistWealthSnapshot(_ snapshot: DashboardWealthSnapshot) {
     wealthPersistenceError = nil
-    var history = wealthHistory
-    let calendar = Calendar(identifier: .gregorian)
-    if let index = history.lastIndex(where: {
-      calendar.isDate($0.capturedAt, inSameDayAs: snapshot.capturedAt)
-    }) {
-      history[index] = snapshot
-    } else {
-      history.append(snapshot)
-    }
-    history = Array(
-      history.sorted { $0.capturedAt < $1.capturedAt }.suffix(365)
-    )
     do {
-      let data = try JSONEncoder().encode(history)
-      try modelContext.upsertAppSetting(
-        key: AppSettingKey.dashboardWealthHistory,
-        value: data.base64EncodedString()
+      try DashboardWealthHistoryStore.persist(
+        snapshot,
+        history: wealthHistory,
+        in: modelContext
       )
-      try modelContext.save()
     } catch {
       modelContext.rollback()
       wealthPersistenceError = AppLocalization.text(

@@ -468,6 +468,13 @@ final class RuntimeState {
   private(set) var dashboardIndustryJobValues: [DashboardIndustryJobValue] = []
   private(set) var dashboardIndustryProductNames: [Int64: String] = [:]
   private(set) var isRefreshingDashboardWealth = false
+  /// Running `CharacterBatchSynchronizer` passes; the automatic net-worth
+  /// revaluation waits for them.
+  @ObservationIgnored var characterBatchSyncCount = 0
+  var isSynchronizingCharacters: Bool { characterBatchSyncCount > 0 }
+  /// Consecutive automatic revaluations after a possible hand-over between
+  /// own characters; reset by a valuation without transit.
+  @ObservationIgnored var wealthRevaluationAttempts = 0
   private var hasReservedDashboardStartupRefresh = false
   let startupDataLoad: StartupDataLoad
   let startsBackgroundServices: Bool
@@ -4795,7 +4802,9 @@ final class RuntimeState {
         .adjustedPriceSnapshot()
       let typeIDs = Set(
         inputs.flatMap { input in
-          let assetTypeIDs = input.assets.value?.items.map(\.typeID) ?? []
+          let assetTypeIDs =
+            ((input.assets.value?.items ?? [])
+            + (input.assets.value?.departedItems ?? [])).map(\.typeID)
           let corporationTypeIDs =
             input.corporationAssets?.value?.items.map(\.typeID) ?? []
           let contractTypeIDs =
@@ -4878,6 +4887,9 @@ final class RuntimeState {
       }.value
       guard !Task.isCancelled else { return }
       dashboardWealthSnapshot = snapshot
+      if snapshot.assetTransit == nil {
+        wealthRevaluationAttempts = 0
+      }
     } catch {
       dashboardWealthError =
         "The current ESI reference prices could not be loaded."
@@ -4944,9 +4956,11 @@ final class RuntimeState {
     var originalTypeIDs = Set<Int64>()
     var copyTypeIDs = Set<Int64>()
     for input in inputs {
-      let records = input.blueprints.flatMap {
-        [.fresh, .partial, .stale].contains($0.state) ? $0.value : nil
-      } ?? []
+      // Departed blueprints keep their value in the transit notice.
+      let records =
+        (input.blueprints.flatMap {
+          [.fresh, .partial, .stale].contains($0.state) ? $0.value : nil
+        } ?? []) + (input.assets.value?.departedBlueprints ?? [])
       let recordsByItemID = Dictionary(
         records.map { ($0.id, $0) },
         uniquingKeysWith: { first, _ in first }
@@ -4960,6 +4974,7 @@ final class RuntimeState {
       }
       let items =
         (input.assets.value?.items ?? [])
+        + (input.assets.value?.departedItems ?? [])
         + (input.corporationAssets?.value?.items ?? [])
       for item in items where recordsByItemID[item.id] == nil {
         if item.isBlueprintCopy == true || item.quantity == -2 {

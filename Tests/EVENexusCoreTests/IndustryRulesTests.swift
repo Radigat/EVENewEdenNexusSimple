@@ -439,6 +439,28 @@ struct NetWorthBlueprintValuationTests {
   }
 
   @Test
+  func departedOriginalKeepsItsResearchValueForTheTransitNotice() throws {
+    let departure = AssetDeparture(
+      rootItemID: 50, missingSince: source.capturedAt,
+      items: [asset(id: 1, typeID: 900)],
+      blueprints: [record(id: 1, typeID: 900, quantity: -1, runs: -1, me: 1, te: 2)])
+    let departed = DashboardWealthCharacterInput(
+      character: CharacterIdentity(id: 7, name: "Fixture", corporationID: nil),
+      wallet: Sourced(state: .fresh, value: 0, source: source),
+      assets: Sourced(
+        state: .fresh,
+        value: AssetSnapshot(characterID: 7, state: .fresh, items: [], departures: [departure]),
+        source: source))
+    let valuation = DashboardBlueprintValuationBuilder.build(
+      inputs: [departed],
+      definitions: [900: definition(typeID: 900, basePrice: 1_000_000)],
+      pricing: pricing(withFacilities: true))
+    let original = try #require(valuation.originalValuesByItemID[1])
+    #expect(abs(original.value - (1_000_000 + 14.4)) < 0.001)
+    #expect(!original.isLowerBound)
+  }
+
+  @Test
   func originalWithoutResearchFacilityFallsBackToBasePriceAsVisibleEstimate() throws {
     let items = [asset(id: 1, typeID: 900)]
     let records = [record(id: 1, typeID: 900, quantity: -1, runs: -1, me: 1, te: 2)]

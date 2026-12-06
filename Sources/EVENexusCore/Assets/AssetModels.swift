@@ -238,6 +238,15 @@ public struct AssetSnapshot: Identifiable, Codable, Sendable {
   public let resolvedLocationNames: [Int64: String]?
   public let unresolvedLocationNameIDs: Set<Int64>?
   public let resolvedStructureTypeIDs: [Int64: Int64]?
+  /// ESI `Last-Modified` of the asset list: when ESI built it. ESI keeps a
+  /// list for up to an hour, so two characters read seconds apart can show
+  /// different moments. Snapshots stored before 2026-12-05 carry `nil`.
+  public let esiGeneratedAt: Date?
+  /// ESI `Expires` of the asset list: from then on ESI builds a newer one.
+  public let esiExpiresAt: Date?
+  /// Assembled items that left this list during the last hours and have not
+  /// come back (see `AssetDepartureTracker`).
+  public let departures: [AssetDeparture]?
 
   public init(
     id: UUID = UUID(),
@@ -251,7 +260,10 @@ public struct AssetSnapshot: Identifiable, Codable, Sendable {
     unresolvedLocationIDs: Set<Int64> = [],
     resolvedLocationNames: [Int64: String]? = nil,
     unresolvedLocationNameIDs: Set<Int64>? = nil,
-    resolvedStructureTypeIDs: [Int64: Int64]? = nil
+    resolvedStructureTypeIDs: [Int64: Int64]? = nil,
+    esiGeneratedAt: Date? = nil,
+    esiExpiresAt: Date? = nil,
+    departures: [AssetDeparture]? = nil
   ) {
     self.id = id
     self.characterID = characterID
@@ -265,10 +277,48 @@ public struct AssetSnapshot: Identifiable, Codable, Sendable {
     self.resolvedLocationNames = resolvedLocationNames
     self.unresolvedLocationNameIDs = unresolvedLocationNameIDs
     self.resolvedStructureTypeIDs = resolvedStructureTypeIDs
+    self.esiGeneratedAt = esiGeneratedAt
+    self.esiExpiresAt = esiExpiresAt
+    self.departures = departures
   }
 
   public var ownerID: Int64 {
     corporationID ?? characterID
+  }
+
+  /// The moment this list shows: the ESI build time, otherwise the capture
+  /// time, which is never earlier than the build time.
+  public var dataGeneratedAt: Date {
+    esiGeneratedAt ?? capturedAt
+  }
+
+  /// Items of all departures, contents included.
+  public var departedItems: [AssetItem] {
+    (departures ?? []).flatMap(\.items)
+  }
+
+  public var departedBlueprints: [OwnedBlueprintInstance] {
+    (departures ?? []).flatMap(\.blueprints)
+  }
+
+  public func replacingDepartures(_ departures: [AssetDeparture]) -> AssetSnapshot {
+    AssetSnapshot(
+      id: id,
+      characterID: characterID,
+      corporationID: corporationID,
+      corporationName: corporationName,
+      corporationDivisionNames: corporationDivisionNames,
+      capturedAt: capturedAt,
+      state: state,
+      items: items,
+      unresolvedLocationIDs: unresolvedLocationIDs,
+      resolvedLocationNames: resolvedLocationNames,
+      unresolvedLocationNameIDs: unresolvedLocationNameIDs,
+      resolvedStructureTypeIDs: resolvedStructureTypeIDs,
+      esiGeneratedAt: esiGeneratedAt,
+      esiExpiresAt: esiExpiresAt,
+      departures: departures.isEmpty ? nil : departures
+    )
   }
 
   public func quantities(at locationID: Int64) -> [Int64: Int64] {
@@ -346,5 +396,125 @@ public struct StockAllocation: Identifiable, Codable, Equatable, Sendable {
     self.typeID = typeID
     self.quantity = quantity
     self.source = source
+  }
+}
+
+/// An assembled item (container, ship and the like) that left a character's
+/// asset list between two ESI reads, together with everything it contained.
+/// It can be a hand-over to another own character whose asset list ESI has
+/// not rebuilt yet (owner decision 2026-12-05).
+public struct AssetDeparture: Codable, Equatable, Sendable {
+  public let rootItemID: Int64
+  /// Build time of the first asset list without the item.
+  public let missingSince: Date
+  /// The departed assembled item first, then its departed contents.
+  public let items: [AssetItem]
+  /// ESI blueprint records of departed blueprints, for their last known value.
+  public let blueprints: [OwnedBlueprintInstance]
+
+  public init(
+    rootItemID: Int64,
+    missingSince: Date,
+    items: [AssetItem],
+    blueprints: [OwnedBlueprintInstance] = []
+  ) {
+    self.rootItemID = rootItemID
+    self.missingSince = missingSince
+    self.items = items
+    self.blueprints = blueprints
+  }
+}
+
+/// Finds assembled items that left an asset list between two reads.
+///
+/// Only assembled, non-blueprint items count as a departure, with all their
+/// departed contents. Loose stacks and blueprints leave lists all the time
+/// (merged stacks, sell orders, job materials and installed blueprints) and
+/// would bury real hand-overs; they are not tracked.
+public enum AssetDepartureTracker {
+  /// Departures older than this are dropped. ESI rebuilds an asset list at
+  /// least hourly, so an own character that has not shown the item by then is
+  /// no plausible receiver any more.
+  public static let retention: TimeInterval = 6 * 3_600
+
+  /// The departures of `latest`: those carried over from `previous` that have
+  /// not come back and are not older than `retention`, plus the assembled
+  /// items that `previous` held and `latest` no longer holds.
+  public static func departures(
+    previous: AssetSnapshot?,
+    previousBlueprints: [OwnedBlueprintInstance],
+    latest: AssetSnapshot
+  ) -> [AssetDeparture] {
+    let latestIDs = Set(latest.items.map(\.id))
+    let missingSince = latest.dataGeneratedAt
+    let oldest = missingSince.addingTimeInterval(-retention)
+    let carried = (previous?.departures ?? []).filter {
+      !latestIDs.contains($0.rootItemID) && $0.missingSince >= oldest
+    }
+    // Only a newer list can show that something left; the same list served
+    // again, or an older one, says nothing about departures.
+    guard let previous,
+      previous.characterID == latest.characterID,
+      previous.dataGeneratedAt < missingSince
+    else { return carried }
+
+    var itemsByID: [Int64: AssetItem] = [:]
+    for item in previous.items where itemsByID[item.id] == nil {
+      itemsByID[item.id] = item
+    }
+    let departedIDs = Set(itemsByID.keys).subtracting(latestIDs)
+    guard !departedIDs.isEmpty else { return carried }
+    let carriedRootIDs = Set(carried.map(\.rootItemID))
+    let blueprintIDs = Set(previousBlueprints.map(\.id))
+
+    var children: [Int64: [AssetItem]] = [:]
+    for id in departedIDs {
+      guard let item = itemsByID[id], item.locationKind == .item,
+        departedIDs.contains(item.locationID)
+      else { continue }
+      children[item.locationID, default: []].append(item)
+    }
+    let roots = departedIDs.compactMap { id -> AssetItem? in
+      guard let item = itemsByID[id],
+        item.singleton,
+        !isBlueprint(item, blueprintIDs: blueprintIDs),
+        !(item.locationKind == .item && departedIDs.contains(item.locationID)),
+        !carriedRootIDs.contains(id)
+      else { return nil }
+      return item
+    }.sorted { $0.id < $1.id }
+
+    var result = carried
+    for root in roots {
+      var group = [root]
+      var pending = [root.id]
+      var visited: Set<Int64> = [root.id]
+      while let parentID = pending.popLast() {
+        for child in (children[parentID] ?? []).sorted(by: { $0.id < $1.id })
+        where visited.insert(child.id).inserted {
+          group.append(child)
+          pending.append(child.id)
+        }
+      }
+      result.append(
+        AssetDeparture(
+          rootItemID: root.id,
+          missingSince: missingSince,
+          items: group,
+          blueprints: previousBlueprints
+            .filter { visited.contains($0.id) }
+            .sorted { $0.id < $1.id }
+        )
+      )
+    }
+    return result
+  }
+
+  private static func isBlueprint(
+    _ item: AssetItem,
+    blueprintIDs: Set<Int64>
+  ) -> Bool {
+    blueprintIDs.contains(item.id) || item.isBlueprintCopy != nil
+      || item.quantity < 0
   }
 }

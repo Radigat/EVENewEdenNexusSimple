@@ -1702,6 +1702,11 @@
 // Blueprint asset valuation coverage
 "%lld asset stacks unvalued: blueprint status unknown" = "%lld asset stacks unvalued: blueprint status unknown";
 "%lld corporation asset stacks unvalued: blueprint status unknown" = "%lld corporation asset stacks unvalued: blueprint status unknown";
+"Possibly in transit, not counted: %@" = "Possibly in transit, not counted: %@";
+"Ring: provisional, possible hand-over" = "Ring: provisional, possible hand-over";
+"Provisional: %lld containers or ships with %lld items from %@ may be on their way to another own character. Last known value %@, not counted." = "Provisional: %lld containers or ships with %lld items from %@ may be on their way to another own character. Last known value %@, not counted.";
+"The asset lists of %@ predate it and are read again automatically from %@." = "The asset lists of %@ predate it and are read again automatically from %@.";
+"at least %@" = "at least %@";
 
 // Full-store recovery
 "Data recovery" = "Data recovery";

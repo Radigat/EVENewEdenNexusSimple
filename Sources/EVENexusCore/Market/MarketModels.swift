@@ -725,6 +725,9 @@ public struct DashboardWealthSnapshot: Identifiable, Codable, Equatable,
   public let industryInProgressFreshness: DataFreshness?
   public let corporationWalletCoverage: DashboardWealthCorporationCoverage?
   public let corporationAssetCoverage: DashboardWealthCorporationCoverage?
+  /// Assembled items possibly on their way between own characters; shown
+  /// with their last known value, never counted. `nil` when there are none.
+  public let assetTransit: DashboardWealthTransit?
   public let isComplete: Bool
   public let freshness: DataFreshness
   public let priceSource: SourceIdentity
@@ -751,6 +754,7 @@ public struct DashboardWealthSnapshot: Identifiable, Codable, Equatable,
     industryInProgressFreshness: DataFreshness? = nil,
     corporationWalletCoverage: DashboardWealthCorporationCoverage? = nil,
     corporationAssetCoverage: DashboardWealthCorporationCoverage? = nil,
+    assetTransit: DashboardWealthTransit? = nil,
     isComplete: Bool,
     freshness: DataFreshness,
     priceSource: SourceIdentity
@@ -776,9 +780,87 @@ public struct DashboardWealthSnapshot: Identifiable, Codable, Equatable,
     self.industryInProgressFreshness = industryInProgressFreshness
     self.corporationWalletCoverage = corporationWalletCoverage
     self.corporationAssetCoverage = corporationAssetCoverage
+    self.assetTransit = assetTransit
     self.isComplete = isComplete
     self.freshness = freshness
     self.priceSource = priceSource
+  }
+}
+
+/// Assembled items (containers, ships and the like) that left one own
+/// character's asset list while another own character's list still shows an
+/// earlier moment: they may be on their way between own characters. Their
+/// last known value is shown but never counted, and the valuation is
+/// provisional until the older lists are read again (owner decision
+/// 2026-12-05).
+public struct DashboardWealthTransit: Codable, Equatable, Sendable {
+  /// ESI keeps an asset list for about an hour; used when a stored list
+  /// carries no `Expires` time.
+  public static let assumedListLifetime: TimeInterval = 3_600
+  /// Margin after `resolvableAt`, so ESI has built the newer lists.
+  public static let revaluationDelay: TimeInterval = 30
+
+  public struct Source: Codable, Equatable, Sendable {
+    public let characterID: Int64
+    public let characterName: String
+    /// Departed assembled items.
+    public let groupCount: Int
+    /// Departed items including contents.
+    public let itemCount: Int
+    /// Last known value of the priced departed items.
+    public let knownValue: Double
+    /// Earliest build time of a list without these items.
+    public let missingSince: Date
+
+    public init(
+      characterID: Int64,
+      characterName: String,
+      groupCount: Int,
+      itemCount: Int,
+      knownValue: Double,
+      missingSince: Date
+    ) {
+      self.characterID = characterID
+      self.characterName = characterName
+      self.groupCount = groupCount
+      self.itemCount = itemCount
+      self.knownValue = knownValue
+      self.missingSince = missingSince
+    }
+  }
+
+  public let sources: [Source]
+  /// Own characters whose asset list predates a departure.
+  public let pendingCharacterIDs: [Int64]
+  public let pendingCharacterNames: [String]
+  /// When ESI serves newer lists for every pending character.
+  public let resolvableAt: Date
+  /// Some departed items have no price or blueprint value, so the shown
+  /// value is a lower bound.
+  public let hasUnvaluedItems: Bool
+
+  public init(
+    sources: [Source],
+    pendingCharacterIDs: [Int64],
+    pendingCharacterNames: [String],
+    resolvableAt: Date,
+    hasUnvaluedItems: Bool
+  ) {
+    self.sources = sources
+    self.pendingCharacterIDs = pendingCharacterIDs
+    self.pendingCharacterNames = pendingCharacterNames
+    self.resolvableAt = resolvableAt
+    self.hasUnvaluedItems = hasUnvaluedItems
+  }
+
+  public var groupCount: Int { sources.reduce(0) { $0 + $1.groupCount } }
+  public var itemCount: Int { sources.reduce(0) { $0 + $1.itemCount } }
+  public var knownValue: Double { sources.reduce(0) { $0 + $1.knownValue } }
+
+  /// When the pending characters should be read again and the portfolio
+  /// valued anew: once their lists have expired, never in the past.
+  public func revaluationDate(now: Date) -> Date {
+    max(now, resolvableAt).addingTimeInterval(Self.revaluationDelay)
   }
 }
 
@@ -793,7 +875,8 @@ public enum DashboardWealthProjector {
     assetClassifications: [Int64: IndustryItemClassification] = [:],
     inProgressIndustryValues:
       [Int64: DashboardWealthInProgressIndustryValue] = [:],
-    blueprintValuation: DashboardWealthBlueprintValuation = .empty
+    blueprintValuation: DashboardWealthBlueprintValuation = .empty,
+    now: Date = .now
   ) -> DashboardWealthSnapshot {
     let rows = inputs.map { input in
       project(
@@ -816,6 +899,13 @@ public enum DashboardWealthProjector {
       blueprintValuation: blueprintValuation
     )
     let corporationWallet = corporationWalletProjection(inputs: inputs)
+    let assetTransit = assetTransitProjection(
+      inputs: inputs,
+      prices: prices.prices,
+      assetClassifications: assetClassifications,
+      blueprintValuation: blueprintValuation,
+      now: now
+    )
     let corporationValues = [
       corporationAssets.value,
       corporationWallet.value,
@@ -869,9 +959,11 @@ public enum DashboardWealthProjector {
       ),
       corporationWalletCoverage: corporationWallet.coverage,
       corporationAssetCoverage: corporationAssets.coverage,
+      assetTransit: assetTransit,
       isComplete: !rows.isEmpty && rows.allSatisfy(\.isComplete)
         && (corporationAssets.coverage?.unknownBlueprintStatusCount ?? 0) == 0
-        && (corporationAssets.coverage?.unvaluedAssetTypeCount ?? 0) == 0,
+        && (corporationAssets.coverage?.unvaluedAssetTypeCount ?? 0) == 0
+        && assetTransit == nil,
       freshness: combinedFreshness(rows.map(\.freshness)),
       priceSource: prices.source
     )
@@ -1068,6 +1160,124 @@ public enum DashboardWealthProjector {
   private struct SelectedCorporationSource<Value: Codable & Sendable> {
     let corporationID: Int64
     let sourced: Sourced<Value>
+  }
+
+  /// Departed assembled items count as possibly in transit when they are in
+  /// no own character's or corporation's current list and another own
+  /// character's list was built before they went missing. Once every other
+  /// list is newer, a still missing item has really left (sold, destroyed,
+  /// handed to a corporation hangar without access) and is not reported.
+  private static func assetTransitProjection(
+    inputs: [DashboardWealthCharacterInput],
+    prices: [Int64: AdjustedPrice],
+    assetClassifications: [Int64: IndustryItemClassification],
+    blueprintValuation: DashboardWealthBlueprintValuation,
+    now: Date
+  ) -> DashboardWealthTransit? {
+    let lists: [(input: DashboardWealthCharacterInput, snapshot: AssetSnapshot)] =
+      inputs.compactMap { input in
+        usableValue(input.assets).map { (input, $0) }
+      }
+    guard lists.count > 1,
+      lists.contains(where: { !($0.snapshot.departures ?? []).isEmpty })
+    else { return nil }
+    var presentIDs = Set<Int64>()
+    for list in lists {
+      presentIDs.formUnion(list.snapshot.items.map(\.id))
+    }
+    for input in inputs {
+      if let corporation = input.corporationAssets.flatMap(usableValue) {
+        presentIDs.formUnion(corporation.items.map(\.id))
+      }
+    }
+    let oldest = now.addingTimeInterval(-AssetDepartureTracker.retention)
+    var sources: [DashboardWealthTransit.Source] = []
+    var pending: [Int64: (name: String, resolvableAt: Date)] = [:]
+    var hasUnvaluedItems = false
+    for list in lists {
+      var groupCount = 0
+      var itemCount = 0
+      var value = 0.0
+      var missingSince: Date?
+      for departure in list.snapshot.departures ?? []
+      where departure.missingSince >= oldest
+        && !presentIDs.contains(departure.rootItemID)
+      {
+        let older = lists.filter {
+          $0.input.character.id != list.input.character.id
+            && $0.snapshot.dataGeneratedAt < departure.missingSince
+        }
+        guard !older.isEmpty else { continue }
+        let projection = valueAssets(
+          departure.items,
+          prices: prices,
+          classifications: assetClassifications,
+          blueprints: Dictionary(
+            departure.blueprints.map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first }
+          ),
+          valuation: blueprintValuation
+        )
+        // A departure without any known value (for example a delivered
+        // Asset Safety wrap) does not change the portfolio.
+        guard let departureValue = projection.value, departureValue > 0 else {
+          continue
+        }
+        groupCount += 1
+        itemCount += departure.items.count
+        value += departureValue
+        missingSince = min(missingSince ?? departure.missingSince, departure.missingSince)
+        hasUnvaluedItems =
+          hasUnvaluedItems || !projection.unpricedTypeIDs.isEmpty
+          || projection.excludedCopyCount > 0 || projection.unknownStatusCount > 0
+        for receiver in older {
+          let expiry =
+            receiver.snapshot.esiExpiresAt
+            ?? receiver.snapshot.dataGeneratedAt.addingTimeInterval(
+              DashboardWealthTransit.assumedListLifetime
+            )
+          let id = receiver.input.character.id
+          pending[id] = (
+            receiver.input.character.name,
+            max(pending[id]?.resolvableAt ?? expiry, expiry)
+          )
+        }
+      }
+      if groupCount > 0, let missingSince {
+        sources.append(
+          DashboardWealthTransit.Source(
+            characterID: list.input.character.id,
+            characterName: list.input.character.name,
+            groupCount: groupCount,
+            itemCount: itemCount,
+            knownValue: value,
+            missingSince: missingSince
+          )
+        )
+      }
+    }
+    guard !sources.isEmpty,
+      let resolvableAt = pending.values.map(\.resolvableAt).max()
+    else { return nil }
+    func ordered(_ lhs: (String, Int64), _ rhs: (String, Int64)) -> Bool {
+      switch lhs.0.localizedCaseInsensitiveCompare(rhs.0) {
+      case .orderedAscending: true
+      case .orderedDescending: false
+      case .orderedSame: lhs.1 < rhs.1
+      }
+    }
+    let pendingCharacters = pending.sorted {
+      ordered(($0.value.name, $0.key), ($1.value.name, $1.key))
+    }
+    return DashboardWealthTransit(
+      sources: sources.sorted {
+        ordered(($0.characterName, $0.characterID), ($1.characterName, $1.characterID))
+      },
+      pendingCharacterIDs: pendingCharacters.map(\.key),
+      pendingCharacterNames: pendingCharacters.map(\.value.name),
+      resolvableAt: resolvableAt,
+      hasUnvaluedItems: hasUnvaluedItems
+    )
   }
 
   private static func corporationAssetProjection(
@@ -2415,6 +2625,20 @@ public enum DashboardBlueprintValuationBuilder {
         let instances = sourced.value
       else { continue }
       for instance in instances where instance.kind == .original {
+        guard let definition = definitions[instance.blueprintTypeID],
+          let value = originalValue(
+            instance: instance,
+            definition: definition,
+            pricing: pricing
+          )
+        else { continue }
+        originals[instance.id] = value
+      }
+    }
+    // Departed originals keep their research value for the transit notice.
+    for input in inputs {
+      for instance in input.assets.value?.departedBlueprints ?? []
+      where instance.kind == .original && originals[instance.id] == nil {
         guard let definition = definitions[instance.blueprintTypeID],
           let value = originalValue(
             instance: instance,

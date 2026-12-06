@@ -66,6 +66,64 @@ public struct CharacterSyncSnapshot: Identifiable, Sendable {
   public let walletJournal: Sourced<[ESIWalletJournalDTO]>
   public let walletTransactions: Sourced<[ESIWalletTransactionDTO]>
   public let corporationWallet: Sourced<CorporationWalletSnapshot>
+
+  /// The same synchronization with another asset result, for example the
+  /// asset list with its tracked departures.
+  public func replacingAssets(
+    _ assets: Sourced<AssetSnapshot>
+  ) -> CharacterSyncSnapshot {
+    CharacterSyncSnapshot(
+      id: id,
+      authorization: authorization,
+      capabilities: capabilities,
+      assets: assets,
+      corporationAssets: corporationAssets,
+      blueprints: blueprints,
+      jobs: jobs,
+      openOrders: openOrders,
+      orderHistory: orderHistory,
+      privateContracts: privateContracts,
+      walletBalance: walletBalance,
+      walletJournal: walletJournal,
+      walletTransactions: walletTransactions,
+      corporationWallet: corporationWallet
+    )
+  }
+}
+
+public enum AssetDepartureTracking {
+  /// Adds the departures since the stored asset list to a fresh one. The
+  /// stored lists arrive as their persisted JSON and are decoded here, off
+  /// the main actor; without a usable fresh list nothing changes.
+  public static func tracking(
+    _ latest: Sourced<AssetSnapshot>,
+    previousAssets: Data?,
+    previousBlueprints: Data?
+  ) -> Sourced<AssetSnapshot> {
+    guard let latestSnapshot = latest.value,
+      [.fresh, .partial].contains(latest.state)
+    else { return latest }
+    let decoder = JSONDecoder()
+    let previous = previousAssets.flatMap {
+      try? decoder.decode(Sourced<AssetSnapshot>.self, from: $0)
+    }?.value
+    guard let previous else { return latest }
+    let blueprints =
+      previousBlueprints.flatMap {
+        try? decoder.decode(Sourced<[OwnedBlueprintInstance]>.self, from: $0)
+      }?.value ?? []
+    let departures = AssetDepartureTracker.departures(
+      previous: previous,
+      previousBlueprints: blueprints,
+      latest: latestSnapshot
+    )
+    return Sourced(
+      state: latest.state,
+      value: latestSnapshot.replacingDepartures(departures),
+      source: latest.source,
+      diagnostics: latest.diagnostics
+    )
+  }
 }
 
 public enum CharacterSyncStatusAssessment {
@@ -421,7 +479,9 @@ public struct CharacterSyncService: Sendable {
           items: items,
           resolvedLocationNames: resolvedNames,
           unresolvedLocationNameIDs: unresolvedNameIDs,
-          resolvedStructureTypeIDs: resolvedTypeIDs
+          resolvedStructureTypeIDs: resolvedTypeIDs,
+          esiGeneratedAt: ESIClient.httpDate(assetResponse.lastModified),
+          esiExpiresAt: assetResponse.expiresAt
         ),
         source: assetResponse.source,
         diagnostics: assetDiagnostics

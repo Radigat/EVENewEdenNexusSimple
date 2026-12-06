@@ -727,6 +727,35 @@ verbreitern. Eine normale Aktualisierung ergänzt die verfügbaren Quelldaten. H
 ursprünglichen Regelstand; neue Aufzeichnungen verwenden die korrigierte
 Bewertungsrichtlinie. Details: [Fehlerkorrekturen und Wiederherstellung](Documentation/REVIEW_FIXES_2026-10-02.md).
 
+**Übergaben zwischen eigenen Charakteren** (Eigentümerentscheid 05.12.2026):
+ESI hält die Asset-Liste jedes Charakters bis zu einer Stunde vor. Zwei kurz
+nacheinander gelesene Charaktere können deshalb verschiedene Zeitpunkte zeigen.
+Der Sync speichert zu jeder Asset-Liste, wann ESI sie erstellt hat
+(`Last-Modified`) und wann sie abläuft (`Expires`). Verschwindet ein
+zusammengesetztes Item (Container, Schiff o. Ä., kein Bauplan) zwischen zwei
+Abrufen samt Inhalt aus der Liste eines Charakters, merkt sich der Sync diesen
+Abgang, bis das Item zurückkehrt, höchstens sechs Stunden. Lose Stapel und
+Baupläne werden nicht verfolgt, weil sie laufend durch Zusammenlegen,
+Verkaufsaufträge und Industriejobs verschwinden.
+
+Bei der Bewertung gilt ein Abgang als **möglicherweise unterwegs**, wenn das
+Item in keiner aktuellen Liste eines eigenen Charakters oder einer zugänglichen
+Corporation steht und die Liste eines anderen eigenen Charakters älter ist als
+der Abgang. Abgänge ohne bekannten Wert zählen nicht. Die Bewertung ist dann
+vorläufig und unvollständig; der letzte bekannte Wert wird angezeigt, aber nicht
+eingerechnet (mit „mindestens“, wenn Teile unbewertet sind). Die
+Nettowert-Ansicht nennt Container und Schiffe, Items, abgebenden Charakter und
+Wert, die Assets-Karte den Wert, und der Tagespunkt im Gesamtgraphen trägt einen
+Ring. Sobald die älteren Listen abgelaufen sind (ohne `Expires` eine Stunde nach
+ihrem Stand), liest die App diese Charaktere 30 Sekunden später automatisch neu,
+bewertet erneut und ersetzt den Tagespunkt. Das geschieht höchstens dreimal in
+Folge und nicht ohne Hintergrunddienste. Sind danach alle anderen Listen neuer
+und fehlt das Item weiter, gilt es als abgegangen (verkauft, zerstört oder in
+einen Corporation-Hangar ohne Zugriff gelegt), und der Hinweis entfällt.
+Gespeicherte Listen von vor dem 05.12.2026 haben keinen ESI-Zeitstand; für sie
+zählt der Abrufzeitpunkt. Entscheidungen:
+[DECISIONS.md](Documentation/Consolidation/DECISIONS.md) (05.12.2026).
+
 **In Produktion** bewertet die bereits verbrauchten SDE-Materialmengen aktiver,
 pausierter oder abholbereiter Manufacturing- und Reaction-Jobs mit ESI Average
 Price und Adjusted Price als Fallback. Bekannte ME-Werte vorhandener

@@ -1098,6 +1098,20 @@ orders, escrow or collateral keep the snapshot partial. Per-Corporation
 coverage records how many unique Corporations contributed a value and how many
 failed the required role check. Asset location-name or division-label failures
 do not downgrade the valuation when the complete asset inventory is present.
+
+Each personal `AssetSnapshot` carries the ESI `Last-Modified` and `Expires`
+times of its list (`esiGeneratedAt`, `esiExpiresAt`) and its recent
+`departures`. `CharacterBatchSynchronizer` compares the stored list with the new
+one off the main actor (`AssetDepartureTracking`, `AssetDepartureTracker`)
+before `CharacterSyncPersistence.apply` replaces it: assembled non-blueprint
+items that left, with their contents and blueprint records, are kept for six
+hours or until they return. `DashboardWealthProjector` reports them as
+`DashboardWealthTransit` when no own character or accessible Corporation holds
+them and another own character's list is older; their last known value is not
+counted and the snapshot is incomplete. The main window's
+`DashboardWealthRevaluation` then re-synchronizes the pending characters after
+their lists expire, values again and replaces the day's history point through
+`DashboardWealthHistoryStore`, at most three consecutive times.
 `NetWorthView` persists
 at most one point per calendar day (365 points maximum), renders combined
 component and per-character histories, and owns manual replacement plus

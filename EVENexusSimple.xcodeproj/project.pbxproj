@@ -27,6 +27,7 @@
 		01A0F70000000000000000B7 /* ProductionJobOverviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0F70000000000000000A7 /* ProductionJobOverviewView.swift */; };
 		01A0F5500000000000000014 /* IndustryJobHistoryStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0F5500000000000000004 /* IndustryJobHistoryStoreTests.swift */; };
 		01A0F5500000000000000015 /* ProductionStatisticsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0F5500000000000000005 /* ProductionStatisticsTests.swift */; };
+		01A0F5600000000000000012 /* AssetTransitTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0F5600000000000000002 /* AssetTransitTests.swift */; };
 		01A0F70000000000000000B2 /* ProductionJobOverviewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0F70000000000000000A2 /* ProductionJobOverviewTests.swift */; };
 		01A0F70000000000000000B3 /* ProductionJobOverviewStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0F70000000000000000A3 /* ProductionJobOverviewStoreTests.swift */; };
 		01A0F70000000000000000B5 /* ProductionSaleReconciliationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0F70000000000000000A5 /* ProductionSaleReconciliationTests.swift */; };
@@ -177,6 +178,7 @@
 		4CAB87215971ABF16D8550FC /* InterfaceStyleComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F30E89D926D560E087B099A /* InterfaceStyleComponents.swift */; };
 		7139788BC82D4237983AB835 /* PlannerFlowGuideLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 311F34864B6C47E4A85E1334 /* PlannerFlowGuideLayout.swift */; };
 		FC46923AD7C44E2395783399 /* PlannerFlowGuide.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46DCC10ECBE640A6BBF0DABD /* PlannerFlowGuide.swift */; };
+		01A0F5600000000000000011 /* DashboardWealthRevaluation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0F5600000000000000001 /* DashboardWealthRevaluation.swift */; };
 		01A0C1100000000000000012 /* PlannerBuildLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A0C1100000000000000002 /* PlannerBuildLink.swift */; };
 		B423BE0A780DB11666C21244 /* CharacterSyncService.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9A27A374100B41BDD33F693 /* CharacterSyncService.swift */; };
 		B4A6044E7D0440319E7C77C8 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4AC75DF5C57565C1C95D785 /* ContentView.swift */; };
@@ -316,6 +318,7 @@
 		01A0F70000000000000000A7 /* ProductionJobOverviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProductionJobOverviewView.swift; sourceTree = "<group>"; };
 		01A0F5500000000000000004 /* IndustryJobHistoryStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IndustryJobHistoryStoreTests.swift; sourceTree = "<group>"; };
 		01A0F5500000000000000005 /* ProductionStatisticsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProductionStatisticsTests.swift; sourceTree = "<group>"; };
+		01A0F5600000000000000002 /* AssetTransitTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssetTransitTests.swift; sourceTree = "<group>"; };
 		01A0F70000000000000000A2 /* ProductionJobOverviewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProductionJobOverviewTests.swift; sourceTree = "<group>"; };
 		01A0F70000000000000000A3 /* ProductionJobOverviewStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProductionJobOverviewStoreTests.swift; sourceTree = "<group>"; };
 		01A0F70000000000000000A5 /* ProductionSaleReconciliationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProductionSaleReconciliationTests.swift; sourceTree = "<group>"; };
@@ -492,6 +495,7 @@
 		8F30E89D926D560E087B099A /* InterfaceStyleComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InterfaceStyleComponents.swift; sourceTree = "<group>"; };
 		311F34864B6C47E4A85E1334 /* PlannerFlowGuideLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlannerFlowGuideLayout.swift; sourceTree = "<group>"; };
 		46DCC10ECBE640A6BBF0DABD /* PlannerFlowGuide.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlannerFlowGuide.swift; sourceTree = "<group>"; };
+		01A0F5600000000000000001 /* DashboardWealthRevaluation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DashboardWealthRevaluation.swift; sourceTree = "<group>"; };
 		01A0C1100000000000000002 /* PlannerBuildLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlannerBuildLink.swift; sourceTree = "<group>"; };
 		FBA1E247F20C1B75EBE50449 /* AppLanguage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLanguage.swift; sourceTree = "<group>"; };
 		FEE2812212934D7FCB3FA513 /* EVEStaticDataKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = EVEStaticDataKit; path = Packages/EVEStaticDataKit; sourceTree = SOURCE_ROOT; };
@@ -814,6 +818,7 @@
 				8F30E89D926D560E087B099A /* InterfaceStyleComponents.swift */,
 				311F34864B6C47E4A85E1334 /* PlannerFlowGuideLayout.swift */,
 				46DCC10ECBE640A6BBF0DABD /* PlannerFlowGuide.swift */,
+				01A0F5600000000000000001 /* DashboardWealthRevaluation.swift */,
 				01A0C1100000000000000002 /* PlannerBuildLink.swift */,
 				653DD975620A68C7A4B24B6F /* ProductionBookViews.swift */,
 				E6E4B1931F263ACAF2755139 /* ProfileReferenceComponents.swift */,
@@ -869,6 +874,7 @@
 				01A0C0030000000000000004 /* MarketStockHistoryStoreTests.swift */,
 				01A0F5500000000000000004 /* IndustryJobHistoryStoreTests.swift */,
 				01A0F5500000000000000005 /* ProductionStatisticsTests.swift */,
+				01A0F5600000000000000002 /* AssetTransitTests.swift */,
 				01A0F70000000000000000A2 /* ProductionJobOverviewTests.swift */,
 				01A0F70000000000000000A3 /* ProductionJobOverviewStoreTests.swift */,
 				01A0F70000000000000000A5 /* ProductionSaleReconciliationTests.swift */,
@@ -1119,6 +1125,7 @@
 				01A0C0030000000000000014 /* MarketStockHistoryStoreTests.swift in Sources */,
 				01A0F5500000000000000014 /* IndustryJobHistoryStoreTests.swift in Sources */,
 				01A0F5500000000000000015 /* ProductionStatisticsTests.swift in Sources */,
+				01A0F5600000000000000012 /* AssetTransitTests.swift in Sources */,
 				01A0F70000000000000000B2 /* ProductionJobOverviewTests.swift in Sources */,
 				01A0F70000000000000000B3 /* ProductionJobOverviewStoreTests.swift in Sources */,
 				01A0F70000000000000000B5 /* ProductionSaleReconciliationTests.swift in Sources */,
@@ -1191,6 +1198,7 @@
 				4CAB87215971ABF16D8550FC /* InterfaceStyleComponents.swift in Sources */,
 				7139788BC82D4237983AB835 /* PlannerFlowGuideLayout.swift in Sources */,
 				FC46923AD7C44E2395783399 /* PlannerFlowGuide.swift in Sources */,
+				01A0F5600000000000000011 /* DashboardWealthRevaluation.swift in Sources */,
 				01A0C1100000000000000012 /* PlannerBuildLink.swift in Sources */,
 				FCF8390826A399782F7C592A /* ProductionBookViews.swift in Sources */,
 				29C8FE6790AABEC4AFF6E560 /* ProfileReferenceComponents.swift in Sources */,

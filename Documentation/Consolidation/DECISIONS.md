@@ -2031,3 +2031,48 @@ Von Claude festgelegt (Abnahme offen):
   statt auf die Hammer-Vorgabe zurückzufallen.
 - Die Spalte heißt in der Datenbank weiter `average_price_per_run`, das
   Swift-Feld weiter `averagePricePerRun`; ab Regel 3 steht dort der Median.
+
+## 05.12.2026: Nettowert – Übergaben zwischen eigenen Charakteren
+
+Anlass: Der Eigentümer fragte per Screenshot nach einem Absturz der Assets im
+Nettowert-Verlauf (412,8 → 238,6 Mrd. ISK am 05.12.2026). Diagnose an einer
+Lesekopie der Daten: Rund 3.300 Items in Containern einer Struktur waren von
+einem Charakter zu einem anderen eigenen Charakter gewechselt. ESI hält die
+Asset-Liste jedes Charakters bis zu einer Stunde vor. Beim Abruf war die Liste
+des abgebenden Charakters schon nach der Übergabe erstellt, die des
+empfangenden noch davor; die Container standen in keiner der beiden Listen.
+
+Entscheid des Eigentümers: Variante B aus dem Vorschlag. Die App erkennt
+solche Abgänge über die Item-IDs, markiert die Bewertung als vorläufig, zeigt
+Anzahl und letzten bekannten Wert, ohne ihn einzurechnen, und bewertet nach
+Ablauf der älteren ESI-Listen automatisch neu. Abgelehnt wurden ein reiner
+Hinweis über die Zeitstände (Variante A) und das Weiterzählen des Werts als
+Schätzung (Variante C).
+
+Von Claude festgelegt (Abnahme offen):
+- Verfolgt werden nur zusammengesetzte Items ohne Bauplan (ESI
+  `is_singleton`, z. B. Container und Schiffe) mit ihrem ganzen abgegangenen
+  Inhalt. Lose Stapel und Baupläne verschwinden laufend durch Zusammenlegen,
+  Verkaufsaufträge, Jobmaterial und installierte Baupläne und würden echte
+  Übergaben überdecken.
+- Ein Abgang wird höchstens sechs Stunden gemerkt. Abgänge ohne bekannten
+  Wert (z. B. eine zugestellte Asset-Safety-Hülle) lösen keinen Hinweis aus.
+- Als angekommen gilt ein Item, das in der aktuellen Liste irgendeines eigenen
+  Charakters oder einer zugänglichen Corporation steht. Nur Charakterlisten
+  mit Wert zählen als mögliche Empfänger; Corporation-Listen nicht.
+- Fehlt einer Liste der ESI-Zeitstand (vor dem 05.12.2026 gespeichert), zählt
+  ihr Abrufzeitpunkt, der nie vor dem ESI-Stand liegt. Ohne `Expires` gilt
+  eine Stunde nach diesem Stand als Ablauf.
+- Der letzte bekannte Wert wird zum Bewertungszeitpunkt mit denselben Regeln
+  wie die Assets berechnet, einschließlich der Bauplan-Datensätze der
+  abgegangenen Baupläne. Die Bewertungsrichtlinie bleibt v5, weil sich die
+  eingerechneten Werte nicht ändern; die Bewertung ist nur unvollständig.
+- Die Nachbewertung startet 30 Sekunden nach Ablauf der ältesten betroffenen
+  Liste, liest nur die betroffenen Charaktere neu, bewertet alle und ersetzt
+  den Tagespunkt. Sie läuft höchstens dreimal in Folge, nur mit
+  Hintergrunddiensten, und wartet auf laufende Synchronisierungen und
+  Bewertungen.
+- Sichtbar ist der Zustand in der Nettowert-Ansicht (Hinweis unter den Karten,
+  Zeile in der Assets-Karte, Hinweis beim gewählten Tag, Ring am Tagespunkt
+  der Gesamtlinie). Das Dashboard zeigt wegen der unvollständigen Bewertung
+  „Bekannt: …“, aber keinen eigenen Hinweis.

@@ -2300,6 +2300,11 @@
 // Blueprint asset valuation coverage
 "%lld asset stacks unvalued: blueprint status unknown" = "%lld Asset-Stapel unbewertet: Blaupausenstatus unbekannt";
 "%lld corporation asset stacks unvalued: blueprint status unknown" = "%lld Corporation-Asset-Stapel unbewertet: Blaupausenstatus unbekannt";
+"Possibly in transit, not counted: %@" = "Möglicherweise unterwegs, nicht eingerechnet: %@";
+"Ring: provisional, possible hand-over" = "Ring: vorläufig, mögliche Übergabe";
+"Provisional: %lld containers or ships with %lld items from %@ may be on their way to another own character. Last known value %@, not counted." = "Vorläufig: %lld Container oder Schiffe mit %lld Items von %@ sind möglicherweise zu einem anderen eigenen Charakter unterwegs. Letzter bekannter Wert %@, nicht eingerechnet.";
+"The asset lists of %@ predate it and are read again automatically from %@." = "Die Asset-Listen von %@ sind älter und werden ab %@ automatisch neu gelesen.";
+"at least %@" = "mindestens %@";
 
 // Full-store recovery
 "Data recovery" = "Datenwiederherstellung";

@@ -11367,3 +11367,22 @@ Swift 6.1.2 brach beim Kompilieren der 33 regulären Testangebote ab, weil die T
 Der Test baut die 34 Angebote einschließlich des Ausreißers jetzt in einer typisierten Liste auf. Eine Schleife berechnet Vertrags-ID und Preis einzeln. Die Eingaben und Erwartungen entsprechen denen des ersten Commits.
 
 Lokal mit Swift 6.4.2 bestanden das Hauptpaket, das separate EVEStaticDataKit und der native Xcode-Debug-Build samt Tests. Drei optionale Core-Tests und ein Kit-Test für reale SDE-Daten wurden übersprungen. GitHub Actions prüft den Folgecommit beim Push mit Swift 6.1.2.
+
+## 05.12.2026: Nettowert – Übergaben zwischen eigenen Charakteren erkennen
+
+- **Auftrag des Eigentümers:** Nach der Diagnose des Asset-Absturzes im Nettowert-Verlauf (Container von Doniition zu Xanira übergeben, Xaninas ESI-Liste noch älter) Variante B umsetzen: Abgänge über Item-IDs erkennen, Bewertung als vorläufig kennzeichnen, letzten bekannten Wert zeigen, ohne ihn einzurechnen, und automatisch neu bewerten.
+- **Umsetzung:**
+  - `AssetSnapshot` speichert ESI `Last-Modified`/`Expires` der Liste und die `departures` (neue optionale Felder, alte Stände bleiben lesbar).
+  - `AssetDepartureTracker` findet zusammengesetzte Items ohne Bauplan, die samt Inhalt aus der Liste verschwunden sind, und führt sie höchstens sechs Stunden mit. `CharacterBatchSynchronizer` rechnet das vor dem Speichern abseits des Hauptthreads (`AssetDepartureTracking`).
+  - `DashboardWealthProjector` liefert `DashboardWealthTransit`, wenn ein Abgang nirgends angekommen ist und die Liste eines anderen eigenen Charakters älter ist; die Bewertung ist dann unvollständig. Abgegangene Originale behalten ihren Forschungswert.
+  - `DashboardWealthRevaluation` im Hauptfenster liest die betroffenen Charaktere nach Ablauf ihrer Listen neu, bewertet und ersetzt den Tagespunkt (höchstens drei Versuche). Laden und Tagesverlauf sind dafür in `DashboardWealthInputLoader` und `DashboardWealthHistoryStore` zusammengeführt, die Dashboard und Nettowert-Ansicht mitbenutzen.
+  - Nettowert-Ansicht: Hinweis unter den Karten, Zeile in der Assets-Karte, Hinweis beim gewählten Tag, Ring am Tagespunkt; Texte auf Deutsch und Englisch.
+  - Doku: PRODUCT.md, ARCHITECTURE.md, DECISIONS.md (Festlegungen von Claude).
+- **Prüfung:**
+  - Neue Tests: `AssetTransitTests` (16 Tests: Abgang samt Inhalt, verschachtelte Container, Baupläne, Mitführen und Verfall, Dekodieren alter Stände, `Last-Modified`, unterwegs/angekommen/Corporation-Hangar/abgegangen, Abrufzeit statt ESI-Zeit, wertlose und unbewertete Abgänge, Zeitpunkt der Nachbewertung), Forschungswert abgegangener BPO, Tagespunkt-Ersetzung und Übersetzungen.
+  - `swift test` grün: 1087 Core-Tests in 72 Suites, 255 App-Tests in 37 Suites, 66 XCTest-Fälle.
+  - `swift test --package-path Packages/EVEStaticDataKit` grün (13 Tests).
+  - `xcodebuild … test` (Debug, arm64, `CODE_SIGNING_ALLOWED=NO`) `TEST SUCCEEDED`, 1087 Tests in 72 Suites.
+  - `git diff --check` fehlerfrei, `plutil -lint` beider Sprachdateien ok. Keine Planer-Quelle geändert.
+- **Nicht geprüft:** Verhalten mit echten Daten in der App, also eine reale Übergabe zwischen zwei Charakteren samt automatischer Nachbewertung; Sichtprüfung der neuen Hinweise und des Rings.
+- **Offen:** Eigentümerabnahme der Festlegungen im DECISIONS-Eintrag; Commit nur auf Auftrag.

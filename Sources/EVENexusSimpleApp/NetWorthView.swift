@@ -412,6 +412,12 @@ struct NetWorthView: View {
           .appFont(.caption)
           .foregroundStyle(DesignTokens.caution)
         }
+        if let transit = snapshot.assetTransit {
+          transitNotice(
+            transit,
+            showsRevaluation: snapshot.id == runtime.dashboardWealthSnapshot?.id
+          )
+        }
       }
       .padding(DesignTokens.spacingMD)
       .nexusPanelSurface(.flat)
@@ -474,6 +480,15 @@ struct NetWorthView: View {
             .appFont(.caption2)
             .foregroundStyle(DesignTokens.textSecondary)
         }
+      }
+      if component == .assets, let transit = snapshot.assetTransit {
+        Text(
+          AppLocalization.format(
+            "Possibly in transit, not counted: %@", transitValueText(transit)
+          )
+        )
+        .appFont(.caption2)
+        .foregroundStyle(DesignTokens.caution)
       }
     }
     .padding(DesignTokens.spacingSM)
@@ -551,9 +566,15 @@ struct NetWorthView: View {
   private var chartLegend: some View {
     switch selectedMode {
     case .total:
-      Label("Known net worth", systemImage: "chart.line.uptrend.xyaxis")
-        .appFont(.caption)
-        .foregroundStyle(DesignTokens.textSecondary)
+      HStack(spacing: DesignTokens.spacingSM) {
+        Label("Known net worth", systemImage: "chart.line.uptrend.xyaxis")
+          .foregroundStyle(DesignTokens.textSecondary)
+        if filteredHistory.contains(where: { $0.assetTransit != nil }) {
+          Label("Ring: provisional, possible hand-over", systemImage: "circle")
+            .foregroundStyle(DesignTokens.caution)
+        }
+      }
+      .appFont(.caption)
     case .components:
       ScrollView(.horizontal) {
         HStack(spacing: DesignTokens.spacingXS) {
@@ -617,6 +638,9 @@ struct NetWorthView: View {
             ?? AppLocalization.text("Unavailable")
         )
         .appFont(.headline.monospacedDigit())
+      }
+      if let transit = snapshot.assetTransit {
+        transitNotice(transit, showsRevaluation: false)
       }
       LazyVGrid(
         columns: [GridItem(.adaptive(minimum: 170))],
@@ -1271,24 +1295,11 @@ struct NetWorthView: View {
   }
 
   private func persist(_ snapshot: DashboardWealthSnapshot) throws {
-    var history = wealthHistory
-    let calendar = Calendar(identifier: .gregorian)
-    if let index = history.lastIndex(where: {
-      calendar.isDate($0.capturedAt, inSameDayAs: snapshot.capturedAt)
-    }) {
-      history[index] = snapshot
-    } else {
-      history.append(snapshot)
-    }
-    history = Array(
-      history.sorted { $0.capturedAt < $1.capturedAt }.suffix(365)
+    try DashboardWealthHistoryStore.persist(
+      snapshot,
+      history: wealthHistory,
+      in: modelContext
     )
-    let data = try JSONEncoder().encode(history)
-    try modelContext.upsertAppSetting(
-      key: AppSettingKey.dashboardWealthHistory,
-      value: data.base64EncodedString()
-    )
-    try modelContext.save()
   }
 
   private func deletePendingSnapshot() {
@@ -1323,11 +1334,12 @@ struct NetWorthView: View {
     case .wallet:
       return snapshot.characters.allSatisfy { component.value(in: $0) != nil }
     case .assets:
-      return snapshot.characters.allSatisfy {
-        $0.assetValue != nil && $0.unvaluedAssetTypeCount == 0
-          && $0.unknownBlueprintStatusCount == 0
-          && $0.estimatedBlueprintOriginalCount == 0
-      }
+      return snapshot.assetTransit == nil
+        && snapshot.characters.allSatisfy {
+          $0.assetValue != nil && $0.unvaluedAssetTypeCount == 0
+            && $0.unknownBlueprintStatusCount == 0
+            && $0.estimatedBlueprintOriginalCount == 0
+        }
     case .orders:
       return snapshot.characters.allSatisfy {
         $0.ordersValue != nil && $0.unvaluedOrderCount == 0
@@ -1703,6 +1715,43 @@ struct NetWorthView: View {
       .clipShape(RoundedRectangle(cornerRadius: DesignTokens.badgeRadius))
   }
 
+  /// A possible hand-over between own characters (owner decision
+  /// 2026-12-05): what left, its last known value and, for the current
+  /// valuation, when the older lists are read again.
+  private func transitNotice(
+    _ transit: DashboardWealthTransit,
+    showsRevaluation: Bool
+  ) -> some View {
+    var text = AppLocalization.format(
+      "Provisional: %lld containers or ships with %lld items from %@ may be on their way to another own character. Last known value %@, not counted.",
+      Int64(transit.groupCount),
+      Int64(transit.itemCount),
+      transit.sources.map(\.characterName).joined(separator: ", "),
+      transitValueText(transit)
+    )
+    if showsRevaluation, runtime.startsBackgroundServices {
+      text += " "
+      text += AppLocalization.format(
+        "The asset lists of %@ predate it and are read again automatically from %@.",
+        transit.pendingCharacterNames.joined(separator: ", "),
+        transit.revaluationDate(now: .now).formatted(
+          date: .omitted,
+          time: .shortened
+        )
+      )
+    }
+    return Label(text, systemImage: "arrow.left.arrow.right.circle.fill")
+      .appFont(.caption)
+      .foregroundStyle(DesignTokens.caution)
+      .fixedSize(horizontal: false, vertical: true)
+  }
+
+  private func transitValueText(_ transit: DashboardWealthTransit) -> String {
+    transit.hasUnvaluedItems
+      ? AppLocalization.format("at least %@", formatISK(transit.knownValue))
+      : formatISK(transit.knownValue)
+  }
+
   private func formatISK(_ value: Double) -> String {
     NetWorthValueFormat.isk(value)
   }
@@ -1858,6 +1907,18 @@ private struct NetWorthHistoryChart: View {
       domain: valueDomain,
       plot: plot
     )
+    // A ring marks a provisional day: a possible hand-over between own
+    // characters is missing from its total.
+    for (index, snapshot) in snapshots.enumerated()
+    where snapshot.assetTransit != nil {
+      guard let value = snapshot.knownTotalValue, value.isFinite else { continue }
+      let center = point(index: index, value: value, domain: valueDomain, plot: plot)
+      context.stroke(
+        Path(ellipseIn: CGRect(x: center.x - 6, y: center.y - 6, width: 12, height: 12)),
+        with: .color(DesignTokens.caution),
+        lineWidth: 2
+      )
+    }
   }
 
   private func drawComponents(
