@@ -11394,3 +11394,10 @@ Lokal mit Swift 6.4.2 bestanden das Hauptpaket, das separate EVEStaticDataKit un
 - **Legacy-Übernahme:** Ein vorhandener Legacy-Token wird nur nach einem erfolgreichen geschützten Leseversuch als neuer Data-Protection-Eintrag angelegt. Der Legacy-Eintrag wird erst danach gelöscht; die Übernahme aktualisiert keinen bereits vorhandenen geschützten Eintrag.
 - **Statische Prüfung:** Neue Regressionstests beschreiben den fehlgeschlagenen Schreib- und Lesepfad ohne Legacy-Zugriff sowie die erfolgreiche einmalige Übernahme in einen neu angelegten geschützten Eintrag. Aufrufer, Fehlermeldungspfad und Dokumentation wurden gegen das neue Fail-closed-Verhalten abgeglichen.
 - **Stand:** Implementiert und statisch geprüft; Live- und Eigentümerabnahme bleiben offen.
+
+## 07.12.2026: Login-Webfenster auf bekannte Ursprünge begrenzt
+
+- **Sicherheitsbefund:** Wiki- und Allumis-Login ließen beliebige Navigationen im eingebetteten `WKWebView` zu; auch Links für ein neues Fenster wurden unter der unveränderten Login-Oberfläche in dieselbe Webansicht geladen.
+- **Umsetzung:** Die gemeinsame Navigationsgrenze erlaubt eingebettet nur HTTPS am Standard-TLS-Port für die dokumentierten Wiki-, Brave-Core-, Allumis- und EVE-SSO-Ursprünge. Nur die bekannte Allumis-Weiterleitung von `http` wird auf `https` gehoben und danach erneut gegen diese Regel geprüft. Fremde HTTPS-Ziele gehen in den Systembrowser; andere Schemas und Ports werden abgewiesen. Beide Login-Fenster zeigen den aktuellen Ursprung und verwerfen bei einem Regelverstoß ihren bestätigten Anmeldestatus.
+- **Prüfquelle:** `DoctrineWebNavigationPolicyTests` hält die erlaubten Anmeldewege, täuschende Host-Suffixe, externe HTTPS-Ziele, unsichere Schemas, abweichende Ports und die enge Allumis-Ausnahme als Regressionserwartungen fest. Die Abschlussprüfung blieb entsprechend dem vorgegebenen statischen Modus bei Quell- und Diff-Inspektion; Laufzeitprüfungen wurden nicht ausgeführt.
+- **Offen:** Sicht- und Laufzeitprüfung der beiden echten SSO-Abläufe sowie Eigentümerabnahme.

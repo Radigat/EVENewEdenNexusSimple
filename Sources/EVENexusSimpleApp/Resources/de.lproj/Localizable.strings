@@ -3650,6 +3650,7 @@
 "Ammo & charges" = "Munition & Ladungen";
 "Sign in to the alliance wiki" = "Im Allianz-Wiki anmelden";
 "Signed in" = "Angemeldet";
+"Current page: %@" = "Aktuelle Seite: %@";
 "Sign in with the wiki's own login (Brave Core, EVE SSO). The app does not see your password; it keeps the wiki session in its own web storage until the app quits. If EVE SSO remembers your account, signing in again takes one click." = "Mit dem Login des Wikis anmelden (Brave Core, EVE SSO). Die App sieht dein Passwort nicht; sie behält die Wiki-Sitzung in einem eigenen Web-Speicher, bis die App beendet wird. Merkt sich EVE SSO dein Konto, reicht beim nächsten Mal ein Klick.";
 
 /* Doctrine stock with Allumis (DOKTRIN_BEDARF_PLAN.md, section G) */
