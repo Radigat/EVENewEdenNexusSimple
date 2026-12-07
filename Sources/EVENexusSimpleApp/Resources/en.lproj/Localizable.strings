@@ -3590,7 +3590,7 @@
 "Show all columns" = "Show all columns";
 "Compact columns (default)" = "Compact columns (default)";
 "Columns" = "Columns";
-"Shown column groups. Date, status, product, units, production cost, cost per unit, sale per unit, listed, sold, profits and usage are always shown." = "Shown column groups. Date, status, product, units, production cost, cost per unit, sale per unit, listed, sold, profits and usage are always shown.";
+"Shown column groups. Start, end, status, product, units, production cost, cost per unit, sale per unit, listed, sold, profits and usage are always shown." = "Shown column groups. Start, end, status, product, units, production cost, cost per unit, sale per unit, listed, sold, profits and usage are always shown.";
 "Every job in this selection is completed." = "Every job in this selection is completed.";
 "Completed" = "Completed";
 "%lld completed jobs" = "%lld completed jobs";
@@ -3609,6 +3609,10 @@
 "Market value of the material: %@" = "Market value of the material: %@";
 "Copy without any public contract offer, counted with 0 ISK." = "Copy without any public contract offer, counted with 0 ISK.";
 "Broker fee rate %@" = "Broker fee rate %@";
+"Start" = "Start";
+"End" = "End";
+"Start of the job according to ESI." = "Start of the job according to ESI.";
+"Unknown: the stored job names no start." = "Unknown: the stored job names no start.";
 "Completion of the job." = "Completion of the job.";
 "Expected end of the job; values are provisional (~)." = "Expected end of the job; values are provisional (~).";
 "System not assigned" = "System not assigned";

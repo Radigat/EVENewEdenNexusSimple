@@ -875,7 +875,12 @@ public struct ProductionJobOverviewRow: Identifiable, Hashable, Sendable {
   public let characterName: String
   public let kind: ProductionJobKind
   public let status: ProductionJobStatus
+  /// Start of the job; the end date when the stored job names none (for
+  /// the start-date filter and the sale matching).
   public let startDate: Date
+  /// Start as ESI reported it; `nil` when the stored job names none. The
+  /// column „Start“ shows it and never the end date in its place.
+  public let recordedStartDate: Date?
   /// Completion date; for jobs not yet delivered the (expected) end date.
   public let date: Date
   /// Product type; the blueprint type when ESI names no product.
@@ -1141,6 +1146,7 @@ public enum ProductionJobOverview {
         jobID: record.jobID, characterID: record.characterID,
         characterName: record.characterName, kind: kind, status: status,
         startDate: ProductionJobUsageSuggester.startDate(of: record),
+        recordedStartDate: record.startDate,
         date: ProductionStatistics.completionDate(of: record),
         typeID: typeID, productName: input.names[typeID], runs: record.runs,
         units: units,
@@ -1220,6 +1226,7 @@ public enum ProductionJobOverview {
       jobID: record.jobID, characterID: record.characterID,
       characterName: record.characterName, kind: kind, status: status,
       startDate: ProductionJobUsageSuggester.startDate(of: record),
+      recordedStartDate: record.startDate,
       date: ProductionStatistics.completionDate(of: record),
       typeID: typeID, productName: input.names[typeID], runs: record.runs,
       units: units,
@@ -1659,6 +1666,9 @@ extension ProductionJobOverview {
 // MARK: - Sorting
 
 public enum ProductionJobOverviewColumn: String, CaseIterable, Hashable, Sendable {
+  /// Job start according to ESI (owner decision 07.12.2026).
+  case start
+  /// Completion or expected end; titled „Ende“ since 07.12.2026.
   case date
   case status
   case character
@@ -1700,6 +1710,7 @@ extension ProductionJobOverviewRow {
   /// Typed sort value of a numeric column; `nil` when missing.
   public func sortValue(_ column: ProductionJobOverviewColumn) -> Double? {
     switch column {
+    case .start: recordedStartDate?.timeIntervalSince1970
     case .date: date.timeIntervalSince1970
     case .status: Double(status.rank)
     case .runs: Double(runs)

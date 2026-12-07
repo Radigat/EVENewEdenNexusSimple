@@ -893,6 +893,44 @@ struct ProductionJobOverviewTests {
     #expect(order(.character) == [1, 3, 5, 6, 2, 4])
   }
 
+  /// Column „Start“ (owner decision 07.12.2026): the start ESI reported; a
+  /// stored job without one stays missing and never borrows the end date.
+  @Test
+  func theStartColumnSortsByTheReportedStartAndKeepsAMissingStartLast() {
+    let end3 = Self.jobStart.addingTimeInterval(3 * Self.day)
+    let withoutStart = IndustryJobHistoryRecord(
+      jobID: 3, characterID: 1, characterName: "Alpha", activityID: 1,
+      blueprintTypeID: 1_000, productTypeID: 2_000, runs: 1, successfulRuns: nil,
+      status: "delivered", startDate: nil, endDate: end3, completedDate: end3,
+      firstSeenAt: Self.jobStart, lastSeenAt: end3, blueprintID: nil, cost: nil)
+    let records = [
+      Self.record(
+        id: 1, start: Self.jobStart.addingTimeInterval(2 * Self.day),
+        endDate: Self.jobStart.addingTimeInterval(2.5 * Self.day)),
+      Self.record(
+        id: 2, start: Self.jobStart, endDate: Self.jobStart.addingTimeInterval(4 * Self.day)),
+      withoutStart,
+    ]
+    let rows = ProductionJobOverview.rows(Self.input(records: records))
+    #expect(rows.count == 3)
+    func order(_ column: ProductionJobOverviewColumn, _ order: SortOrder = .forward) -> [Int64] {
+      ProductionJobOverviewSorter.sorted(
+        rows, by: ProductionJobOverviewComparator(column: column, order: order)
+      ).map(\.jobID)
+    }
+    let missing = rows.first { $0.jobID == 3 }
+    #expect(missing?.recordedStartDate == nil)
+    #expect(missing?.sortValue(.start) == nil)
+    // The start-date filter and the sale matching keep the end as fallback.
+    #expect(missing?.startDate == end3)
+    #expect(rows.first { $0.jobID == 2 }?.recordedStartDate == Self.jobStart)
+    #expect(order(.start) == [2, 1, 3])
+    #expect(order(.start, .reverse) == [3, 1, 2])
+    // Start and end are separate columns with their own order.
+    #expect(order(.date) == [1, 3, 2])
+    #expect(ProductionJobOverviewColumn.allCases.prefix(2) == [.start, .date])
+  }
+
   // MARK: Open sell orders (SELL_ORDER_ZUORDNUNG_PLAN O1)
 
   @Test

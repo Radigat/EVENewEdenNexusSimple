@@ -2076,3 +2076,28 @@ Von Claude festgelegt (Abnahme offen):
   Zeile in der Assets-Karte, Hinweis beim gewählten Tag, Ring am Tagespunkt
   der Gesamtlinie). Das Dashboard zeigt wegen der unvollständigen Bewertung
   „Bekannt: …“, aber keinen eigenen Hinweis.
+
+## 07.12.2026: Industrie – Produktionsübersicht, Fensterbreite und Spalte „Start“
+
+Auftrag des Eigentümers (Screenshot ESI-Jobs): Tabellenbreite und Fenster
+passen sich nicht an den Bildschirm an; zusätzlich soll ein Startdatum als
+sortierbare Spalte erscheinen. Entscheide nach Rückfrage:
+
+- **Breite:** Seite, Filterzeile und Sammelaktionen passen sich immer ans
+  Fenster an und brechen bei Bedarf um. Die Industriejobs-Tabelle füllt die
+  Breite ihrer Tafel, zusätzlicher Platz geht vor allem an „Produkt“. Ist das
+  Fenster zu schmal, behalten die Spalten ihre Mindestbreite und nur die
+  Tabelle scrollt waagerecht in ihrer Tafel.
+- **Spalte „Start“:** ganz links, vor der bisherigen Spalte „Datum“, die
+  seitdem „Ende“ heißt (Inhalt unverändert). Die Vorgabe-Sortierung bleibt
+  Ende, neueste zuerst.
+- **Sichtbarkeit:** „Start“ ist wie „Ende“ und „Status“ immer sichtbar, keine
+  Spaltengruppe.
+
+Von Claude festgelegt (zur Abnahme): Produkt wächst zuerst bis 340 pt, der
+Rest verteilt sich auf alle Spalten im Verhältnis ihrer Mindestbreite. Ein
+gespeicherter Job ohne Start zeigt „–“ und steht beim Sortieren wie jeder
+fehlende Wert; „Jobs ab“ und die Verkaufszuordnung nehmen dann weiter das
+Ende. Die Zeilen der nicht zugeordneten Verkäufe brechen in drei Blöcken um
+(Verkauf, Herkunft, Aktionen); die Aktionen stehen dadurch direkt hinter der
+Charakter-Spalte statt rechtsbündig.

@@ -213,7 +213,7 @@ struct ProductionJobOverviewViewTests {
     let compact = ProductionJobOverviewLayout.columns(groups: groups)
     #expect(
       compact == [
-        .date, .status, .character, .product, .system, .units, .productionCost, .saleTotal,
+        .start, .date, .status, .character, .product, .system, .units, .productionCost, .saleTotal,
         .costPerUnit, .minimumSalePrice, .plannedPrice, .listed, .projectedProfit, .margin,
         .soldUnits, .realProfit, .usage,
       ])
@@ -224,7 +224,7 @@ struct ProductionJobOverviewViewTests {
     let fixed = ProductionJobOverviewLayout.columns(groups: [])
     #expect(
       fixed == [
-        .date, .status, .product, .units, .productionCost, .costPerUnit, .plannedPrice, .listed,
+        .start, .date, .status, .product, .units, .productionCost, .costPerUnit, .plannedPrice, .listed,
         .projectedProfit, .soldUnits, .realProfit, .usage,
       ])
     // Each column belongs to at most one group.
@@ -233,6 +233,74 @@ struct ProductionJobOverviewViewTests {
     #expect(
       ProductionJobOverviewColumnGroup.group(of: .logistics) == .costDetails
         && ProductionJobOverviewColumnGroup.group(of: .salesTax) == .costDetails)
+  }
+
+  // MARK: Start column and window width (owner decision 07.12.2026)
+
+  @Test
+  func theStartLeadsTheTableAndTheDateIsTitledEnd() {
+    #expect(ProductionJobOverviewLayout.allColumns.prefix(2) == [.start, .date])
+    #expect(ProductionJobOverviewColumnGroup.group(of: .start) == nil)
+    #expect(ProductionJobOverviewLayout.alignment(.start) == .leading)
+    #expect(ProductionJobOverviewView.defaultSort.column == .date)
+    #expect(ProductionJobOverviewView.defaultSort.direction == .descending)
+    #expect(AppLanguage.german.localized("Start") == "Start")
+    #expect(AppLanguage.german.localized("End") == "Ende")
+  }
+
+  @Test
+  func theColumnsFillAWiderTableAndKeepTheirMinimumInANarrowerOne() {
+    let columns = ProductionJobOverviewLayout.columns(
+      groups: ProductionJobOverviewColumnGroup.defaultGroups)
+    let minimum = ProductionJobOverviewLayout.minimumTableWidth(columns)
+    func total(_ widths: [ProductionJobOverviewColumn: CGFloat]) -> CGFloat {
+      columns.reduce(ProductionJobOverviewLayout.selection) {
+        $0 + (widths[$1] ?? 0) + DesignTokens.spacingSM
+      }
+    }
+    func isMinimum(_ widths: [ProductionJobOverviewColumn: CGFloat]) -> Bool {
+      columns.allSatisfy { widths[$0] == ProductionJobOverviewLayout.width($0) }
+    }
+    // Not measured yet, or narrower than the minimum: minimum widths, the
+    // table scrolls.
+    #expect(isMinimum(ProductionJobOverviewLayout.widths(columns, available: 0)))
+    #expect(isMinimum(ProductionJobOverviewLayout.widths(columns, available: minimum - 300)))
+    #expect(isMinimum(ProductionJobOverviewLayout.widths(columns, available: .infinity)))
+    // A little more room goes to the product only.
+    let little = ProductionJobOverviewLayout.widths(columns, available: minimum + 80)
+    #expect(little[.product] == ProductionJobOverviewLayout.width(.product) + 80)
+    #expect(columns.filter { $0 != .product }.allSatisfy {
+      little[$0] == ProductionJobOverviewLayout.width($0)
+    })
+    // Much more room: the product reaches its preferred width, every column
+    // grows, and the columns fill the table exactly.
+    let wide = ProductionJobOverviewLayout.widths(columns, available: minimum + 900.5)
+    #expect((wide[.product] ?? 0) >= ProductionJobOverviewLayout.productPreferredWidth)
+    #expect(columns.allSatisfy { (wide[$0] ?? 0) > ProductionJobOverviewLayout.width($0) })
+    #expect(columns.allSatisfy { (wide[$0] ?? 0) == (wide[$0] ?? 0).rounded() })
+    #expect(total(wide) == minimum + 900)
+  }
+
+  @Test
+  func wrappingRowsBreakBeforeTheItemThatDoesNotFit() {
+    func lines(_ widths: [CGFloat], max: CGFloat) -> [Range<Int>] {
+      WrappingRowLayout.lines(
+        sizes: widths.map { CGSize(width: $0, height: 20) }, maxWidth: max, spacing: 10
+      ).map(\.range)
+    }
+    #expect(lines([], max: 100).isEmpty)
+    #expect(lines([40, 40, 40], max: .infinity) == [0..<3])
+    // 40 + 10 + 40 = 90 fits 100, the third item does not.
+    #expect(lines([40, 40, 40], max: 100) == [0..<2, 2..<3])
+    #expect(lines([40, 40, 40], max: 90) == [0..<2, 2..<3])
+    // An item wider than the row gets a row of its own; at width 0 every
+    // item does, which keeps the minimum width at the widest item.
+    #expect(lines([40, 300, 40], max: 100) == [0..<1, 1..<2, 2..<3])
+    #expect(lines([40, 40], max: 0) == [0..<1, 1..<2])
+    let measured = WrappingRowLayout.lines(
+      sizes: [CGSize(width: 40, height: 20), CGSize(width: 40, height: 32)], maxWidth: 100,
+      spacing: 10)
+    #expect(measured == [WrappingRowLayout.Line(range: 0..<2, width: 90, height: 32)])
   }
 
   @Test

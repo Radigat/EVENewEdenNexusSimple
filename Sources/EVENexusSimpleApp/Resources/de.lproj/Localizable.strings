@@ -4191,7 +4191,7 @@
 "Show all columns" = "Alle Spalten anzeigen";
 "Compact columns (default)" = "Kompakte Spalten (Vorgabe)";
 "Columns" = "Spalten";
-"Shown column groups. Date, status, product, units, production cost, cost per unit, sale per unit, listed, sold, profits and usage are always shown." = "Angezeigte Spaltengruppen. Datum, Status, Produkt, Einheiten, Prod.-kosten, Kosten/Einheit, Verkauf/Einheit, Gelistet, Verkauft, Gewinne und Verwendung sind immer sichtbar.";
+"Shown column groups. Start, end, status, product, units, production cost, cost per unit, sale per unit, listed, sold, profits and usage are always shown." = "Angezeigte Spaltengruppen. Start, Ende, Status, Produkt, Einheiten, Prod.-kosten, Kosten/Einheit, Verkauf/Einheit, Gelistet, Verkauft, Gewinne und Verwendung sind immer sichtbar.";
 "Every job in this selection is completed." = "Alle Jobs dieser Auswahl sind abgeschlossen.";
 "Completed" = "Abgeschlossen";
 "%lld completed jobs" = "%lld abgeschlossene Jobs";
@@ -4210,6 +4210,9 @@
 "Market value of the material: %@" = "Marktwert des Materials: %@";
 "Copy without any public contract offer, counted with 0 ISK." = "Kopie ohne öffentliches Vertragsangebot, mit 0 ISK gezählt.";
 "Broker fee rate %@" = "Broker-Gebühr %@";
+"End" = "Ende";
+"Start of the job according to ESI." = "Start des Jobs laut ESI.";
+"Unknown: the stored job names no start." = "Unbekannt: Der gespeicherte Job nennt keinen Start.";
 "Completion of the job." = "Fertigstellung des Jobs.";
 "Expected end of the job; values are provisional (~)." = "Erwartetes Ende des Jobs; die Werte sind vorläufig (~).";
 "System not assigned" = "System nicht zugeordnet";

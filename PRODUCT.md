@@ -3313,8 +3313,11 @@ implementiert und automatisch geprüft, weder sichtgeprüft noch live. Die
 Überarbeitung vom 05.12.2026 (Logistik ab Produktionsstruktur, Allianzgebühr,
 echte Werte verkaufter Einheiten, Gruppe „Abgeschlossen“, Menü „Spalten“) ist
 implementiert und automatisch geprüft, nicht sichtgeprüft und nicht abgenommen.
+Spalte „Start“, Umbenennung „Datum“ → „Ende“, mitwachsende Spaltenbreiten und
+umbrechende Steuerzeilen (07.12.2026) sind implementiert und automatisch
+geprüft, nicht abgenommen.
 Entscheide in [DECISIONS.md](Documentation/Consolidation/DECISIONS.md) vom 03.,
-04. und 05.12.2026.
+04., 05. und 07.12.2026.
 
 - **Auswahl unter Produktion:** **ESI-Jobs** zeigt die Jobs, **Planer-Archiv**
   die früher im Planer erfassten Zeilen und **Statistik** die Auswertung der ausgelieferten Jobs.
@@ -3334,22 +3337,32 @@ Entscheide in [DECISIONS.md](Documentation/Consolidation/DECISIONS.md) vom 03.,
     sonst die Hub-Station, sonst nur der Anlagenname mit „System nicht
     zugeordnet“.
   - Laufende Jobs zeigen das erwartete Ende kursiv und ihre Werte mit „~“.
-  - Spalten: Datum, Status, Charakter, Produkt (mit Bestandsverlauf und
+  - **Start** zeigt den Start des Jobs laut ESI, **Ende** die Fertigstellung
+    oder bei laufenden Jobs das erwartete Ende. Nennt ein gespeicherter Job
+    keinen Start, steht „–“ (nie das Ende an seiner Stelle); beim Sortieren
+    steht er aufsteigend hinten, absteigend vorn. „Jobs ab“ und die
+    Verkaufszuordnung nehmen in diesem Fall weiter das Ende.
+  - Spalten: Start, Ende, Status, Charakter, Produkt (mit Bestandsverlauf und
     Hammer), Runs, ME, TE, System, Einheiten, Material, Install., Logistik,
     BPO/BPC, Steuer, Broker, Prod.-kosten, Verkauf ges., Kosten/Einheit,
     Min. +10 %, Verkauf/Einheit, Gelistet, Prog. Gewinn, Marge, Verkauft,
     Real Gewinn und Verwendung. Jede Spalte sortiert nach ihrem Wert; beim Öffnen gilt
-    Datum, neueste zuerst.
+    Ende, neueste zuerst.
+  - **Breite:** Die Tabelle füllt die Breite ihrer Tafel. Zusätzlicher Platz
+    geht zuerst an Produkt (bis 340 pt), der Rest an alle Spalten im
+    Verhältnis ihrer Mindestbreite. Ist das Fenster schmaler als die
+    Mindestbreiten, scrollt nur die Tabelle in ihrer Tafel waagerecht; Seite
+    und Tafeln bleiben im Fenster.
   - Menü **Spalten** (wie die Kategorien der Produktionsstatistik): Gruppen
     ein- und ausblenden. **Job** (Charakter, System), **Blaupause** (Runs,
     ME, TE), **Kostendetails** (Material, Install., Logistik, BPO/BPC, Steuer,
     Broker) und **Planwerte** (Verkauf ges., Min. +10 %, Marge). Immer
-    sichtbar sind Datum, Status, Produkt, Einheiten, Prod.-kosten,
+    sichtbar sind Start, Ende, Status, Produkt, Einheiten, Prod.-kosten,
     Kosten/Einheit, Verkauf/Einheit, Gelistet, Prog. Gewinn, Verkauft, Real
     Gewinn und Verwendung. Vorgabe „Kompakte Spalten“: Job und Planwerte; die
     Wahl bleibt über Neustarts gespeichert (`production-jobs.column-groups`).
     Logistik und Allianzgebühr sind nur mit eingeblendeten Kostendetails
-    bearbeitbar. Wird die sortierte Spalte ausgeblendet, gilt wieder Datum,
+    bearbeitbar. Wird die sortierte Spalte ausgeblendet, gilt wieder Ende,
     neueste zuerst.
   - **Abgeschlossen:** Ausgelieferte Jobs, deren Einheiten alle verkauft sind,
     und ausgelieferte Jobs mit Verwendung Weiterproduktion oder Verbrauch
@@ -3481,8 +3494,10 @@ Entscheide in [DECISIONS.md](Documentation/Consolidation/DECISIONS.md) vom 03.,
   zugleich (Fertigung, Reaktion, Erfindung, Kopieren). Dazu gibt es „Alle
   Kategorien zeigen“ und „Nur Fertigung und Reaktion“. Vorgabe sind alle; ohne
   gewählte Kategorie steht „Mindestens eine Kategorie wählen.“ statt der
-  Tabelle. Passt die Filterzeile nicht in die Fensterbreite, rücken „Jobs ab“
-  und „Startdatum zurücksetzen“ in eine zweite Zeile. Die Karten Produktionen, Einheiten, Prog. Gewinn und Real Gewinn
+  Tabelle. Die Filter, die Sammelaktionen über der Tabelle und die Zeilen der
+  nicht zugeordneten Verkäufe brechen in so viele Zeilen um, wie das Fenster
+  braucht; „Jobs ab“ und „Startdatum zurücksetzen“ bleiben dabei zusammen, so
+  zwingt keine Steuerung das Fenster breiter als den Bildschirm. Die Karten Produktionen, Einheiten, Prog. Gewinn und Real Gewinn
   zählen ausgelieferte Zeilen mit Verkaufsverwendung in Charakter, Zeitraum,
   Kategorie und Item-Filter, unabhängig von „Anzeigen“, mit „n ohne Wert“ und
   „+ n laufend“. Ohne einen bekannten Wert zeigt eine Karte „–“.

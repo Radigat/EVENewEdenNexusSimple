@@ -382,6 +382,9 @@ struct ProductionJobOverviewView: View {
   @State private var didTakeOverStoredSnapshots = false
   @State private var isRefreshing = false
   @State private var context: ProductionJobOverviewContext?
+  /// Measured width of each table; the columns fill it (owner decision
+  /// 07.12.2026). Unknown until the first layout pass.
+  @State private var tableWidths: [ProductionJobOverviewTablePart: CGFloat] = [:]
 
   struct CharacterOption: Identifiable, Hashable {
     let id: Int64
@@ -481,37 +484,34 @@ struct ProductionJobOverviewView: View {
 
   // MARK: Filters
 
-  /// One row while it fits; otherwise the start date moves to a second row,
-  /// so a long category title never cuts off a control.
+  /// The controls wrap into as many rows as the window needs (owner request
+  /// 07.12.2026), so no control forces the window wider than the screen.
   private var controls: some View {
-    ViewThatFits(in: .horizontal) {
-      HStack(spacing: DesignTokens.spacingMD) {
-        filterControls
-        startDateControls
-      }
-      VStack(alignment: .leading, spacing: DesignTokens.spacingSM) {
-        HStack(spacing: DesignTokens.spacingMD) { filterControls }
-        HStack(spacing: DesignTokens.spacingMD) { startDateControls }
-      }
+    WrappingRowLayout {
+      filterControls
+      startDateControls
     }
   }
 
   @ViewBuilder
   private var filterControls: some View {
     itemSearchField
-    Picker("Character", selection: $characterID) {
-      Text("All characters").tag(Int64?.none)
-      ForEach(characters) { character in
-        Text(verbatim: character.name).tag(Int64?.some(character.id))
+    HStack(spacing: DesignTokens.spacingSM) {
+      Picker("Character", selection: $characterID) {
+        Text("All characters").tag(Int64?.none)
+        ForEach(characters) { character in
+          Text(verbatim: character.name).tag(Int64?.some(character.id))
+        }
+      }
+      .fixedSize()
+      .accessibilityIdentifier("production-jobs.character")
+      // The picker owns the click, so the selected name gets its own copy
+      // target.
+      if let selected = characters.first(where: { $0.id == characterID }) {
+        EVEEntityText(value: selected.name, font: .callout, lineLimit: 1)
       }
     }
     .fixedSize()
-    .accessibilityIdentifier("production-jobs.character")
-    // The picker owns the click, so the selected name gets its own copy
-    // target.
-    if let selected = characters.first(where: { $0.id == characterID }) {
-      EVEEntityText(value: selected.name, font: .callout, lineLimit: 1)
-    }
     Picker("Period", selection: $period) {
       ForEach(ProductionStatisticsPeriod.allCases) { period in
         Text(verbatim: ProductionJobOverviewText.period(period)).tag(period)
@@ -531,29 +531,32 @@ struct ProductionJobOverviewView: View {
     .accessibilityIdentifier("production-jobs.filter")
   }
 
-  @ViewBuilder
+  /// The start date and its reset stay together when the controls wrap.
   private var startDateControls: some View {
-    DatePicker(
-      "Jobs from",
-      selection: Binding(
-        get: {
-          ProductionJobOverviewDates.localDate(forUTCDay: runtime.productionJobOverviewStartDate)
-        },
-        set: { date in
-          setStartDate(ProductionJobOverviewDates.utcDay(fromLocal: date))
-        }
-      ),
-      displayedComponents: .date
-    )
-    .fixedSize()
-    .help(
-      AppLocalization.text(
-        "Jobs started before this day stay stored but are not shown and take no sales.")
-    )
-    .accessibilityIdentifier("production-jobs.start-date")
-    Button("Default start") { setStartDate(nil) }
-      .disabled(runtime.productionJobOverviewStartDate == ProductionJobOverview.defaultStartDate)
+    HStack(spacing: DesignTokens.spacingMD) {
+      DatePicker(
+        "Jobs from",
+        selection: Binding(
+          get: {
+            ProductionJobOverviewDates.localDate(forUTCDay: runtime.productionJobOverviewStartDate)
+          },
+          set: { date in
+            setStartDate(ProductionJobOverviewDates.utcDay(fromLocal: date))
+          }
+        ),
+        displayedComponents: .date
+      )
       .fixedSize()
+      .help(
+        AppLocalization.text(
+          "Jobs started before this day stay stored but are not shown and take no sales.")
+      )
+      .accessibilityIdentifier("production-jobs.start-date")
+      Button("Default start") { setStartDate(nil) }
+        .disabled(runtime.productionJobOverviewStartDate == ProductionJobOverview.defaultStartDate)
+        .fixedSize()
+    }
+    .fixedSize()
   }
 
   /// Part of an item name; narrows the jobs, the unassigned sales and the
@@ -638,7 +641,7 @@ struct ProductionJobOverviewView: View {
     .fixedSize()
     .help(
       AppLocalization.text(
-        "Shown column groups. Date, status, product, units, production cost, cost per unit, sale per unit, listed, sold, profits and usage are always shown."
+        "Shown column groups. Start, end, status, product, units, production cost, cost per unit, sale per unit, listed, sold, profits and usage are always shown."
       ))
     .accessibilityIdentifier("production-jobs.columns")
   }
@@ -769,37 +772,50 @@ struct ProductionJobOverviewView: View {
     }
   }
 
+  /// Three blocks that wrap in a narrow window (owner request 07.12.2026):
+  /// sale, origin and actions. In a wide window they form one line with the
+  /// fixed widths, so the rows stay aligned.
   private func unassignedRow(_ sale: ProductionUnassignedSale) -> some View {
+    WrappingRowLayout(lineSpacing: DesignTokens.spacingXS) {
+      HStack(spacing: DesignTokens.spacingMD) {
+        Text(sale.date.formatted(date: .abbreviated, time: .shortened))
+          .frame(width: 130, alignment: .leading)
+        Group {
+          if let typeID = sale.typeID, let name = runtime.productionStatisticsNames[typeID] {
+            EVEItemText(value: name, typeID: typeID, font: .callout, lineLimit: 1, iconSize: 18)
+          } else if let issue = sale.issue {
+            Text(verbatim: ProductionJobOverviewText.issue(issue))
+              .foregroundStyle(DesignTokens.textSecondary)
+          } else {
+            Text("Unresolved item").foregroundStyle(DesignTokens.textSecondary)
+          }
+        }
+        .frame(width: 220, alignment: .leading)
+        Text(verbatim: amountText(sale))
+          .monospacedDigit()
+          .frame(width: 220, alignment: .leading)
+      }
+      HStack(spacing: DesignTokens.spacingMD) {
+        Text(verbatim: sourceText(sale))
+          .foregroundStyle(DesignTokens.textSecondary)
+          .frame(width: 200, alignment: .leading)
+        Group {
+          if let name = characterName(sale.reference.characterID) {
+            EVEEntityText(value: name, font: .callout, lineLimit: 1)
+          } else {
+            Text(verbatim: "–").foregroundStyle(DesignTokens.textSecondary)
+          }
+        }
+        .frame(width: 160, alignment: .leading)
+      }
+      unassignedActions(sale)
+    }
+    .appFont(.callout)
+  }
+
+  private func unassignedActions(_ sale: ProductionUnassignedSale) -> some View {
     let candidates = assignmentCandidates(for: sale)
     return HStack(spacing: DesignTokens.spacingMD) {
-      Text(sale.date.formatted(date: .abbreviated, time: .shortened))
-        .frame(width: 130, alignment: .leading)
-      Group {
-        if let typeID = sale.typeID, let name = runtime.productionStatisticsNames[typeID] {
-          EVEItemText(value: name, typeID: typeID, font: .callout, lineLimit: 1, iconSize: 18)
-        } else if let issue = sale.issue {
-          Text(verbatim: ProductionJobOverviewText.issue(issue))
-            .foregroundStyle(DesignTokens.textSecondary)
-        } else {
-          Text("Unresolved item").foregroundStyle(DesignTokens.textSecondary)
-        }
-      }
-      .frame(width: 220, alignment: .leading)
-      Text(verbatim: amountText(sale))
-        .monospacedDigit()
-        .frame(width: 220, alignment: .leading)
-      Text(verbatim: sourceText(sale))
-        .foregroundStyle(DesignTokens.textSecondary)
-        .frame(width: 200, alignment: .leading)
-      Group {
-        if let name = characterName(sale.reference.characterID) {
-          EVEEntityText(value: name, font: .callout, lineLimit: 1)
-        } else {
-          Text(verbatim: "–").foregroundStyle(DesignTokens.textSecondary)
-        }
-      }
-      .frame(width: 160, alignment: .leading)
-      Spacer()
       Button("Assign…") { assigningSaleID = sale.id }
         .disabled(candidates.isEmpty || isApplying)
         .help(
@@ -838,7 +854,7 @@ struct ProductionJobOverviewView: View {
           ))
       }
     }
-    .appFont(.callout)
+    .fixedSize()
   }
 
   /// The resolved name the row shows; `nil` for an unresolved item or a
@@ -934,14 +950,14 @@ struct ProductionJobOverviewView: View {
               )
               .foregroundStyle(DesignTokens.textSecondary)
             } else {
-              table(openRows, columns: columns, orderedIDs: orderedIDs)
+              table(openRows, part: .open, columns: columns, orderedIDs: orderedIDs)
             }
           }
         }
         if !completedRows.isEmpty {
           Panel(title: "Completed") {
             DisclosureGroup(isExpanded: $showsCompleted) {
-              table(completedRows, columns: columns, orderedIDs: orderedIDs)
+              table(completedRows, part: .completed, columns: columns, orderedIDs: orderedIDs)
                 .padding(.top, DesignTokens.spacingSM)
             } label: {
               Text(
@@ -970,20 +986,25 @@ struct ProductionJobOverviewView: View {
     openRows + (showsCompleted ? completedRows : [])
   }
 
+  /// The columns fill the measured width of the table; a narrower window
+  /// keeps the minimum widths and scrolls only the table sideways.
   private func table(
     _ rows: [ProductionJobOverviewRow],
+    part: ProductionJobOverviewTablePart,
     columns: [ProductionJobOverviewColumn],
     orderedIDs: [Int64]
   ) -> some View {
-    ScrollView(.horizontal) {
+    let widths = ProductionJobOverviewLayout.widths(columns, available: tableWidths[part] ?? 0)
+    return ScrollView(.horizontal) {
       VStack(alignment: .leading, spacing: 0) {
-        tableHeader(rows.map(\.jobID), columns: columns)
+        tableHeader(rows.map(\.jobID), columns: columns, widths: widths)
         Divider()
         LazyVStack(alignment: .leading, spacing: 0) {
           ForEach(rows) { row in
             ProductionJobOverviewRowView(
               row: row,
               columns: columns,
+              widths: widths,
               isSelected: selection.contains(row.jobID),
               isApplying: isApplying,
               selection: selectionBinding(row.jobID, orderedIDs: orderedIDs),
@@ -1014,11 +1035,15 @@ struct ProductionJobOverviewView: View {
         }
       }
     }
+    .onGeometryChange(for: CGFloat.self) { $0.size.width.rounded(.down) } action: {
+      tableWidths[part] = $0
+    }
   }
 
   /// Header of one table; its checkbox selects the rows of this table.
   private func tableHeader(
-    _ rowIDs: [Int64], columns: [ProductionJobOverviewColumn]
+    _ rowIDs: [Int64], columns: [ProductionJobOverviewColumn],
+    widths: [ProductionJobOverviewColumn: CGFloat]
   ) -> some View {
     HStack(spacing: DesignTokens.spacingSM) {
       selectAllToggle(rowIDs)
@@ -1032,7 +1057,7 @@ struct ProductionJobOverviewView: View {
           defaultDirection: ProductionJobOverviewLayout.isTextual(column) ? .ascending : .descending,
           alignment: alignment
         )
-        .frame(width: ProductionJobOverviewLayout.width(column), alignment: alignment)
+        .frame(width: widths[column] ?? ProductionJobOverviewLayout.width(column), alignment: alignment)
       }
     }
     .appFont(.caption.weight(.semibold))
@@ -1080,7 +1105,9 @@ struct ProductionJobOverviewView: View {
   private func selectionBar(_ orderedIDs: [Int64]) -> some View {
     let selected = selectedVisibleIDs(orderedIDs)
     let isDisabled = selected.isEmpty || isApplying
-    return HStack(spacing: DesignTokens.spacingSM) {
+    // Wraps in a narrow window (owner request 07.12.2026); the usage
+    // buttons stay together behind their label.
+    return WrappingRowLayout(spacing: DesignTokens.spacingSM) {
       Group {
         if selected.isEmpty {
           Text("Select rows with the checkboxes; Shift-click selects a range.")
@@ -1091,44 +1118,50 @@ struct ProductionJobOverviewView: View {
         }
       }
       .appFont(.callout)
-      Text("Set usage:")
-        .appFont(.callout)
-        .foregroundStyle(DesignTokens.textSecondary)
-      Button(ProductionJobOverviewText.usage(.furtherProduction)) {
-        applyUsage(.furtherProduction, to: selected)
-      }
-      .disabled(isDisabled)
-      .accessibilityIdentifier("production-jobs.bulk.further-production")
-      Button(ProductionJobOverviewText.usage(.consumption)) {
-        applyUsage(.consumption, to: selected)
-      }
-      .disabled(isDisabled)
-      .accessibilityIdentifier("production-jobs.bulk.consumption")
-      Menu(AppLocalization.text("Sale at…")) {
-        ForEach(OpportunityHubRole.allCases, id: \.self) { role in
-          Button(ProductionJobOverviewText.usage(.sale(.hub(role)))) {
-            applyUsage(.sale(.hub(role)), to: selected)
+      HStack(spacing: DesignTokens.spacingSM) {
+        Text("Set usage:")
+          .appFont(.callout)
+          .foregroundStyle(DesignTokens.textSecondary)
+        Button(ProductionJobOverviewText.usage(.furtherProduction)) {
+          applyUsage(.furtherProduction, to: selected)
+        }
+        .disabled(isDisabled)
+        .accessibilityIdentifier("production-jobs.bulk.further-production")
+        Button(ProductionJobOverviewText.usage(.consumption)) {
+          applyUsage(.consumption, to: selected)
+        }
+        .disabled(isDisabled)
+        .accessibilityIdentifier("production-jobs.bulk.consumption")
+        Menu(AppLocalization.text("Sale at…")) {
+          ForEach(OpportunityHubRole.allCases, id: \.self) { role in
+            Button(ProductionJobOverviewText.usage(.sale(.hub(role)))) {
+              applyUsage(.sale(.hub(role)), to: selected)
+            }
+          }
+          Button(ProductionJobOverviewText.usage(.sale(.alliance))) {
+            applyUsage(.sale(.alliance), to: selected)
           }
         }
-        Button(ProductionJobOverviewText.usage(.sale(.alliance))) {
-          applyUsage(.sale(.alliance), to: selected)
+        .fixedSize()
+        .disabled(isDisabled)
+        .accessibilityIdentifier("production-jobs.bulk.sale")
+        Button(ProductionJobOverviewText.usage(.unassigned)) {
+          applyUsage(.unassigned, to: selected)
         }
+        .disabled(isDisabled)
       }
       .fixedSize()
-      .disabled(isDisabled)
-      .accessibilityIdentifier("production-jobs.bulk.sale")
-      Button(ProductionJobOverviewText.usage(.unassigned)) {
-        applyUsage(.unassigned, to: selected)
+      HStack(spacing: DesignTokens.spacingSM) {
+        Button("Restore suggestion") { applyUsage(nil, to: selected) }
+          .disabled(isDisabled)
+          .help(
+            AppLocalization.text(
+              "Deletes the manual usage; the row follows the suggestion again (further production when a later own job or an active plan uses the product)."
+            ))
+        Button("Clear selection") { clearSelection() }
+          .disabled(selected.isEmpty || isApplying)
       }
-      .disabled(isDisabled)
-      Button("Restore suggestion") { applyUsage(nil, to: selected) }
-        .disabled(isDisabled)
-        .help(
-          AppLocalization.text(
-            "Deletes the manual usage; the row follows the suggestion again (further production when a later own job or an active plan uses the product)."
-          ))
-      Button("Clear selection") { clearSelection() }
-        .disabled(selected.isEmpty || isApplying)
+      .fixedSize()
       if isApplying {
         ProgressView().controlSize(.small)
       } else if let message {
@@ -1327,6 +1360,86 @@ struct ProductionJobOverviewView: View {
 
 // MARK: - Layout
 
+/// The two tables of the view; each fills its own measured width.
+enum ProductionJobOverviewTablePart: Hashable {
+  case open
+  case completed
+}
+
+/// Items in rows that wrap like words (owner request 07.12.2026): each item
+/// at its ideal width, a new row when the next one does not fit. An item
+/// wider than the row gets the row width (a text wraps). The narrowest
+/// layout is one item per row, so a control row never forces the window
+/// wider than the screen.
+struct WrappingRowLayout: Layout {
+  var spacing: CGFloat = DesignTokens.spacingMD
+  var lineSpacing: CGFloat = DesignTokens.spacingSM
+
+  /// One row of items: their index range, the used width and the height.
+  struct Line: Equatable {
+    var range: Range<Int>
+    var width: CGFloat
+    var height: CGFloat
+  }
+
+  /// Breaks items of the given sizes into rows no wider than `maxWidth`,
+  /// except a row holding a single wider item.
+  static func lines(sizes: [CGSize], maxWidth: CGFloat, spacing: CGFloat) -> [Line] {
+    var lines: [Line] = []
+    var current: Line?
+    for (index, size) in sizes.enumerated() {
+      if var line = current, line.width + spacing + size.width <= maxWidth {
+        line.range = line.range.lowerBound..<(index + 1)
+        line.width += spacing + size.width
+        line.height = max(line.height, size.height)
+        current = line
+      } else {
+        if let line = current { lines.append(line) }
+        current = Line(range: index..<(index + 1), width: size.width, height: size.height)
+      }
+    }
+    if let line = current { lines.append(line) }
+    return lines
+  }
+
+  /// Ideal size of every item; an item wider than the row is measured at the
+  /// row width.
+  private func sizes(_ subviews: Subviews, maxWidth: CGFloat) -> [CGSize] {
+    subviews.map { subview in
+      let ideal = subview.sizeThatFits(.unspecified)
+      guard ideal.width > maxWidth, maxWidth.isFinite else { return ideal }
+      return subview.sizeThatFits(ProposedViewSize(width: maxWidth, height: nil))
+    }
+  }
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    let maxWidth = max(proposal.width ?? .infinity, 0)
+    let lines = Self.lines(
+      sizes: sizes(subviews, maxWidth: maxWidth), maxWidth: maxWidth, spacing: spacing)
+    let height = lines.reduce(0) { $0 + $1.height } + lineSpacing * CGFloat(max(lines.count - 1, 0))
+    return CGSize(width: lines.map(\.width).max() ?? 0, height: height)
+  }
+
+  func placeSubviews(
+    in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()
+  ) {
+    let sizes = sizes(subviews, maxWidth: bounds.width)
+    var y = bounds.minY
+    for line in Self.lines(sizes: sizes, maxWidth: bounds.width, spacing: spacing) {
+      var x = bounds.minX
+      for index in line.range {
+        let size = sizes[index]
+        subviews[index].place(
+          at: CGPoint(x: x, y: y + (line.height - size.height) / 2),
+          anchor: .topLeading,
+          proposal: ProposedViewSize(size))
+        x += size.width + spacing
+      }
+      y += line.height + lineSpacing
+    }
+  }
+}
+
 /// Column groups of the menu „Spalten“ (owner decision 05.12.2026); every
 /// other column is always shown. The choice is kept across launches.
 enum ProductionJobOverviewColumnGroup: String, CaseIterable, Identifiable {
@@ -1393,11 +1506,15 @@ enum ProductionJobOverviewLayout {
     }
   }
 
-  /// Narrower than at first (owner request 05.12.2026): the compact default
-  /// fits next to the sidebar on a wide screen.
+  /// Product width the extra space fills first: long names such as
+  /// „Capital Construction Parts Blueprint“ stay whole.
+  static let productPreferredWidth: CGFloat = 340
+
+  /// Minimum width of a column, narrower than at first (owner request
+  /// 05.12.2026). A wider table gets more, see `widths(_:available:)`.
   static func width(_ column: ProductionJobOverviewColumn) -> CGFloat {
     switch column {
-    case .date: 104
+    case .start, .date: 104
     case .status: 80
     case .character: 116
     case .product: 196
@@ -1414,9 +1531,44 @@ enum ProductionJobOverviewLayout {
     }
   }
 
+  /// Width of the checkbox, the columns and the gaps between them at the
+  /// minimum widths.
+  static func minimumTableWidth(_ columns: [ProductionJobOverviewColumn]) -> CGFloat {
+    columns.reduce(selection) { $0 + width($1) + DesignTokens.spacingSM }
+  }
+
+  /// Shown widths that fill the table (owner decision 07.12.2026): below the
+  /// minimum table width every column keeps its minimum and the table
+  /// scrolls. Above it the product grows first up to
+  /// `productPreferredWidth`, then every column in proportion to its minimum.
+  /// Whole points; the rounding rest goes to the product, so the columns
+  /// never exceed the available width.
+  static func widths(
+    _ columns: [ProductionJobOverviewColumn], available: CGFloat
+  ) -> [ProductionJobOverviewColumn: CGFloat] {
+    var widths = Dictionary(columns.map { ($0, width($0)) }, uniquingKeysWith: { first, _ in first })
+    var extra = available.isFinite ? available - minimumTableWidth(columns) : 0
+    guard extra >= 1 else { return widths }
+    if let product = widths[.product] {
+      let growth = min(extra, max(productPreferredWidth - product, 0))
+      widths[.product] = product + growth
+      extra -= growth
+    }
+    let base = columns.reduce(0) { $0 + width($1) }
+    if extra >= 1, base > 0 {
+      for column in columns {
+        widths[column, default: 0] += (extra * width(column) / base).rounded(.down)
+      }
+    }
+    let used = columns.reduce(selection) { $0 + (widths[$1] ?? 0) + DesignTokens.spacingSM }
+    let rest = (available - used).rounded(.down)
+    if rest > 0, let product = widths[.product] { widths[.product] = product + rest }
+    return widths
+  }
+
   static func alignment(_ column: ProductionJobOverviewColumn) -> Alignment {
     switch column {
-    case .date, .status, .character, .product, .system, .usage: .leading
+    case .start, .date, .status, .character, .product, .system, .usage: .leading
     default: .trailing
     }
   }
@@ -1430,7 +1582,8 @@ enum ProductionJobOverviewLayout {
 
   static func title(_ column: ProductionJobOverviewColumn) -> LocalizedStringKey {
     switch column {
-    case .date: "Date"
+    case .start: "Start"
+    case .date: "End"
     case .status: "Status"
     case .character: "Character"
     case .product: "Product"
@@ -1468,6 +1621,8 @@ struct ProductionJobOverviewRowView: View {
   let row: ProductionJobOverviewRow
   /// Shown columns in table order.
   let columns: [ProductionJobOverviewColumn]
+  /// Shown widths of the table; a missing column keeps its minimum.
+  let widths: [ProductionJobOverviewColumn: CGFloat]
   let isSelected: Bool
   let isApplying: Bool
   @Binding var selection: Bool
@@ -1533,6 +1688,7 @@ struct ProductionJobOverviewRowView: View {
   @ViewBuilder
   private func columnCell(_ column: ProductionJobOverviewColumn) -> some View {
     switch column {
+    case .start: startCell
     case .date: dateCell
     case .status:
       cell(.status) { Text(verbatim: ProductionJobOverviewText.status(row.status)) }
@@ -1636,9 +1792,28 @@ struct ProductionJobOverviewRowView: View {
     content()
       .lineLimit(1)
       .monospacedDigit()
-      .frame(
-        width: ProductionJobOverviewLayout.width(column),
-        alignment: ProductionJobOverviewLayout.alignment(column))
+      .frame(width: width(column), alignment: ProductionJobOverviewLayout.alignment(column))
+  }
+
+  private func width(_ column: ProductionJobOverviewColumn) -> CGFloat {
+    widths[column] ?? ProductionJobOverviewLayout.width(column)
+  }
+
+  /// The start ESI reported; a stored job without one shows „–“, never the
+  /// end date in its place. Like the end it wraps instead of cutting the
+  /// time off.
+  private var startCell: some View {
+    Group {
+      if let start = row.recordedStartDate {
+        Text(start.formatted(date: .abbreviated, time: .shortened))
+          .help(AppLocalization.text("Start of the job according to ESI."))
+      } else {
+        Text(verbatim: "–")
+          .foregroundStyle(DesignTokens.textSecondary)
+          .help(AppLocalization.text("Unknown: the stored job names no start."))
+      }
+    }
+    .frame(width: width(.start), alignment: .leading)
   }
 
   private var dateCell: some View {
@@ -1649,7 +1824,7 @@ struct ProductionJobOverviewRowView: View {
           ? AppLocalization.text("Completion of the job.")
           : AppLocalization.text("Expected end of the job; values are provisional (~).")
       )
-      .frame(width: ProductionJobOverviewLayout.width(.date), alignment: .leading)
+      .frame(width: width(.date), alignment: .leading)
   }
 
   @ViewBuilder
