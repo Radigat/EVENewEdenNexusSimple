@@ -11386,3 +11386,11 @@ Lokal mit Swift 6.4.2 bestanden das Hauptpaket, das separate EVEStaticDataKit un
   - `git diff --check` fehlerfrei, `plutil -lint` beider Sprachdateien ok. Keine Planer-Quelle geändert.
 - **Nicht geprüft:** Verhalten mit echten Daten in der App, also eine reale Übergabe zwischen zwei Charakteren samt automatischer Nachbewertung; Sichtprüfung der neuen Hinweise und des Rings.
 - **Offen:** Eigentümerabnahme der Festlegungen im DECISIONS-Eintrag; Commit nur auf Auftrag.
+
+## 07.12.2026 – Sicherheit: Refresh Tokens nur im Data-Protection-Schlüsselbund
+
+- **Auftrag:** Den Befund schließen, nach dem der Missing-Entitlement-Fallback einen frisch ausgegebenen oder erneuerten Refresh Token in einen vorher angelegten Legacy-Schlüsselbund-Eintrag schreiben konnte.
+- **Umsetzung:** `KeychainRefreshTokenStore.save` schreibt nur noch in den app-eigenen Data-Protection-Schlüsselbund und gibt `errSecMissingEntitlement` unverändert als Fehler weiter. Auch Lesen schlägt ohne diese Berechtigung geschlossen fehl.
+- **Legacy-Übernahme:** Ein vorhandener Legacy-Token wird nur nach einem erfolgreichen geschützten Leseversuch als neuer Data-Protection-Eintrag angelegt. Der Legacy-Eintrag wird erst danach gelöscht; die Übernahme aktualisiert keinen bereits vorhandenen geschützten Eintrag.
+- **Statische Prüfung:** Neue Regressionstests beschreiben den fehlgeschlagenen Schreib- und Lesepfad ohne Legacy-Zugriff sowie die erfolgreiche einmalige Übernahme in einen neu angelegten geschützten Eintrag. Aufrufer, Fehlermeldungspfad und Dokumentation wurden gegen das neue Fail-closed-Verhalten abgeglichen.
+- **Stand:** Implementiert und statisch geprüft; Live- und Eigentümerabnahme bleiben offen.

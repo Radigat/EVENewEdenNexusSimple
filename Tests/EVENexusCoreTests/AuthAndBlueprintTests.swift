@@ -311,38 +311,56 @@ struct AuthAndBlueprintTests {
   }
 
   @Test
-  func legacyKeychainDuplicateFromPriorAdHocBuildIsReplaced() throws {
+  func missingEntitlementNeverWritesFreshTokenToLegacyKeychain() {
     let client = ScriptedKeychainSecItemClient(
-      updateStatuses: [errSecMissingEntitlement, errSecItemNotFound],
-      addStatuses: [errSecDuplicateItem, errSecSuccess],
-      deleteStatuses: [errSecSuccess]
-    )
-    let store = KeychainRefreshTokenStore(client: client)
-
-    try store.save("fresh-refresh-token", characterID: 42)
-
-    #expect(client.addCount == 2)
-    #expect(client.deletedAccounts == ["42"])
-  }
-
-  @Test
-  func legacyKeychainFailureDoesNotDeleteAnythingUnlessItIsADuplicate() {
-    let client = ScriptedKeychainSecItemClient(
-      updateStatuses: [errSecMissingEntitlement, errSecItemNotFound],
-      addStatuses: [errSecAuthFailed],
+      updateStatuses: [errSecMissingEntitlement],
+      addStatuses: [],
       deleteStatuses: []
     )
     let store = KeychainRefreshTokenStore(client: client)
 
-    #expect(
-      throws: AuthError.keychainFallback(
-        protected: errSecMissingEntitlement,
-        legacy: errSecAuthFailed
-      )
-    ) {
+    #expect(throws: AuthError.keychain(errSecMissingEntitlement)) {
       try store.save("fresh-refresh-token", characterID: 42)
     }
+    #expect(client.updateUsesDataProtectionKeychain == [true])
+    #expect(client.addCount == 0)
     #expect(client.deletedAccounts.isEmpty)
+  }
+
+  @Test
+  func missingEntitlementNeverReadsLegacyKeychain() {
+    let client = ScriptedKeychainSecItemClient(
+      updateStatuses: [], addStatuses: [], deleteStatuses: [],
+      copyResults: [(errSecMissingEntitlement, nil)]
+    )
+    let store = KeychainRefreshTokenStore(client: client)
+
+    #expect(throws: AuthError.keychain(errSecMissingEntitlement)) {
+      _ = try store.load(characterID: 42)
+    }
+    #expect(client.copyUsesDataProtectionKeychain == [true])
+  }
+
+  @Test
+  func legacyTokenMigratesOnlyIntoProtectedKeychain() throws {
+    let token = "legacy-refresh-token"
+    let client = ScriptedKeychainSecItemClient(
+      updateStatuses: [],
+      addStatuses: [errSecSuccess],
+      deleteStatuses: [errSecSuccess],
+      copyResults: [
+        (errSecItemNotFound, nil),
+        (errSecSuccess, Data(token.utf8)),
+      ]
+    )
+    let store = KeychainRefreshTokenStore(client: client)
+
+    #expect(try store.load(characterID: 42) == token)
+    #expect(client.copyUsesDataProtectionKeychain == [true, false])
+    #expect(client.updateUsesDataProtectionKeychain.isEmpty)
+    #expect(client.addUsesDataProtectionKeychain == [true])
+    #expect(client.deleteUsesDataProtectionKeychain == [false])
+    #expect(client.deletedAccounts == ["42"])
   }
 
   @Test
@@ -1198,18 +1216,25 @@ private final class ScriptedKeychainSecItemClient:
   private var updateStatuses: [OSStatus]
   private var addStatuses: [OSStatus]
   private var deleteStatuses: [OSStatus]
+  private var copyResults: [(OSStatus, Data?)]
   private var recordedAddCount = 0
   private var recordedDeletedAccounts: [String] = []
   private var recordedServices: [String] = []
+  private var recordedUpdateUsesDataProtectionKeychain: [Bool] = []
+  private var recordedAddUsesDataProtectionKeychain: [Bool] = []
+  private var recordedCopyUsesDataProtectionKeychain: [Bool] = []
+  private var recordedDeleteUsesDataProtectionKeychain: [Bool] = []
 
   init(
     updateStatuses: [OSStatus],
     addStatuses: [OSStatus],
-    deleteStatuses: [OSStatus]
+    deleteStatuses: [OSStatus],
+    copyResults: [(OSStatus, Data?)] = []
   ) {
     self.updateStatuses = updateStatuses
     self.addStatuses = addStatuses
     self.deleteStatuses = deleteStatuses
+    self.copyResults = copyResults
   }
 
   var accessedServices: [String] {
@@ -1230,6 +1255,30 @@ private final class ScriptedKeychainSecItemClient:
     return recordedDeletedAccounts
   }
 
+  var updateUsesDataProtectionKeychain: [Bool] {
+    lock.lock()
+    defer { lock.unlock() }
+    return recordedUpdateUsesDataProtectionKeychain
+  }
+
+  var addUsesDataProtectionKeychain: [Bool] {
+    lock.lock()
+    defer { lock.unlock() }
+    return recordedAddUsesDataProtectionKeychain
+  }
+
+  var copyUsesDataProtectionKeychain: [Bool] {
+    lock.lock()
+    defer { lock.unlock() }
+    return recordedCopyUsesDataProtectionKeychain
+  }
+
+  var deleteUsesDataProtectionKeychain: [Bool] {
+    lock.lock()
+    defer { lock.unlock() }
+    return recordedDeleteUsesDataProtectionKeychain
+  }
+
   func update(
     query: [String: Any],
     attributes: [String: Any]
@@ -1237,6 +1286,9 @@ private final class ScriptedKeychainSecItemClient:
     lock.lock()
     defer { lock.unlock() }
     recordedServices.append(query[kSecAttrService as String] as? String ?? "")
+    recordedUpdateUsesDataProtectionKeychain.append(
+      query[kSecUseDataProtectionKeychain as String] as? Bool == true
+    )
     return updateStatuses.removeFirst()
   }
 
@@ -1244,6 +1296,9 @@ private final class ScriptedKeychainSecItemClient:
     lock.lock()
     defer { lock.unlock() }
     recordedServices.append(attributes[kSecAttrService as String] as? String ?? "")
+    recordedAddUsesDataProtectionKeychain.append(
+      attributes[kSecUseDataProtectionKeychain as String] as? Bool == true
+    )
     recordedAddCount += 1
     return addStatuses.removeFirst()
   }
@@ -1252,13 +1307,22 @@ private final class ScriptedKeychainSecItemClient:
     lock.lock()
     defer { lock.unlock() }
     recordedServices.append(query[kSecAttrService as String] as? String ?? "")
-    return (errSecItemNotFound, nil)
+    recordedCopyUsesDataProtectionKeychain.append(
+      query[kSecUseDataProtectionKeychain as String] as? Bool == true
+    )
+    if copyResults.isEmpty {
+      return (errSecItemNotFound, nil)
+    }
+    return copyResults.removeFirst()
   }
 
   func delete(query: [String: Any]) -> OSStatus {
     lock.lock()
     defer { lock.unlock() }
     recordedServices.append(query[kSecAttrService as String] as? String ?? "")
+    recordedDeleteUsesDataProtectionKeychain.append(
+      query[kSecUseDataProtectionKeychain as String] as? Bool == true
+    )
     recordedDeletedAccounts.append(
       query[kSecAttrAccount as String] as? String ?? ""
     )

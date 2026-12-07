@@ -4216,6 +4216,12 @@ Der ausführliche Produktionsvertrag steht in
 
 - Refresh Tokens liegen ausschließlich im macOS-Schlüsselbund. Ein Client
   Secret wird nicht verwendet.
+- Neue und erneuerte Refresh Tokens werden ausschließlich im app-eigenen
+  Data-Protection-Schlüsselbund mit `AfterFirstUnlockThisDeviceOnly` gespeichert.
+  Fehlt die erforderliche Signaturberechtigung, schlagen Lesen und Schreiben
+  geschlossen fehl. Ein vorhandener Legacy-Eintrag wird nur einmal in einen neu
+  angelegten geschützten Eintrag übernommen und erst nach erfolgreicher
+  Übernahme gelöscht; neue Tokens werden nie in den Legacy-Pfad geschrieben.
 - Je Charakter läuft höchstens eine Token-Erneuerung gleichzeitig. Weitere
   Abrufe warten auf deren Ergebnis, statt den Token ein zweites Mal zu
   erneuern. So kann ein paralleler Abgleich keine scheinbar fehlende

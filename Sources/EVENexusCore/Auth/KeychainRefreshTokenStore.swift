@@ -69,20 +69,7 @@ public struct KeychainRefreshTokenStore: RefreshTokenStoring, Sendable {
   }
 
   public func save(_ token: String, characterID: Int64) throws {
-    do {
-      try saveProtected(token, characterID: characterID)
-    } catch AuthError.keychain(let status)
-      where status == errSecMissingEntitlement
-    {
-      do {
-        try saveLegacy(token, characterID: characterID)
-      } catch AuthError.keychain(let legacyStatus) {
-        throw AuthError.keychainFallback(
-          protected: status,
-          legacy: legacyStatus
-        )
-      }
-    }
+    try saveProtected(token, characterID: characterID)
   }
 
   private func saveProtected(_ token: String, characterID: Int64) throws {
@@ -93,62 +80,28 @@ public struct KeychainRefreshTokenStore: RefreshTokenStoring, Sendable {
       attributes: [kSecValueData as String: data]
     )
     if update == errSecItemNotFound {
-      var addition = base
-      addition[kSecValueData as String] = data
-      addition[kSecAttrAccessible as String] =
-        kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-      let status = client.add(attributes: addition)
-      guard status == errSecSuccess else {
-        throw AuthError.keychain(status)
-      }
+      try addProtected(token, characterID: characterID)
     } else if update != errSecSuccess {
       throw AuthError.keychain(update)
     }
   }
 
-  private func saveLegacy(_ token: String, characterID: Int64) throws {
-    let base = legacyBase(characterID: characterID)
-    let data = Data(token.utf8)
-    let update = client.update(
-      query: base,
-      attributes: [kSecValueData as String: data]
-    )
-    if update == errSecItemNotFound {
-      var addition = base
-      addition[kSecValueData as String] = data
-      var status = client.add(attributes: addition)
-      if status == errSecDuplicateItem {
-        // An earlier ad-hoc build can leave a legacy item that this build is
-        // not allowed to read or update, while the keychain still considers
-        // its service/account pair a duplicate. Reaching this branch means
-        // EVE SSO already issued a fresh replacement token. Delete only that
-        // exact inaccessible item and retry the secure add once.
-        let deletion = client.delete(query: base)
-        guard deletion == errSecSuccess || deletion == errSecItemNotFound
-        else {
-          throw AuthError.keychain(deletion)
-        }
-        status = client.add(attributes: addition)
-      }
-      guard status == errSecSuccess else {
-        throw AuthError.keychain(status)
-      }
-    } else if update != errSecSuccess {
-      throw AuthError.keychain(update)
+  private func addProtected(_ token: String, characterID: Int64) throws {
+    var addition = protectedBase(characterID: characterID)
+    addition[kSecValueData as String] = Data(token.utf8)
+    addition[kSecAttrAccessible as String] =
+      kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+    let status = client.add(attributes: addition)
+    guard status == errSecSuccess else {
+      throw AuthError.keychain(status)
     }
   }
 
   public func load(characterID: Int64) throws -> String? {
-    do {
-      if let token = try load(
-        query: protectedBase(characterID: characterID)
-      ) {
-        return token
-      }
-    } catch AuthError.keychain(let status)
-      where status == errSecMissingEntitlement
-    {
-      return try load(query: legacyBase(characterID: characterID))
+    if let token = try load(
+      query: protectedBase(characterID: characterID)
+    ) {
+      return token
     }
 
     // Releases before the data-protection migration used the legacy
@@ -157,7 +110,7 @@ public struct KeychainRefreshTokenStore: RefreshTokenStoring, Sendable {
     // app-scoped data-protection keychain.
     let legacy = legacyBase(characterID: characterID)
     guard let token = try load(query: legacy) else { return nil }
-    try save(token, characterID: characterID)
+    try addProtected(token, characterID: characterID)
     let deletion = client.delete(query: legacy)
     guard deletion == errSecSuccess || deletion == errSecItemNotFound else {
       throw AuthError.keychain(deletion)
