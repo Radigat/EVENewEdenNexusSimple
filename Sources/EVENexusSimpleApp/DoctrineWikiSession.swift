@@ -198,6 +198,7 @@ struct DoctrineWikiLoginSheet: View {
   @State private var isSignedIn = false
   @State private var isLoading = true
   @State private var pageTitle = ""
+  @State private var currentOrigin: String?
 
   var body: some View {
     VStack(alignment: .leading, spacing: DesignTokens.spacingSM) {
@@ -220,12 +221,26 @@ struct DoctrineWikiLoginSheet: View {
       )
       .appFont(.caption)
       .foregroundStyle(DesignTokens.textSecondary)
+      Label {
+        Text(
+          AppLocalization.format(
+            "Current page: %@",
+            currentOrigin ?? "https://\(DoctrineWikiSession.shared.configuration.host)"
+          )
+        )
+      } icon: {
+        Image(systemName: "lock.shield.fill")
+      }
+      .appFont(.caption)
+      .foregroundStyle(DesignTokens.textSecondary)
       DoctrineWikiWebView(
         url: DoctrineWikiSession.shared.configuration.loginURL,
         dataStore: DoctrineWikiSession.shared.dataStore,
         signInCheck: .dokuWiki(host: DoctrineWikiSession.shared.configuration.host),
         isSignedIn: $isSignedIn,
-        isLoading: $isLoading
+        isLoading: $isLoading,
+        currentOrigin: $currentOrigin,
+        onPolicyViolation: {}
       )
       .frame(minWidth: 720, minHeight: 560)
       .clipShape(RoundedRectangle(cornerRadius: 6))
@@ -244,19 +259,89 @@ enum DoctrineSignInCheck {
   case dokuWiki(host: String)
   /// Allumis shows member pages under `/user` only with a session.
   case allumis(AllumisConfiguration)
+
+  /// Only these HTTPS authentication origins may retain the app's trusted
+  /// sign-in chrome. Everything else leaves the embedded authentication view
+  /// or is refused.
+  func navigationDisposition(for url: URL?) -> DoctrineWebNavigationDisposition {
+    guard let url else { return .cancel }
+
+    if isAllowedHTTPS(url) {
+      return .allow
+    }
+    if case .allumis(let configuration) = self,
+      let secure = configuration.secureReplacement(for: url),
+      isAllowedHTTPS(secure)
+    {
+      return .replace(with: secure)
+    }
+    if url.scheme?.lowercased() == "https", url.port == nil || url.port == 443,
+      normalizedHost(of: url) != nil
+    {
+      return .openExternally(url)
+    }
+    return .cancel
+  }
+
+  func displayedOrigin(for url: URL?) -> String? {
+    guard let url, isAllowedHTTPS(url), let host = normalizedHost(of: url) else { return nil }
+    return "https://\(host)"
+  }
+
+  private func isAllowedHTTPS(_ url: URL) -> Bool {
+    guard url.scheme?.lowercased() == "https", url.port == nil || url.port == 443,
+      let host = normalizedHost(of: url)
+    else { return false }
+
+    if host == "login.eveonline.com" {
+      return true
+    }
+    switch self {
+    case .dokuWiki(let wikiHost):
+      let expectedWikiHost = wikiHost.lowercased()
+      let braveDomain = "bravecollective.com"
+      guard host != expectedWikiHost else { return true }
+      guard expectedWikiHost == braveDomain || expectedWikiHost.hasSuffix(".\(braveDomain)")
+      else { return false }
+      return host == braveDomain || host.hasSuffix(".\(braveDomain)")
+    case .allumis(let configuration):
+      return configuration.webHosts.contains(host)
+    }
+  }
+
+  private func normalizedHost(of url: URL) -> String? {
+    guard let host = url.host?.lowercased(), !host.isEmpty else { return nil }
+    return host.last == "." ? String(host.dropLast()) : host
+  }
 }
 
-/// WKWebView of a session store. Links that open a new window load in the
-/// same view, so the SSO redirects stay inside the sheet.
+enum DoctrineWebNavigationDisposition: Equatable {
+  case allow
+  case replace(with: URL)
+  case openExternally(URL)
+  case cancel
+}
+
+/// WKWebView of a session store. Required SSO origins remain in the sheet;
+/// other HTTPS origins open in the system browser and cannot inherit its
+/// trusted sign-in chrome.
 struct DoctrineWikiWebView: NSViewRepresentable {
   let url: URL
   let dataStore: WKWebsiteDataStore
   let signInCheck: DoctrineSignInCheck
   @Binding var isSignedIn: Bool
   @Binding var isLoading: Bool
+  @Binding var currentOrigin: String?
+  let onPolicyViolation: () -> Void
 
   func makeCoordinator() -> Coordinator {
-    Coordinator(signInCheck: signInCheck, isSignedIn: $isSignedIn, isLoading: $isLoading)
+    Coordinator(
+      signInCheck: signInCheck,
+      isSignedIn: $isSignedIn,
+      isLoading: $isLoading,
+      currentOrigin: $currentOrigin,
+      onPolicyViolation: onPolicyViolation
+    )
   }
 
   func makeNSView(context: Context) -> WKWebView {
@@ -276,38 +361,70 @@ struct DoctrineWikiWebView: NSViewRepresentable {
     private let signInCheck: DoctrineSignInCheck
     private var isSignedIn: Binding<Bool>
     private var isLoading: Binding<Bool>
+    private var currentOrigin: Binding<String?>
+    private let onPolicyViolation: () -> Void
 
-    init(signInCheck: DoctrineSignInCheck, isSignedIn: Binding<Bool>, isLoading: Binding<Bool>) {
+    init(
+      signInCheck: DoctrineSignInCheck,
+      isSignedIn: Binding<Bool>,
+      isLoading: Binding<Bool>,
+      currentOrigin: Binding<String?>,
+      onPolicyViolation: @escaping () -> Void
+    ) {
       self.signInCheck = signInCheck
       self.isSignedIn = isSignedIn
       self.isLoading = isLoading
+      self.currentOrigin = currentOrigin
+      self.onPolicyViolation = onPolicyViolation
     }
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
       isLoading.wrappedValue = true
     }
 
-    /// Allumis answers paths without trailing slash with a redirect to
-    /// plain `http://`, which never loads here; such a navigation, also a
-    /// server redirect, is replaced by its `https` form.
+    /// Keeps every frame on the explicit HTTPS authentication origins. A
+    /// normal external HTTPS navigation moves to the system browser; unsafe
+    /// schemes and ports are canceled. New-window requests are handled by the
+    /// UI delegate below so they never receive another embedded web view.
     func webView(
       _ webView: WKWebView,
       decidePolicyFor navigationAction: WKNavigationAction,
       decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void
     ) {
-      guard case .allumis(let configuration) = signInCheck,
-        navigationAction.targetFrame?.isMainFrame != false,
-        let secure = configuration.secureReplacement(for: navigationAction.request.url)
-      else {
-        decisionHandler(.allow)
+      let disposition = signInCheck.navigationDisposition(for: navigationAction.request.url)
+      guard let targetFrame = navigationAction.targetFrame else {
+        switch disposition {
+        case .allow:
+          decisionHandler(.allow)
+        case .replace(let secure):
+          isSignedIn.wrappedValue = false
+          currentOrigin.wrappedValue = signInCheck.displayedOrigin(for: secure)
+          decisionHandler(.cancel)
+          webView.load(URLRequest(url: secure))
+        case .openExternally(let external):
+          clearStaleSignInState()
+          decisionHandler(.cancel)
+          NSWorkspace.shared.open(external)
+        case .cancel:
+          clearStaleSignInState()
+          decisionHandler(.cancel)
+        }
         return
       }
-      decisionHandler(.cancel)
-      webView.load(URLRequest(url: secure))
+      apply(
+        disposition,
+        requestedURL: navigationAction.request.url,
+        to: webView,
+        opensInMainFrame: targetFrame.isMainFrame,
+        decisionHandler: decisionHandler
+      )
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
       isLoading.wrappedValue = false
+      if let origin = signInCheck.displayedOrigin(for: webView.url) {
+        currentOrigin.wrappedValue = origin
+      }
       let host: String
       switch signInCheck {
       case .allumis(let configuration):
@@ -349,10 +466,68 @@ struct DoctrineWikiWebView: NSViewRepresentable {
       for navigationAction: WKNavigationAction,
       windowFeatures: WKWindowFeatures
     ) -> WKWebView? {
-      if navigationAction.targetFrame == nil {
+      guard navigationAction.targetFrame == nil else { return nil }
+      switch signInCheck.navigationDisposition(for: navigationAction.request.url) {
+      case .allow:
+        isSignedIn.wrappedValue = false
+        if let origin = signInCheck.displayedOrigin(for: navigationAction.request.url) {
+          currentOrigin.wrappedValue = origin
+        }
         webView.load(navigationAction.request)
+      case .replace(let secure):
+        isSignedIn.wrappedValue = false
+        currentOrigin.wrappedValue = signInCheck.displayedOrigin(for: secure)
+        webView.load(URLRequest(url: secure))
+      case .openExternally(let external):
+        clearStaleSignInState()
+        NSWorkspace.shared.open(external)
+      case .cancel:
+        clearStaleSignInState()
       }
       return nil
+    }
+
+    private func apply(
+      _ disposition: DoctrineWebNavigationDisposition,
+      requestedURL: URL?,
+      to webView: WKWebView,
+      opensInMainFrame: Bool,
+      decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void
+    ) {
+      switch disposition {
+      case .allow:
+        if opensInMainFrame {
+          isSignedIn.wrappedValue = false
+          if let origin = signInCheck.displayedOrigin(for: requestedURL) {
+            currentOrigin.wrappedValue = origin
+          }
+        }
+        decisionHandler(.allow)
+      case .replace(let secure):
+        if opensInMainFrame {
+          isSignedIn.wrappedValue = false
+          currentOrigin.wrappedValue = signInCheck.displayedOrigin(for: secure)
+        }
+        decisionHandler(.cancel)
+        if opensInMainFrame {
+          webView.load(URLRequest(url: secure))
+        }
+      case .openExternally(let external):
+        clearStaleSignInState()
+        decisionHandler(.cancel)
+        if opensInMainFrame {
+          NSWorkspace.shared.open(external)
+        }
+      case .cancel:
+        clearStaleSignInState()
+        decisionHandler(.cancel)
+      }
+    }
+
+    private func clearStaleSignInState() {
+      isSignedIn.wrappedValue = false
+      isLoading.wrappedValue = false
+      onPolicyViolation()
     }
   }
 }

@@ -1390,8 +1390,12 @@ Regeln und Eigentümerentscheide: [Doktrin-Bedarf-Plan](Documentation/DOKTRIN_BE
     Sitzung liegt in einem eigenen Web-Speicher und gilt bis zum Beenden der
     App, weil Wiki und Brave Core nur Sitzungs-Cookies setzen. Nach einem
     Neustart meldest du dich erneut an; merkt sich EVE SSO dein Konto, reicht
-    ein Klick. **Abmelden** löscht den Speicher nach Rückfrage; die Doktrinen
-    bleiben.
+    ein Klick. Das Fenster zeigt jederzeit den aktuellen HTTPS-Ursprung an;
+    eingebettet bleiben nur das Brave-Collective-Wiki, Brave Core und EVE SSO
+    am Standard-TLS-Port. Andere HTTPS-Ziele öffnen im Systembrowser,
+    unverschlüsselte Adressen, fremde Schemas und abweichende Ports lädt das
+    Login-Fenster nicht. **Abmelden** löscht den Speicher nach Rückfrage; die
+    Doktrinen bleiben.
   - **Aus Wiki aktualisieren** liest mit dieser Sitzung alle Doktrin- und
     Schiffsseiten (rund 150 Seiten, mit kurzen Pausen) und speichert das
     Ergebnis. Es gibt keinen automatischen Abruf. Ein Fortschritt zählt die
@@ -1416,11 +1420,15 @@ Regeln und Eigentümerentscheide: [Doktrin-Bedarf-Plan](Documentation/DOKTRIN_BE
     Web-Fenster der App. Die App sieht kein Passwort; die Sitzung liegt in
     einem eigenen Web-Speicher, getrennt vom Wiki. Allumis beendet sie nach
     12 Stunden, auch über einen Neustart der App hinweg. Leitet Allumis auf
-    eine unverschlüsselte `http`-Adresse um, lädt das Fenster ihre
-    `https`-Form. Der Chip zeigt „Allumis-Sitzung aktiv“ erst nach einer
-    bestätigten Anmeldung oder einem erfolgreichen Import in diesem App-Lauf,
-    sonst „Allumis-Sitzung gespeichert, nicht geprüft“ oder „Nicht bei Allumis
-    angemeldet“, weil Allumis auch ohne Anmeldung ein Cookie setzt.
+    eine unverschlüsselte Adresse eines seiner beiden bekannten Hosts um, lädt
+    das Fenster nach erneuter Richtlinienprüfung ihre `https`-Form. Das Fenster
+    zeigt den aktuellen HTTPS-Ursprung; eingebettet bleiben nur die beiden
+    Allumis-Hosts und EVE SSO am Standard-TLS-Port. Andere HTTPS-Ziele öffnen
+    im Systembrowser, andere Schemas oder Ports werden abgewiesen. Der Chip
+    zeigt „Allumis-Sitzung aktiv“ erst nach einer bestätigten Anmeldung oder
+    einem erfolgreichen Import in diesem App-Lauf, sonst „Allumis-Sitzung
+    gespeichert, nicht geprüft“ oder „Nicht bei Allumis angemeldet“, weil
+    Allumis auch ohne Anmeldung ein Cookie setzt.
     **Abmelden** löscht nach Rückfrage nur den Allumis-Speicher; die
     Allumis-Daten bleiben.
   - **Aus Allumis aktualisieren** liest die Doktrintabelle mit einer Anfrage

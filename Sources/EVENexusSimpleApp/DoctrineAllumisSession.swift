@@ -183,6 +183,7 @@ struct DoctrineAllumisLoginSheet: View {
 
   @State private var isSignedIn = false
   @State private var isLoading = true
+  @State private var currentOrigin: String?
 
   var body: some View {
     VStack(alignment: .leading, spacing: DesignTokens.spacingSM) {
@@ -205,12 +206,28 @@ struct DoctrineAllumisLoginSheet: View {
       )
       .appFont(.caption)
       .foregroundStyle(DesignTokens.textSecondary)
+      Label {
+        Text(
+          AppLocalization.format(
+            "Current page: %@",
+            currentOrigin ?? "https://\(DoctrineAllumisSession.shared.configuration.host)"
+          )
+        )
+      } icon: {
+        Image(systemName: "lock.shield.fill")
+      }
+      .appFont(.caption)
+      .foregroundStyle(DesignTokens.textSecondary)
       DoctrineWikiWebView(
         url: DoctrineAllumisSession.shared.configuration.loginURL,
         dataStore: DoctrineAllumisSession.shared.dataStore,
         signInCheck: .allumis(DoctrineAllumisSession.shared.configuration),
         isSignedIn: $isSignedIn,
-        isLoading: $isLoading
+        isLoading: $isLoading,
+        currentOrigin: $currentOrigin,
+        onPolicyViolation: {
+          DoctrineAllumisSession.shared.signInConfirmed = false
+        }
       )
       .frame(minWidth: 720, minHeight: 560)
       .clipShape(RoundedRectangle(cornerRadius: 6))
@@ -221,7 +238,7 @@ struct DoctrineAllumisLoginSheet: View {
     }
     .padding(DesignTokens.spacingMD)
     .onChange(of: isSignedIn) { _, signedIn in
-      if signedIn { DoctrineAllumisSession.shared.signInConfirmed = true }
+      DoctrineAllumisSession.shared.signInConfirmed = signedIn
     }
   }
 }

@@ -11367,3 +11367,10 @@ Swift 6.1.2 brach beim Kompilieren der 33 regulären Testangebote ab, weil die T
 Der Test baut die 34 Angebote einschließlich des Ausreißers jetzt in einer typisierten Liste auf. Eine Schleife berechnet Vertrags-ID und Preis einzeln. Die Eingaben und Erwartungen entsprechen denen des ersten Commits.
 
 Lokal mit Swift 6.4.2 bestanden das Hauptpaket, das separate EVEStaticDataKit und der native Xcode-Debug-Build samt Tests. Drei optionale Core-Tests und ein Kit-Test für reale SDE-Daten wurden übersprungen. GitHub Actions prüft den Folgecommit beim Push mit Swift 6.1.2.
+
+## 07.12.2026: Login-Webfenster auf bekannte Ursprünge begrenzt
+
+- **Sicherheitsbefund:** Wiki- und Allumis-Login ließen beliebige Navigationen im eingebetteten `WKWebView` zu; auch Links für ein neues Fenster wurden unter der unveränderten Login-Oberfläche in dieselbe Webansicht geladen.
+- **Umsetzung:** Die gemeinsame Navigationsgrenze erlaubt eingebettet nur HTTPS am Standard-TLS-Port für die dokumentierten Wiki-, Brave-Core-, Allumis- und EVE-SSO-Ursprünge. Nur die bekannte Allumis-Weiterleitung von `http` wird auf `https` gehoben und danach erneut gegen diese Regel geprüft. Fremde HTTPS-Ziele gehen in den Systembrowser; andere Schemas und Ports werden abgewiesen. Beide Login-Fenster zeigen den aktuellen Ursprung und verwerfen bei einem Regelverstoß ihren bestätigten Anmeldestatus.
+- **Prüfquelle:** `DoctrineWebNavigationPolicyTests` hält die erlaubten Anmeldewege, täuschende Host-Suffixe, externe HTTPS-Ziele, unsichere Schemas, abweichende Ports und die enge Allumis-Ausnahme als Regressionserwartungen fest. Die Abschlussprüfung blieb entsprechend dem vorgegebenen statischen Modus bei Quell- und Diff-Inspektion; Laufzeitprüfungen wurden nicht ausgeführt.
+- **Offen:** Sicht- und Laufzeitprüfung der beiden echten SSO-Abläufe sowie Eigentümerabnahme.
