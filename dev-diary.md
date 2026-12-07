@@ -11367,3 +11367,11 @@ Swift 6.1.2 brach beim Kompilieren der 33 regulären Testangebote ab, weil die T
 Der Test baut die 34 Angebote einschließlich des Ausreißers jetzt in einer typisierten Liste auf. Eine Schleife berechnet Vertrags-ID und Preis einzeln. Die Eingaben und Erwartungen entsprechen denen des ersten Commits.
 
 Lokal mit Swift 6.4.2 bestanden das Hauptpaket, das separate EVEStaticDataKit und der native Xcode-Debug-Build samt Tests. Drei optionale Core-Tests und ein Kit-Test für reale SDE-Daten wurden übersprungen. GitHub Actions prüft den Folgecommit beim Push mit Swift 6.1.2.
+
+## 07.12.2026 – Sicherheit: Refresh Tokens nur im Data-Protection-Schlüsselbund
+
+- **Auftrag:** Den Befund schließen, nach dem der Missing-Entitlement-Fallback einen frisch ausgegebenen oder erneuerten Refresh Token in einen vorher angelegten Legacy-Schlüsselbund-Eintrag schreiben konnte.
+- **Umsetzung:** `KeychainRefreshTokenStore.save` schreibt nur noch in den app-eigenen Data-Protection-Schlüsselbund und gibt `errSecMissingEntitlement` unverändert als Fehler weiter. Auch Lesen schlägt ohne diese Berechtigung geschlossen fehl.
+- **Legacy-Übernahme:** Ein vorhandener Legacy-Token wird nur nach einem erfolgreichen geschützten Leseversuch als neuer Data-Protection-Eintrag angelegt. Der Legacy-Eintrag wird erst danach gelöscht; die Übernahme aktualisiert keinen bereits vorhandenen geschützten Eintrag.
+- **Statische Prüfung:** Neue Regressionstests beschreiben den fehlgeschlagenen Schreib- und Lesepfad ohne Legacy-Zugriff sowie die erfolgreiche einmalige Übernahme in einen neu angelegten geschützten Eintrag. Aufrufer, Fehlermeldungspfad und Dokumentation wurden gegen das neue Fail-closed-Verhalten abgeglichen.
+- **Stand:** Implementiert und statisch geprüft; Live- und Eigentümerabnahme bleiben offen.

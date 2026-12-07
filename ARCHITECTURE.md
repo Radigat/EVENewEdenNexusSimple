@@ -1109,16 +1109,17 @@ skill and structure commands instead of re-reading the refresh token for every
 operation. Refresh tokens remain exclusively in macOS Keychain. The store
 prefers Apple's Data Protection Keychain with
 `AfterFirstUnlockThisDeviceOnly`, requests no user-presence policy and migrates
-legacy file-based entries on first access. Ad-hoc local builds without the
-required signing entitlement fall back to the legacy Keychain rather than
-writing an unprotected token.
+legacy file-based entries on first access by creating a new protected item and
+deleting the legacy item only after that creation succeeds. Missing Data
+Protection entitlement fails reads and writes closed; fresh and rotated tokens
+are never written to the legacy Keychain.
 Lease refresh is single-flight per character: concurrent
 `accessTokenLease` callers join one unstructured refresh task, so the refresh
-token is rotated once and no reader observes the legacy Keychain's
-delete-and-add replacement as a missing token. A cancelled caller does not
-abandon a token that EVE SSO already rotated. A per-character credential
-generation, raised by revocation and by a new authorization, stops an older
-in-flight refresh from writing its rotated token back.
+token is rotated once and no older response overwrites its replacement. A
+cancelled caller does not abandon a token that EVE SSO already rotated. A
+per-character credential generation, raised by revocation and by a new
+authorization, stops an older in-flight refresh from writing its rotated token
+back.
 
 The Characters UI owns the explicit local disconnect command. It first removes
 the refresh token through the Auth boundary, then deletes the character's local

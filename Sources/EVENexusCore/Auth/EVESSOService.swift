@@ -478,9 +478,8 @@ public actor EVESSOService {
   private let now: @Sendable () -> Date
   private var leases: [Int64: AccessTokenLease] = [:]
   /// At most one refresh per character runs at a time; concurrent callers
-  /// join it. A parallel refresh would rotate the refresh token twice and,
-  /// with the legacy keychain's delete-and-add replacement, let a reader see
-  /// no stored token at all.
+  /// join it. A parallel refresh would rotate the refresh token twice and let
+  /// an older response overwrite the newer protected-keychain value.
   private var leaseRefreshes: [Int64: Task<AccessTokenLease, Error>] = [:]
   /// Raised on revocation and on a new authorization, so a refresh that
   /// started earlier never writes its rotated token over the newer state.
