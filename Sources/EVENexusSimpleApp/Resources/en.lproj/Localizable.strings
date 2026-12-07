@@ -3550,7 +3550,7 @@
 "Units" = "Units";
 "Projected profit" = "Projected profit";
 "Real profit" = "Real profit";
-"Delivered rows with a sale usage in the chosen character and period, independent of “Show”." = "Delivered rows with a sale usage in the chosen character and period, independent of “Show”.";
+"Delivered rows with a sale usage in the chosen character, period, categories and item filter, independent of “Show”." = "Delivered rows with a sale usage in the chosen character, period, categories and item filter, independent of “Show”.";
 "%lld without value" = "%lld without value";
 "Wallet sales of produced items that no production row took automatically. Assign them by hand, or mark them as no production." = "Wallet sales of produced items that no production row took automatically. Assign them by hand, or mark them as no production.";
 "Excluded from the automatic assignment: %lld" = "Excluded from the automatic assignment: %lld";
@@ -3564,6 +3564,10 @@
 "Production overview unavailable" = "Production overview unavailable";
 "The industry jobs or the trade logbook could not be read." = "The industry jobs or the trade logbook could not be read.";
 "No industry jobs in this selection" = "No industry jobs in this selection";
+"Filter items" = "Filter items";
+"Shows only jobs and unassigned sales whose item name contains this text. The cards follow the filter." = "Shows only jobs and unassigned sales whose item name contains this text. The cards follow the filter.";
+"No matching items" = "No matching items";
+"No job in this selection has an item name containing “%@”." = "No job in this selection has an item name containing “%@”.";
 "Jobs are recorded with every character sync. Only jobs started on or after the start date are shown." = "Jobs are recorded with every character sync. Only jobs started on or after the start date are shown.";
 "Industry jobs" = "Industry jobs";
 "~ marks values of jobs not delivered yet: valued at the start-day prices and frozen only at delivery." = "~ marks values of jobs not delivered yet: valued at the start-day prices and frozen only at delivery.";

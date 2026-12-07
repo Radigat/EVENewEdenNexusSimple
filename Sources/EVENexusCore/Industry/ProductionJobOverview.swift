@@ -1514,8 +1514,8 @@ public enum ProductionJobOverviewFilter: String, CaseIterable, Identifiable,
 }
 
 /// Sums of the summary cards: delivered sale rows of the chosen character,
-/// period and job kinds, independent of the "show" filter; known values are
-/// summed and rows without a value are counted.
+/// period, job kinds and item filter, independent of the "show" filter;
+/// known values are summed and rows without a value are counted.
 public struct ProductionJobOverviewSummary: Equatable, Sendable {
   public let productionCount: Int
   public let units: Int64
@@ -1554,38 +1554,58 @@ public struct ProductionJobOverviewSummary: Equatable, Sendable {
 }
 
 extension ProductionJobOverview {
-  /// Character, period and job kind filter; the period counts back on the
-  /// row date. No chosen kind shows no row (owner decision 04.12.2026: the
-  /// kinds narrow the table and the cards alike).
+  /// Quick item filter (owner decision 07.12.2026): the query is a part of
+  /// the shown item name, case and diacritics ignored, surrounding spaces
+  /// trimmed. An empty query matches everything; a name the active SDE does
+  /// not resolve never matches a query.
+  public static func itemMatches(_ name: String?, query: String) -> Bool {
+    let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !query.isEmpty else { return true }
+    guard let name else { return false }
+    return name.range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) != nil
+  }
+
+  /// Character, period, job kind and item filter; the period counts back on
+  /// the row date. No chosen kind shows no row (owner decision 04.12.2026:
+  /// the kinds narrow the table and the cards alike; owner decision
+  /// 07.12.2026: so does the item filter on the product name).
   public static func rows(
     _ rows: [ProductionJobOverviewRow],
     characterID: Int64?,
     since: Date?,
-    kinds: Set<ProductionJobKind> = Set(ProductionJobKind.allCases)
+    kinds: Set<ProductionJobKind> = Set(ProductionJobKind.allCases),
+    itemQuery: String = ""
   ) -> [ProductionJobOverviewRow] {
-    rows.filter { row in
+    let itemQuery = itemQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+    return rows.filter { row in
       if let characterID, row.characterID != characterID { return false }
       if let since, row.date < since { return false }
-      return kinds.contains(row.kind)
+      guard kinds.contains(row.kind) else { return false }
+      return itemMatches(row.productName, query: itemQuery)
     }
   }
 
-  /// Rows shown in the table: character, period, job kind and "show" filter.
+  /// Rows shown in the table: character, period, job kind, item and "show"
+  /// filter.
   public static func filtered(
     _ rows: [ProductionJobOverviewRow],
     characterID: Int64?,
     since: Date?,
     kinds: Set<ProductionJobKind> = Set(ProductionJobKind.allCases),
+    itemQuery: String = "",
     filter: ProductionJobOverviewFilter
   ) -> [ProductionJobOverviewRow] {
-    Self.rows(rows, characterID: characterID, since: since, kinds: kinds).filter(filter.matches)
+    Self.rows(
+      rows, characterID: characterID, since: since, kinds: kinds, itemQuery: itemQuery
+    ).filter(filter.matches)
   }
 
   public static func summary(
     _ rows: [ProductionJobOverviewRow],
     characterID: Int64?,
     since: Date?,
-    kinds: Set<ProductionJobKind> = Set(ProductionJobKind.allCases)
+    kinds: Set<ProductionJobKind> = Set(ProductionJobKind.allCases),
+    itemQuery: String = ""
   ) -> ProductionJobOverviewSummary {
     var productionCount = 0
     var units: Int64 = 0
@@ -1595,7 +1615,8 @@ extension ProductionJobOverview {
     var realProfit = 0.0
     var rowsWithoutRealProfit = 0
     var runningSaleRows = 0
-    for row in Self.rows(rows, characterID: characterID, since: since, kinds: kinds)
+    for row in Self.rows(
+      rows, characterID: characterID, since: since, kinds: kinds, itemQuery: itemQuery)
     where row.usage.usage.isSale {
       guard row.status.isDelivered else {
         runningSaleRows += 1

@@ -354,6 +354,9 @@ struct ProductionJobOverviewView: View {
   @State private var filter: ProductionJobOverviewFilter = .all
   /// Shown job kinds; all at the start, like the production statistics.
   @State private var kinds = Set(ProductionJobKind.allCases)
+  /// Quick item filter (owner decision 07.12.2026): narrows the jobs, the
+  /// unassigned sales and the cards; empty at the start.
+  @State private var itemQuery = ""
   /// Kept while the view lives, also when filters or data change.
   @State private var sort = Self.defaultSort
   @State private var displayedRows: [ProductionJobOverviewRow] = []
@@ -412,6 +415,7 @@ struct ProductionJobOverviewView: View {
     .onChange(of: period) { _, _ in filterChanged() }
     .onChange(of: filter) { _, _ in filterChanged() }
     .onChange(of: kinds) { _, _ in filterChanged() }
+    .onChange(of: itemQuery) { _, _ in filterChanged() }
     .onChange(of: sort) { _, _ in rebuild() }
     .onChange(of: columnGroupsText) { _, _ in columnsChanged() }
     .onChange(of: showsCompleted) { _, isShown in
@@ -494,6 +498,7 @@ struct ProductionJobOverviewView: View {
 
   @ViewBuilder
   private var filterControls: some View {
+    itemSearchField
     Picker("Character", selection: $characterID) {
       Text("All characters").tag(Int64?.none)
       ForEach(characters) { character in
@@ -549,6 +554,35 @@ struct ProductionJobOverviewView: View {
     Button("Default start") { setStartDate(nil) }
       .disabled(runtime.productionJobOverviewStartDate == ProductionJobOverview.defaultStartDate)
       .fixedSize()
+  }
+
+  /// Part of an item name; narrows the jobs, the unassigned sales and the
+  /// cards.
+  private var itemSearchField: some View {
+    HStack(spacing: DesignTokens.spacingXS) {
+      Image(systemName: "magnifyingglass")
+        .foregroundStyle(DesignTokens.textSecondary)
+      TextField("Filter items", text: $itemQuery)
+        .textFieldStyle(.roundedBorder)
+        .frame(width: 200)
+        .help(
+          AppLocalization.text(
+            "Shows only jobs and unassigned sales whose item name contains this text. The cards follow the filter."
+          )
+        )
+        .accessibilityIdentifier("production-jobs.item-search")
+      if !itemQuery.isEmpty {
+        Button {
+          itemQuery = ""
+        } label: {
+          Image(systemName: "xmark.circle.fill")
+        }
+        .buttonStyle(.borderless)
+        .help(AppLocalization.text("Clear item search"))
+        .accessibilityIdentifier("production-jobs.item-search.clear")
+      }
+    }
+    .fixedSize()
   }
 
   /// Several job kinds at once, like the categories of the production
@@ -675,7 +709,7 @@ struct ProductionJobOverviewView: View {
     }
     .help(
       AppLocalization.text(
-        "Delivered rows with a sale usage in the chosen character and period, independent of “Show”."
+        "Delivered rows with a sale usage in the chosen character, period, categories and item filter, independent of “Show”."
       ))
   }
 
@@ -706,7 +740,9 @@ struct ProductionJobOverviewView: View {
 
   @ViewBuilder
   private var unassignedPanel: some View {
-    let sales = runtime.productionUnassignedSales
+    let sales = runtime.productionUnassignedSales.filter {
+      ProductionJobOverview.itemMatches(itemName(of: $0), query: itemQuery)
+    }
     if !sales.isEmpty {
       let open = sales.filter { !$0.isExcluded }
       let excluded = sales.filter(\.isExcluded)
@@ -805,6 +841,12 @@ struct ProductionJobOverviewView: View {
     .appFont(.callout)
   }
 
+  /// The resolved name the row shows; `nil` for an unresolved item or a
+  /// contract with several items, which the item filter then hides.
+  private func itemName(of sale: ProductionUnassignedSale) -> String? {
+    sale.typeID.flatMap { runtime.productionStatisticsNames[$0] }
+  }
+
   private func assignmentCandidates(for sale: ProductionUnassignedSale) -> [ProductionJobOverviewRow] {
     runtime.productionJobOverviewRows.filter { row in
       row.status.isDelivered && row.usage.usage.isSale && (row.openUnits ?? 0) > 0
@@ -858,6 +900,19 @@ struct ProductionJobOverviewView: View {
       if kinds.isEmpty {
         Label("Choose at least one category.", systemImage: "line.3.horizontal.decrease.circle")
           .foregroundStyle(DesignTokens.textSecondary)
+      } else if displayedRows.isEmpty,
+        !itemQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+      {
+        AppUnavailableView(
+          "No matching items",
+          systemImage: "magnifyingglass",
+          description: Text(
+            AppLocalization.format(
+              "No job in this selection has an item name containing “%@”.",
+              itemQuery.trimmingCharacters(in: .whitespacesAndNewlines))
+          )
+        )
+        .frame(maxWidth: .infinity, minHeight: 200)
       } else if displayedRows.isEmpty {
         AppUnavailableView(
           "No industry jobs in this selection",
@@ -1259,13 +1314,14 @@ struct ProductionJobOverviewView: View {
     let since = period.startDate(now: Date())
     displayedRows = ProductionJobOverviewSorter.sorted(
       ProductionJobOverview.filtered(
-        rows, characterID: characterID, since: since, kinds: kinds, filter: filter),
+        rows, characterID: characterID, since: since, kinds: kinds, itemQuery: itemQuery,
+        filter: filter),
       by: ProductionJobOverviewComparator(
         column: sort.column, order: sort.direction == .ascending ? .forward : .reverse))
     openRows = displayedRows.filter { !$0.isCompleted }
     completedRows = displayedRows.filter(\.isCompleted)
     summary = ProductionJobOverview.summary(
-      rows, characterID: characterID, since: since, kinds: kinds)
+      rows, characterID: characterID, since: since, kinds: kinds, itemQuery: itemQuery)
   }
 }
 

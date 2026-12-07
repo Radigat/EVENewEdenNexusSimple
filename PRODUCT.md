@@ -3483,9 +3483,21 @@ Entscheide in [DECISIONS.md](Documentation/Consolidation/DECISIONS.md) vom 03.,
   gewählte Kategorie steht „Mindestens eine Kategorie wählen.“ statt der
   Tabelle. Passt die Filterzeile nicht in die Fensterbreite, rücken „Jobs ab“
   und „Startdatum zurücksetzen“ in eine zweite Zeile. Die Karten Produktionen, Einheiten, Prog. Gewinn und Real Gewinn
-  zählen ausgelieferte Zeilen mit Verkaufsverwendung in Charakter, Zeitraum und
-  Kategorie, unabhängig von „Anzeigen“, mit „n ohne Wert“ und „+ n laufend“.
-  Ohne einen bekannten Wert zeigt eine Karte „–“.
+  zählen ausgelieferte Zeilen mit Verkaufsverwendung in Charakter, Zeitraum,
+  Kategorie und Item-Filter, unabhängig von „Anzeigen“, mit „n ohne Wert“ und
+  „+ n laufend“. Ohne einen bekannten Wert zeigt eine Karte „–“.
+- **Item-Filter** (Stand 07.12.2026, implementiert und automatisch geprüft;
+  Regeln vom Eigentümer bestätigt, Sichtprüfung und Abnahme in der App offen):
+  Das Suchfeld „Items filtern“ vorn in der Filterzeile zeigt nur Jobs, deren
+  Produktname den Text enthält.
+  Groß- und Kleinschreibung sowie Akzente zählen nicht, Leerzeichen am Rand
+  werden ignoriert. Der Filter wirkt auf die offene Tabelle, die Gruppe
+  „Abgeschlossen“, die nicht zugeordneten Verkäufe (samt ausgeschlossenen) und
+  die Karten. Nicht aufgelöste Items und Verträge mit mehreren Items haben
+  keinen Namen und erscheinen bei aktivem Filter nicht. Das Kreuz leert das
+  Feld. Jede Eingabe leert wie jeder Filterwechsel die Auswahl. Der Text wird
+  nicht gespeichert; ein Wechsel des Reiters oder Bereichs leert ihn. Findet er
+  nichts, steht „Keine passenden Items“ statt der Tabelle.
 - **Speicher:** Verwendungen, Handwerte, Zuordnungen, Ausschlüsse und das
   Startdatum liegen im Handelslogbuch (Schema 5 bis 7), System und
   Anlagenname der Jobs in der Jobhistorie (Schema 7).

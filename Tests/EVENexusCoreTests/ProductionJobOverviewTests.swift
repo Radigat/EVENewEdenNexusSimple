@@ -800,6 +800,76 @@ struct ProductionJobOverviewTests {
     #expect(summary([]) == .empty)
   }
 
+  /// Owner decision 07.12.2026: the item filter is a part of the shown name,
+  /// case and diacritics ignored; an unresolved name never matches a query.
+  @Test
+  func theItemMatchIgnoresCaseAndDiacriticsAndNeverMatchesAMissingName() {
+    #expect(ProductionJobOverview.itemMatches("Fenrir", query: ""))
+    #expect(ProductionJobOverview.itemMatches(nil, query: " "))
+    #expect(ProductionJobOverview.itemMatches(nil, query: "fen") == false)
+    #expect(ProductionJobOverview.itemMatches("Fenrir Blueprint", query: "  RIR BLUE "))
+    #expect(ProductionJobOverview.itemMatches("Ëxample Plate", query: "exa"))
+    #expect(ProductionJobOverview.itemMatches("Fenrir", query: "Rhea") == false)
+  }
+
+  /// Owner decision 07.12.2026: the item filter narrows the table and the
+  /// cards alike, together with the other filters.
+  @Test
+  func theItemFilterNarrowsTheTableAndTheCardsAlike() {
+    let records = [
+      Self.record(id: 1, blueprintTypeID: 1_000, productTypeID: 2_000),
+      Self.record(
+        id: 2, characterID: 2, characterName: "Bravo", activityID: 9, blueprintTypeID: 4_000,
+        productTypeID: 4_001),
+      Self.record(
+        id: 3, activityID: 8, blueprintTypeID: 5_000, productTypeID: 6_000, runs: 2,
+        successfulRuns: 1),
+      Self.record(id: 4, activityID: 5, blueprintTypeID: 5_000, productTypeID: 5_000, runs: 3),
+    ]
+    var input = Self.input(
+      records: records,
+      settings: [
+        1: ProductionJobSettings(jobID: 1, usage: .sale(.hub(.home))),
+        2: ProductionJobSettings(jobID: 2, usage: .sale(.hub(.main))),
+        3: ProductionJobSettings(jobID: 3, usage: .sale(.alliance)),
+      ])
+    input.names = [2_000: "Capital Armor Plates", 4_001: "Fenrir", 6_000: "Fenrir Blueprint"]
+    let rows = ProductionJobOverview.rows(input)
+    func ids(
+      _ query: String, filter: ProductionJobOverviewFilter = .all, character: Int64? = nil,
+      kinds: Set<ProductionJobKind> = Set(ProductionJobKind.allCases)
+    ) -> [Int64] {
+      ProductionJobOverview.filtered(
+        rows, characterID: character, since: nil, kinds: kinds, itemQuery: query, filter: filter
+      ).map(\.jobID).sorted()
+    }
+    #expect(ids("") == [1, 2, 3, 4])
+    #expect(ids("   ") == [1, 2, 3, 4])
+    #expect(ids("fenrir") == [2, 3])
+    #expect(ids(" FENRIR blue") == [3])
+    #expect(ids("armor") == [1])
+    #expect(ids("Rhea").isEmpty)
+    // The unresolved copy product never matches a query, not even its ID.
+    #expect(ids("5000").isEmpty)
+    #expect(ids("5_000").isEmpty)
+    // Together with the other filters.
+    #expect(ids("fenrir", character: 2) == [2])
+    #expect(ids("fenrir", kinds: [.invention]) == [3])
+    #expect(ids("armor", filter: .running).isEmpty)
+
+    let all = ProductionJobOverview.summary(rows, characterID: nil, since: nil)
+    #expect(all.productionCount == 3)
+    let fenrir = ProductionJobOverview.summary(
+      rows, characterID: nil, since: nil, itemQuery: "fenrir")
+    #expect(fenrir.productionCount == 2)
+    #expect(fenrir.units == 201)
+    #expect(
+      ProductionJobOverview.summary(rows, characterID: nil, since: nil, itemQuery: " ") == all)
+    #expect(
+      ProductionJobOverview.summary(rows, characterID: nil, since: nil, itemQuery: "Rhea")
+        == .empty)
+  }
+
   @Test
   func sortingUsesTypedValuesKeepsMissingValuesLastAndTheJobIDAsTieBreaker() {
     let rows = Self.filterRows()

@@ -187,6 +187,7 @@ struct ProductionJobOverviewViewTests {
     #expect(AppLanguage.german.localized("Restore suggestion") == "Vorschlag wiederherstellen")
     #expect(AppLanguage.german.localized("No production") == "Keine Produktion")
     #expect(AppLanguage.german.localized("Release") == "Lösen")
+    #expect(AppLanguage.german.localized("Filter items") == "Items filtern")
   }
 
   // MARK: Open sell orders (SELL_ORDER_ZUORDNUNG_PLAN O5)

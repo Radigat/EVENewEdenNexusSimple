@@ -4151,7 +4151,7 @@
 "+ %lld running" = "+ %lld laufend";
 "Projected profit" = "Prog. Gewinn";
 "Real profit" = "Real Gewinn";
-"Delivered rows with a sale usage in the chosen character and period, independent of “Show”." = "Ausgelieferte Zeilen mit Verkaufsverwendung im gewählten Charakter und Zeitraum, unabhängig von „Anzeigen“.";
+"Delivered rows with a sale usage in the chosen character, period, categories and item filter, independent of “Show”." = "Ausgelieferte Zeilen mit Verkaufsverwendung im gewählten Charakter, Zeitraum, in den gewählten Kategorien und im Item-Filter, unabhängig von „Anzeigen“.";
 "%lld without value" = "%lld ohne Wert";
 "Wallet sales of produced items that no production row took automatically. Assign them by hand, or mark them as no production." = "Wallet-Verkäufe produzierter Items, die keine Produktionszeile automatisch übernommen hat. Ordne sie von Hand zu oder markiere sie als keine Produktion.";
 "Excluded from the automatic assignment: %lld" = "Von der Automatik ausgeschlossen: %lld";
@@ -4165,6 +4165,10 @@
 "Production overview unavailable" = "Produktionsübersicht nicht verfügbar";
 "The industry jobs or the trade logbook could not be read." = "Die Industriejobs oder das Handelslogbuch konnten nicht gelesen werden.";
 "No industry jobs in this selection" = "Keine Industriejobs in dieser Auswahl";
+"Filter items" = "Items filtern";
+"Shows only jobs and unassigned sales whose item name contains this text. The cards follow the filter." = "Zeigt nur Jobs und nicht zugeordnete Verkäufe, deren Item-Name diesen Text enthält. Die Kacheln folgen dem Filter.";
+"No matching items" = "Keine passenden Items";
+"No job in this selection has an item name containing “%@”." = "Kein Job in dieser Auswahl hat einen Item-Namen mit „%@“.";
 "Jobs are recorded with every character sync. Only jobs started on or after the start date are shown." = "Jobs werden bei jedem Charakter-Sync erfasst. Angezeigt werden nur Jobs, die am oder nach dem Startdatum gestartet sind.";
 "Industry jobs" = "Industriejobs";
 "~ marks values of jobs not delivered yet: valued at the start-day prices and frozen only at delivery." = "~ markiert Werte noch nicht ausgelieferter Jobs: bewertet zu den Preisen des Starttags, eingefroren erst bei Auslieferung.";

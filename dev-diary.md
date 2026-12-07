@@ -11401,3 +11401,21 @@ Lokal mit Swift 6.4.2 bestanden das Hauptpaket, das separate EVEStaticDataKit un
 - **Umsetzung:** Die gemeinsame Navigationsgrenze erlaubt eingebettet nur HTTPS am Standard-TLS-Port für die dokumentierten Wiki-, Brave-Core-, Allumis- und EVE-SSO-Ursprünge. Nur die bekannte Allumis-Weiterleitung von `http` wird auf `https` gehoben und danach erneut gegen diese Regel geprüft. Fremde HTTPS-Ziele gehen in den Systembrowser; andere Schemas und Ports werden abgewiesen. Beide Login-Fenster zeigen den aktuellen Ursprung und verwerfen bei einem Regelverstoß ihren bestätigten Anmeldestatus.
 - **Prüfquelle:** `DoctrineWebNavigationPolicyTests` hält die erlaubten Anmeldewege, täuschende Host-Suffixe, externe HTTPS-Ziele, unsichere Schemas, abweichende Ports und die enge Allumis-Ausnahme als Regressionserwartungen fest. Die Abschlussprüfung blieb entsprechend dem vorgegebenen statischen Modus bei Quell- und Diff-Inspektion; Laufzeitprüfungen wurden nicht ausgeführt.
 - **Offen:** Sicht- und Laufzeitprüfung der beiden echten SSO-Abläufe sowie Eigentümerabnahme.
+
+## 07.12.2026: Produktionsübersicht – Item-Filter in ESI-Jobs
+
+- **Auftrag des Eigentümers (Screenshot ESI-Jobs):** „Ich brauche einen schnellen Item-Filter, damit ich nach Items suchen kann.“
+- **Entscheide des Eigentümers (Rückfrage 07.12.2026):** Der Filter grenzt Industriejobs, „Abgeschlossen“ und „Nicht zugeordnete Verkäufe“ ein; die Karten folgen ihm; nur im Reiter ESI-Jobs, nicht in Planer-Archiv und Statistik.
+- **Festlegungen von Claude, vom Eigentümer am 07.12.2026 bestätigt:** Teiltreffer im angezeigten Produktnamen, Groß-/Kleinschreibung und Akzente egal, Leerzeichen am Rand ignoriert. Nicht aufgelöste Items und Verträge mit mehreren Items erscheinen bei aktivem Filter nicht (nie eine Type-ID als Name). Jede Eingabe leert wie die übrigen Filter die Auswahl. Der Text wird nicht gespeichert. Eigener Leerzustand „Keine passenden Items“.
+- **Umsetzung:**
+  - Kern (`ProductionJobOverview.swift`): `ProductionJobOverview.itemMatches(_:query:)`; `rows`, `filtered` und `summary` nehmen `itemQuery` (Vorgabe leer, bestehende Aufrufer unverändert).
+  - `ProductionJobOverviewView`: Suchfeld mit Lupe und Leeren-Knopf vorn in der Filterzeile (`production-jobs.item-search`), Filter der nicht zugeordneten Verkäufe über die aufgelösten Namen, Karten mit Item-Filter, Tooltip der Karten angepasst.
+  - Texte auf Deutsch und Englisch; PRODUCT.md (Abschnitt „Produktionsübersicht“, Filter und Karten, Item-Filter).
+- **Prüfung:**
+  - Neue Tests in `ProductionJobOverviewTests`: Teiltreffer ohne Groß-/Kleinschreibung und Akzente, fehlender Name nie ein Treffer; Filter auf Tabelle und Karten zusammen mit Charakter, Kategorie und „Anzeigen“. `ProductionJobOverviewViewTests` prüft die Übersetzungen der neuen Texte.
+  - `swift test` grün: 1094 Core-Tests in 73 Suites, 260 App-Tests in 38 Suites.
+  - `swift test --package-path Packages/EVEStaticDataKit` grün (13 Tests).
+  - `xcodebuild … test` (Debug, arm64, `CODE_SIGNING_ALLOWED=NO`) `TEST SUCCEEDED`, 1094 Tests in 73 Suites.
+  - `git diff --check` fehlerfrei, `plutil -lint` beider Sprachdateien ok. Keine Planer-Quelle geändert.
+- **Nicht geprüft:** Sichtprüfung in der App und Verhalten mit echten Jobs und Verkäufen.
+- **Offen:** Sichtprüfung und Abnahme in der App.
