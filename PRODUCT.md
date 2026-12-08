@@ -3314,8 +3314,8 @@ implementiert und automatisch geprüft, weder sichtgeprüft noch live. Die
 echte Werte verkaufter Einheiten, Gruppe „Abgeschlossen“, Menü „Spalten“) ist
 implementiert und automatisch geprüft, nicht sichtgeprüft und nicht abgenommen.
 Spalte „Start“, Umbenennung „Datum“ → „Ende“, mitwachsende Spaltenbreiten und
-umbrechende Steuerzeilen (07.12.2026) sind implementiert und automatisch
-geprüft, nicht abgenommen. Schalter „Nur notwendige Spalten“ und
+umbrechende Steuerzeilen (07.12.2026) sind implementiert, automatisch
+geprüft und vom Eigentümer am 08.12.2026 in der App abgenommen. Schalter „Nur notwendige Spalten“ und
 Verwendungsmenü je Zeile (07.12.2026) sind implementiert, automatisch
 geprüft und mit erfundenen Testjobs sichtgeprüft, nicht abgenommen.
 Entscheide in [DECISIONS.md](Documentation/Consolidation/DECISIONS.md) vom 03.,

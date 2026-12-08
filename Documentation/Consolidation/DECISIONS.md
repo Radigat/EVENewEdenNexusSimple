@@ -2094,7 +2094,8 @@ sortierbare Spalte erscheinen. Entscheide nach Rückfrage:
 - **Sichtbarkeit:** „Start“ ist wie „Ende“ und „Status“ immer sichtbar, keine
   Spaltengruppe.
 
-Von Claude festgelegt (zur Abnahme): Produkt wächst zuerst bis 340 pt, der
+Von Claude festgelegt, vom Eigentümer mit der Abnahme in der App am
+08.12.2026 bestätigt: Produkt wächst zuerst bis 340 pt, der
 Rest verteilt sich auf alle Spalten im Verhältnis ihrer Mindestbreite. Ein
 gespeicherter Job ohne Start zeigt „–“ und steht beim Sortieren wie jeder
 fehlende Wert; „Jobs ab“ und die Verkaufszuordnung nehmen dann weiter das
