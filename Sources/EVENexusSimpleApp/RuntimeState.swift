@@ -600,6 +600,20 @@ final class RuntimeState {
   private(set) var tradeWalletError: String?
   /// Wallet reconciliation (HANDEL_PLAN P7).
   private(set) var tradeUnassignedSales: [TradeUnassignedSale] = []
+  /// Market and contract sales of the stored wallet data for the sale list
+  /// of the logbook (owner decision 07.12.2026); `nil` until a matching run
+  /// read them.
+  private(set) var tradeWalletSaleRecords: [TradeSaleRecord]?
+  /// Item names of the sale list from the static data catalog; a missing
+  /// name stays unresolved.
+  private(set) var tradeSaleTypeNames: [Int64: String] = [:]
+  /// Units of wallet sales the planner archive uses as sale receipts, from
+  /// the last matching run.
+  private(set) var tradeSalePlannerArchiveMarket: [TradeWalletLink: Int64] = [:]
+  private(set) var tradeSalePlannerArchiveJournal: [TradeWalletJournalLink: Int64] = [:]
+  /// The same archive units with their frozen cost per unit, for the net
+  /// profit of the sale list (owner decision 07.12.2026).
+  private(set) var tradeSalePlannerArchiveShares = TradeSaleArchiveShares()
   /// Changes when wallet data usable as production sale receipt was stored.
   private(set) var productionSaleDataRevision = 0
   /// Production statistics (28.11.2026): every ESI character industry job a
@@ -8301,7 +8315,21 @@ extension RuntimeState {
       let journal = try await store.walletJournal()
       let orders = try await store.walletOrders()
       let statuses = try await store.walletSyncStatuses()
-      let entries = try await store.entries()
+      var entries = try await store.entries()
+      // Stored assignments made while the journal tax could not be paired
+      // get it now (owner decision 07.12.2026); filled values stay.
+      let storedSales = try await store.productionJobSales()
+      let backfill = await Task.detached(priority: .userInitiated) { [entries] in
+        TradeWalletReconciler.missingSalesTax(
+          entries: entries,
+          productionSales: storedSales,
+          transactions: transactions,
+          journal: journal)
+      }.value
+      if !backfill.isEmpty {
+        try await store.fillMissingSalesTax(backfill)
+        entries = try await store.entries()
+      }
 
       let hubLocations = reconciliationHubLocations()
       var hubNames: [OpportunityHubRole: String] = [:]
@@ -8336,16 +8364,28 @@ extension RuntimeState {
       )
       let production = try await productionReconciliationInput(
         store: store, statuses: statuses, inputs: inputs)
+      let contractItems = try await store.walletContractItems()
       // The matching is pure and walks the whole wallet history, so it runs
-      // off the main thread; the result is applied here as before.
-      let result = await Task.detached(priority: .userInitiated) {
-        TradeWalletReconciler.reconcile(
-          entries: entries,
-          transactions: transactions,
-          journal: journal,
-          orders: orders,
-          context: context,
-          production: production
+      // off the main thread; the result is applied here as before. The sale
+      // list of the logbook reads the same data in the same pass.
+      let (result, saleRecords) = await Task.detached(priority: .userInitiated) { [entries] in
+        (
+          TradeWalletReconciler.reconcile(
+            entries: entries,
+            transactions: transactions,
+            journal: journal,
+            orders: orders,
+            context: context,
+            production: production
+          ),
+          TradeSalesLedger.walletRecords(
+            transactions: transactions,
+            journal: journal,
+            contractItems: contractItems,
+            orders: orders,
+            hubLocations: hubLocations,
+            charactersWithOrders: context.charactersWithOrders
+          )
         )
       }.value
       try await store.applyReconciliation(
@@ -8361,14 +8401,29 @@ extension RuntimeState {
         tradeUnassignedSales = result.unassignedSales
         productionUnassignedSales = result.unassignedProductionSales
       }
+      let saleTypes = Set(saleRecords.compactMap(\.content.typeID))
+      // Without a readable catalog the names stay unresolved, never invented.
+      tradeSaleTypeNames = (try? await catalog.typeNames(ids: saleTypes)) ?? [:]
+      tradeSalePlannerArchiveMarket = inputs.archiveMarketQuantities
+      tradeSalePlannerArchiveJournal = inputs.archiveJournalQuantities
+      tradeSalePlannerArchiveShares = inputs.archiveShares
+      tradeWalletSaleRecords = saleRecords
       tradeUnresolvedPurchaseCount = result.unresolvedTypePurchases
-      if !result.productionSales.isEmpty {
-        productionJobSales = try await store.productionJobSales()
+      let storedProductionSales = try await store.productionJobSales()
+      if !result.productionSales.isEmpty || !backfill.productionSales.isEmpty {
+        productionJobSales = storedProductionSales
         productionSaleDataRevision &+= 1
         productionJobDataRevision &+= 1
-      } else if !result.orderUsages.isEmpty {
-        // A usage from an open sell order changes the rows as well.
-        productionJobDataRevision &+= 1
+      } else {
+        // The sale list of the logbook shows the stored production
+        // assignments even before the production overview was loaded.
+        if productionJobSales != storedProductionSales {
+          productionJobSales = storedProductionSales
+        }
+        if !result.orderUsages.isEmpty {
+          // A usage from an open sell order changes the rows as well.
+          productionJobDataRevision &+= 1
+        }
       }
       tradeWalletError = nil
     } catch {

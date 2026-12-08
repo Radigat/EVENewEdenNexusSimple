@@ -3718,3 +3718,55 @@
 "Preparing plannable quantities…" = "Preparing plannable quantities…";
 "Plannable quantities require complete inventory and minimum-stock data." = "Plannable quantities require complete inventory and minimum-stock data.";
 "Plannable quantities are unavailable because active plan reservations could not be read." = "Plannable quantities are unavailable because active plan reservations could not be read.";
+
+/* Handelslogbuch: Verkäufe (07.12.2026) */
+"Sold on" = "Sold on";
+"Sale source" = "Sale source";
+"Price/unit" = "Price/unit";
+"Place" = "Place";
+"Sale list: sales tax" = "Sales tax";
+"Sale list: broker fee" = "Broker fee";
+"Assignment" = "Assignment";
+"Logbook" = "Logbook";
+"Several assignments" = "Several assignments";
+"Partly assigned · %@ open" = "Partly assigned · %@ open";
+"Unassigned" = "Unassigned";
+"Several items" = "Several items";
+"Contract items unknown" = "Contract items unknown";
+"Outside the hubs" = "Outside the hubs";
+"Fee unknown" = "Fee unknown";
+"Loading sales…" = "Loading sales…";
+"%lld sales since %@ · %@ ISK gross" = "%lld sales since %@ · %@ ISK gross";
+"No sales since the start date yet" = "No sales since the start date yet";
+"Market sales and contracts of your characters appear here after the next wallet sync." = "Market sales and contracts of your characters appear here after the next wallet sync.";
+"The wallet sales have not been read yet; they are read with the next wallet matching." = "The wallet sales have not been read yet; they are read with the next wallet matching.";
+"Market sales and accepted own contracts of all characters from the stored wallet data, plus sales entered in the logbook, from the date “Import purchases from”. The assignment shows whether logbook purchases, the production overview or the planner archive took the units; the net profit deducts the costs of exactly these units." = "Market sales and accepted own contracts of all characters from the stored wallet data, plus sales entered in the logbook, from the date “Import purchases from”. The assignment shows whether logbook purchases, the production overview or the planner archive took the units; the net profit deducts the costs of exactly these units.";
+"Sales tax paid according to the wallet journal (market) or broker fee and contract sales tax of the contract; calculated from the tax rate only where the journal has no booking." = "Sales tax paid according to the wallet journal (market) or broker fee and contract sales tax of the contract; calculated from the tax rate only where the journal has no booking.";
+"Assigned: logbook %@ · production %@ · planner archive %@ · open %@" = "Assigned: logbook %@ · production %@ · planner archive %@ · open %@";
+
+/* Handelslogbuch: Verkäufe – Steuer, Gebühren, Reingewinn (07.12.2026) */
+"Net profit" = "Net profit";
+"Net profit/unit" = "Net profit/unit";
+"Per item" = "Per item";
+"Without single item" = "Without single item";
+"partial (short)" = "partial";
+"Quantity unknown" = "Quantity unknown";
+"Cost unknown" = "Cost unknown";
+"Net unknown" = "Net unknown";
+"All sales of the list per item. Net profit per unit divides the net profit by the units with known costs." = "All sales of the list per item. Net profit per unit divides the net profit by the units with known costs.";
+"Contracts with several or unknown items; they have a net but no quantity, cost or net profit." = "Contracts with several or unknown items; they have a net but no quantity, cost or net profit.";
+"Sales tax %@ · broker fee %@ · net %@ · net profit %@ ISK" = "Sales tax %@ · broker fee %@ · net %@ · net profit %@ ISK";
+"Net profit only partly known for %lld sales and unknown for %lld sales; the total contains only the known parts." = "Net profit only partly known for %lld sales and unknown for %lld sales; the total contains only the known parts.";
+"Broker fee of an own sell order as booked: logbook with the entry's frozen rate, production with the fee frozen at assignment, planner archive and unassigned units with the sale hub's current rate; 0 for a sale into a buy order." = "Broker fee of an own sell order as booked: logbook with the entry's frozen rate, production with the fee frozen at assignment, planner archive and unassigned units with the sale hub's current rate; 0 for a sale into a buy order.";
+"Costs of the sold units: purchase with broker fee and transport (logbook), full production cost (production overview) or the frozen production cost (planner archive)." = "Costs of the sold units: purchase with broker fee and transport (logbook), full production cost (production overview) or the frozen production cost (planner archive).";
+"Broker fee and contract sales tax of the contract." = "Broker fee and contract sales tax of the contract.";
+"Calculated from the tax rate of %@ %%; the wallet journal has no booking." = "Calculated from the tax rate of %@ %%; the wallet journal has no booking.";
+"Calculated from the tax rate; the wallet journal has no booking." = "Calculated from the tax rate; the wallet journal has no booking.";
+"Contained in the contract fee." = "Contained in the contract fee.";
+"The contract has no known quantity, so its costs cannot be assigned." = "The contract has no known quantity, so its costs cannot be assigned.";
+"%lld not assigned" = "%lld not assigned";
+"%lld cost unknown" = "%lld cost unknown";
+"%lld net unknown" = "%lld net unknown";
+"For %lld of %lld units; rest: %@" = "For %lld of %lld units; rest: %@";
+"For %lld of %lld units." = "For %lld of %lld units.";
+"Per unit of the units with known costs." = "Per unit of the units with known costs.";

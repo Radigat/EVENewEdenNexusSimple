@@ -1119,6 +1119,37 @@ extension TradeLogbookStore {
 
   /// Jobs started before this date are kept but not shown (plan C6); the
   /// default is 20.11.2026 00:00 UTC.
+  /// Writes the journal tax of stored sales that still lack it, in one
+  /// transaction (owner decision 07.12.2026). Only empty values are filled;
+  /// a stored tax is never overwritten, so a rerun changes nothing.
+  /// - Returns: whether anything was offered for writing.
+  @discardableResult
+  public func fillMissingSalesTax(_ backfill: TradeSalesTaxBackfill) throws -> Bool {
+    let values = Array(backfill.logbookSales.values) + Array(backfill.productionSales.values)
+    guard values.allSatisfy({ $0.isFinite && $0 >= 0 }) else {
+      throw TradeLogbookStoreError.invalidProductionValue
+    }
+    guard !backfill.isEmpty else { return false }
+    try database.transaction {
+      for (id, tax) in backfill.logbookSales.sorted(by: { $0.key.uuidString < $1.key.uuidString }) {
+        try database.run(
+          "UPDATE trade_sales SET sales_tax_paid = ? WHERE id = ? AND sales_tax_paid IS NULL",
+          [.real(tax), .text(id.uuidString)])
+      }
+      for (id, tax) in backfill.productionSales.sorted(by: {
+        $0.key.uuidString < $1.key.uuidString
+      }) {
+        try database.run(
+          """
+          UPDATE production_job_sales SET sales_tax_paid = ?
+          WHERE id = ? AND sales_tax_paid IS NULL AND source = 'market'
+          """,
+          [.real(tax), .text(id.uuidString)])
+      }
+    }
+    return true
+  }
+
   public func productionOverviewStartDate() throws -> Date {
     guard let stored = try setting(Self.productionOverviewStartKey).flatMap(Double.init),
       stored.isFinite

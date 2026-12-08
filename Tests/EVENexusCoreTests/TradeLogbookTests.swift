@@ -1056,3 +1056,676 @@ struct TradeWalletReconcilerTests {
   }
 
 }
+
+@Suite("Trade logbook sale list")
+struct TradeSalesLedgerTests {
+  private let jita: Int64 = 60_003_760
+  private let home: Int64 = 1_000
+  private let start = Date(timeIntervalSince1970: 1_800_000_000)
+
+  private func day(_ offset: Double) -> Date {
+    start.addingTimeInterval(offset * 86_400)
+  }
+
+  private func sale(
+    _ id: Int64,
+    type: Int64 = 482,
+    quantity: Int64,
+    price: Double = 100,
+    location: Int64?,
+    date: Double,
+    isBuy: Bool = false
+  ) -> TradeWalletTransaction {
+    TradeWalletTransaction(
+      characterID: 91, transactionID: id, date: day(date), typeID: type,
+      quantity: quantity, unitPrice: price, isBuy: isBuy, clientID: 1,
+      locationID: location, journalRefID: nil, isPersonal: true)
+  }
+
+  private func booking(
+    _ id: Int64,
+    _ refType: String,
+    amount: Double?,
+    contract: Int64? = nil,
+    transaction: Int64? = nil,
+    date: Double = 3
+  ) -> TradeWalletJournalEntry {
+    TradeWalletJournalEntry(
+      characterID: 91, journalID: id, date: day(date), refType: refType, amount: amount,
+      contextID: contract ?? transaction,
+      contextIDType: contract != nil
+        ? "contract_id" : transaction != nil ? "market_transaction_id" : nil,
+      tax: nil, description: nil)
+  }
+
+  private func item(contract: Int64, record: Int64, type: Int64, quantity: Int64)
+    -> TradeWalletContractItem
+  {
+    TradeWalletContractItem(
+      characterID: 91, contractID: contract, recordID: record, typeID: type,
+      quantity: quantity, isIncluded: true)
+  }
+
+  private var records: [TradeSaleRecord] {
+    TradeSalesLedger.walletRecords(
+      transactions: [
+        sale(1, quantity: 12, price: 150, location: home, date: 3),
+        sale(2, quantity: 3, price: 160, location: jita, date: 4),
+        sale(3, quantity: 1, location: 5_555, date: 5),
+        sale(4, quantity: 2, location: nil, date: 6),
+        sale(5, quantity: 9, location: jita, date: 1, isBuy: true),
+      ],
+      journal: [
+        booking(1, "transaction_tax", amount: -54, transaction: 1),
+        booking(2, "contract_price", amount: 1_000, contract: 77, date: 2),
+        booking(3, "contract_brokers_fee", amount: -20, contract: 77),
+        booking(4, "contract_sales_tax", amount: -10, contract: 77),
+        booking(5, "contract_price", amount: 500, contract: 78, date: 2),
+        booking(6, "contract_price", amount: 300, contract: 79, date: 2),
+        booking(7, "contract_deposit_sales_tax", amount: -5, contract: 79),
+        booking(8, "contract_price", amount: -400, contract: 80, date: 2),
+        booking(9, "player_donation", amount: 2_000, date: 2),
+      ],
+      contractItems: [
+        item(contract: 77, record: 1, type: 482, quantity: 4),
+        item(contract: 78, record: 1, type: 482, quantity: 2),
+        item(contract: 78, record: 2, type: 483, quantity: 5),
+      ],
+      orders: [
+        TradeWalletOrder(
+          characterID: 91, orderID: 1, typeID: 482, locationID: home, isBuy: false,
+          price: 150, issued: day(2), duration: 90)
+      ],
+      hubLocations: [.main: jita, .home: home],
+      charactersWithOrders: [91]
+    )
+  }
+
+  @Test
+  func walletSalesListMarketSalesAndOwnContractsButNoPurchasesOrTransfers() throws {
+    let records = records
+    #expect(
+      records.map(\.id) == [
+        "contract:91:2", "contract:91:5", "contract:91:6",
+        "market:91:1", "market:91:2", "market:91:3", "market:91:4",
+      ])
+
+    let listed = try #require(records.first { $0.id == "market:91:1" })
+    #expect(listed.source == .market)
+    #expect(listed.content == .item(typeID: 482))
+    #expect(listed.quantity == 12)
+    #expect(listed.grossAmount == 1_800)
+    #expect(listed.place == .hub(.home))
+    #expect(listed.kind == .listedSellOrder)
+    #expect(listed.kindSource == .detected)
+    #expect(listed.salesTaxPaid == 54)
+    #expect(listed.feeAmount == 54)
+    #expect(listed.walletLink == TradeWalletLink(characterID: 91, transactionID: 1))
+
+    // No own order at Jita: a detected direct sale.
+    let direct = try #require(records.first { $0.id == "market:91:2" })
+    #expect(direct.place == .hub(.main))
+    #expect(direct.kind == .directToBuyOrder)
+    #expect(direct.salesTaxPaid == nil)
+    #expect(records.first { $0.id == "market:91:3" }?.place == .outsideHubs)
+    let unknownPlace = try #require(records.first { $0.id == "market:91:4" })
+    #expect(unknownPlace.place == .unknown)
+    #expect(unknownPlace.kindSource == .assumed)
+
+    let single = try #require(records.first { $0.id == "contract:91:2" })
+    #expect(single.source == .contract)
+    #expect(single.content == .item(typeID: 482))
+    #expect(single.quantity == 4)
+    #expect(single.unitPrice == 250)
+    #expect(single.grossAmount == 1_000)
+    #expect(single.kind == nil)
+    #expect(single.contractFee == .known(30))
+    #expect(single.feeAmount == 30)
+    #expect(single.journalLink == TradeWalletJournalLink(characterID: 91, journalID: 2))
+
+    let several = try #require(records.first { $0.id == "contract:91:5" })
+    #expect(several.content == .severalItems)
+    #expect(several.quantity == 7)
+    #expect(several.unitPrice == nil)
+    #expect(several.contractFee == ProductionContractFee.none)
+    #expect(several.feeAmount == nil)
+
+    let unknownItems = try #require(records.first { $0.id == "contract:91:6" })
+    #expect(unknownItems.content == .unknownItems)
+    #expect(unknownItems.quantity == nil)
+    #expect(unknownItems.unitPrice == nil)
+    #expect(unknownItems.contractFee == .unknown)
+    #expect(unknownItems.feeAmount == nil)
+  }
+
+  @Test
+  func onlySalesEnteredByHandAreListedFromTheLogbook() {
+    let typed = TradeLogbookSale(
+      soldAt: day(2), quantity: 4, unitPrice: 120, kind: .directToBuyOrder)
+    let fromWallet = TradeLogbookSale(
+      soldAt: day(3), quantity: 5, unitPrice: 150, kind: .listedSellOrder,
+      kindSource: .detected,
+      walletLink: TradeWalletLink(characterID: 91, transactionID: 1))
+    let entry = TradeLogbookEntry(
+      typeID: 482, typeName: "Miner II", quantity: 20, buyUnitPrice: 90,
+      buySide: .minSell, buyBrokerFeeRate: nil, sourceRole: .main,
+      sourceLocationName: nil, targetRole: .home, targetLocationName: nil,
+      plannedSellUnitPrice: nil, transportCostTotal: 0, salesTaxRate: 0.036,
+      sellBrokerFeeRate: 0.015, sales: [typed, fromWallet])
+
+    let records = TradeSalesLedger.manualRecords([entry])
+    #expect(records.map(\.id) == ["manual:\(typed.id.uuidString)"])
+    let record = records[0]
+    #expect(record.source == .manual)
+    #expect(record.characterID == nil)
+    #expect(record.content == .item(typeID: 482))
+    #expect(record.quantity == 4)
+    #expect(record.grossAmount == 480)
+    #expect(record.place == .unknown)
+    #expect(record.kind == .directToBuyOrder)
+    #expect(record.logbookEntryID == entry.id)
+
+    let assignment = TradeSalesLedger.assignments(
+      for: records, entries: [entry], productionSales: [],
+      plannerArchiveMarket: [:], plannerArchiveJournal: [:])
+    #expect(assignment[record.id]?.state == .logbook)
+    #expect(assignment[record.id]?.openUnits == 0)
+  }
+
+  @Test
+  func assignmentsShowWhereTheUnitsOfASaleWent() throws {
+    let records = records
+    let wholeSale = TradeWalletLink(characterID: 91, transactionID: 1)
+    let entry = TradeLogbookEntry(
+      typeID: 482, typeName: "Miner II", quantity: 20, buyUnitPrice: 90,
+      buySide: .minSell, buyBrokerFeeRate: nil, sourceRole: .main,
+      sourceLocationName: nil, targetRole: .home, targetLocationName: nil,
+      plannedSellUnitPrice: nil, transportCostTotal: 0, salesTaxRate: 0.036,
+      sellBrokerFeeRate: 0.015,
+      sales: [
+        TradeLogbookSale(
+          soldAt: day(3), quantity: 5, unitPrice: 150, kind: .listedSellOrder,
+          walletLink: wholeSale),
+        TradeLogbookSale(
+          soldAt: day(4), quantity: 1, unitPrice: 160, kind: .directToBuyOrder,
+          walletLink: TradeWalletLink(characterID: 91, transactionID: 2)),
+      ])
+    let production = [
+      ProductionJobSale(
+        jobID: 7, source: .market, characterID: 91, referenceID: 1, soldAt: day(3),
+        quantity: 4, grossAmount: 600, assignment: .fifo),
+      ProductionJobSale(
+        jobID: 8, source: .contract, characterID: 91, referenceID: 2, soldAt: day(2),
+        quantity: 4, grossAmount: 1_000, assignment: .fifo),
+      // Transfers and sales typed by hand have no wallet sale here.
+      ProductionJobSale(
+        jobID: 9, source: .transfer, characterID: 91, referenceID: 1, soldAt: day(2),
+        quantity: 3, grossAmount: 900, assignment: .manual),
+    ]
+    let assignments = TradeSalesLedger.assignments(
+      for: records, entries: [entry], productionSales: production,
+      plannerArchiveMarket: [wholeSale: 3],
+      plannerArchiveJournal: [TradeWalletJournalLink(characterID: 91, journalID: 6): 1])
+
+    let several = try #require(assignments["market:91:1"])
+    #expect(several.logbookUnits == 5)
+    #expect(several.productionUnits == 4)
+    #expect(several.plannerArchiveUnits == 3)
+    #expect(several.openUnits == 0)
+    #expect(several.state == .several)
+
+    let partial = try #require(assignments["market:91:2"])
+    #expect(partial.state == .partial)
+    #expect(partial.openUnits == 2)
+
+    #expect(assignments["market:91:3"]?.state == .unassigned)
+    #expect(assignments["market:91:3"]?.openUnits == 1)
+    #expect(assignments["contract:91:2"]?.state == .production)
+    // A contract without a known unit count is assigned or not.
+    let archived = try #require(assignments["contract:91:6"])
+    #expect(archived.state == .plannerArchive)
+    #expect(archived.openUnits == nil)
+    #expect(assignments["contract:91:5"]?.state == .unassigned)
+    #expect(assignments["contract:91:5"]?.openUnits == 7)
+  }
+
+  @Test
+  func saleSortingIsTypedWithUnknownValuesAfterKnownOnesAscending() {
+    let records = records
+    let ascending = TradeSaleSorter.sorted(records, by: .unitPrice, ascending: true)
+    #expect(
+      ascending.map(\.id) == [
+        "market:91:3", "market:91:4", "market:91:1", "market:91:2", "contract:91:2",
+        "contract:91:5", "contract:91:6",
+      ])
+    let descending = TradeSaleSorter.sorted(records, by: .unitPrice, ascending: false)
+    #expect(
+      descending.map(\.id) == [
+        "contract:91:5", "contract:91:6", "contract:91:2", "market:91:2", "market:91:1",
+        "market:91:3", "market:91:4",
+      ])
+
+    // Places by rank Main, Home, outside the hubs; unknown places last.
+    let places = TradeSaleSorter.sorted(records, by: .place, ascending: true)
+    #expect(Array(places.map(\.id).prefix(3)) == ["market:91:2", "market:91:1", "market:91:3"])
+
+    // Items by name; contracts without one item follow ascending.
+    let names = TradeSaleSorter.sorted(
+      records, by: .item, ascending: true, itemNames: [482: "Miner II"])
+    #expect(names.suffix(2).map(\.id) == ["contract:91:5", "contract:91:6"])
+
+    let assignments = TradeSalesLedger.assignments(
+      for: records, entries: [], productionSales: [
+        ProductionJobSale(
+          jobID: 8, source: .contract, characterID: 91, referenceID: 2, soldAt: day(2),
+          quantity: 4, grossAmount: 1_000, assignment: .fifo)
+      ], plannerArchiveMarket: [:], plannerArchiveJournal: [:])
+    let byAssignment = TradeSaleSorter.sorted(
+      records, by: .assignment, ascending: true, assignments: assignments)
+    #expect(byAssignment.first?.id == "contract:91:2")
+  }
+}
+
+/// Sales tax, broker fee, net and net profit of the sale list (owner
+/// decision 07.12.2026). Fixtures only, no productive user data.
+@Suite("Trade logbook sale list net profit")
+struct TradeSaleProfitTests {
+  private let jita: Int64 = 60_003_760
+  private let home: Int64 = 1_000
+  private let start = Date(timeIntervalSince1970: 1_800_000_000)
+
+  private func day(_ offset: Double) -> Date {
+    start.addingTimeInterval(offset * 86_400)
+  }
+
+  private func close(_ value: Double?, _ expected: Double) -> Bool {
+    guard let value else { return false }
+    return abs(value - expected) < 1e-6
+  }
+
+  private func transaction(
+    _ id: Int64, type: Int64 = 482, quantity: Int64, price: Double, location: Int64?,
+    date: Double, character: Int64 = 91
+  ) -> TradeWalletTransaction {
+    TradeWalletTransaction(
+      characterID: character, transactionID: id, date: day(date), typeID: type,
+      quantity: quantity, unitPrice: price, isBuy: false, clientID: 1,
+      locationID: location, journalRefID: nil, isPersonal: true)
+  }
+
+  /// A booking as ESI delivers it: the sale names its transaction, the
+  /// sales tax names nothing.
+  private func booking(
+    _ id: Int64, _ refType: String, amount: Double, context: Int64? = nil,
+    contextType: String? = nil, at date: Date, character: Int64 = 91
+  ) -> TradeWalletJournalEntry {
+    TradeWalletJournalEntry(
+      characterID: character, journalID: id, date: date, refType: refType, amount: amount,
+      contextID: context, contextIDType: contextType, tax: nil, description: nil)
+  }
+
+  private func sold(_ id: Int64, _ transaction: Int64, _ amount: Double, at date: Date)
+    -> TradeWalletJournalEntry
+  {
+    booking(
+      id, "market_transaction", amount: amount, context: transaction,
+      contextType: "market_transaction_id", at: date)
+  }
+
+  private func tax(_ id: Int64, _ amount: Double, at date: Date) -> TradeWalletJournalEntry {
+    booking(id, "transaction_tax", amount: -amount, at: date)
+  }
+
+  private func entry(sales: [TradeLogbookSale], quantity: Int64 = 20) -> TradeLogbookEntry {
+    TradeLogbookEntry(
+      typeID: 482, typeName: "Miner II", quantity: quantity, buyUnitPrice: 90,
+      buySide: .minSell, buyBrokerFeeRate: nil, sourceRole: .main,
+      sourceLocationName: nil, targetRole: .home, targetLocationName: nil,
+      plannedSellUnitPrice: nil, transportCostTotal: 0, salesTaxRate: 0.036,
+      sellBrokerFeeRate: 0.015, sales: sales)
+  }
+
+  private var transactions: [TradeWalletTransaction] {
+    [
+      transaction(1, quantity: 12, price: 150, location: home, date: 3),
+      transaction(2, quantity: 3, price: 160, location: jita, date: 4),
+      transaction(3, type: 483, quantity: 2, price: 1_000, location: home, date: 5),
+    ]
+  }
+
+  private var journal: [TradeWalletJournalEntry] {
+    [
+      sold(10, 1, 1_800, at: day(3)),
+      tax(11, 75.6, at: day(3)),
+      sold(20, 3, 2_000, at: day(5)),
+      tax(21, 84, at: day(5)),
+      booking(30, "contract_price", amount: 1_000, context: 77, contextType: "contract_id",
+              at: day(2)),
+      booking(31, "contract_brokers_fee", amount: -20, context: 77, contextType: "contract_id",
+              at: day(2)),
+      booking(32, "contract_sales_tax", amount: -10, context: 77, contextType: "contract_id",
+              at: day(2)),
+      booking(40, "contract_price", amount: 300, context: 79, contextType: "contract_id",
+              at: day(2)),
+      booking(41, "contract_deposit_sales_tax", amount: -5, context: 79,
+              contextType: "contract_id", at: day(2)),
+    ]
+  }
+
+  private var records: [TradeSaleRecord] {
+    TradeSalesLedger.walletRecords(
+      transactions: transactions,
+      journal: journal,
+      contractItems: [
+        TradeWalletContractItem(
+          characterID: 91, contractID: 77, recordID: 1, typeID: 482, quantity: 4,
+          isIncluded: true)
+      ],
+      orders: [
+        TradeWalletOrder(
+          characterID: 91, orderID: 1, typeID: 482, locationID: home, isBuy: false,
+          price: 150, issued: day(2), duration: 90),
+        TradeWalletOrder(
+          characterID: 91, orderID: 2, typeID: 483, locationID: home, isBuy: false,
+          price: 1_000, issued: day(2), duration: 90),
+      ],
+      hubLocations: [.main: jita, .home: home],
+      charactersWithOrders: [91])
+  }
+
+  private let hubFees: [OpportunityHubRole: TradeHubFees] = [
+    .main: TradeHubFees(salesTaxRate: 0.036, brokerFeeRate: 0.03),
+    .home: TradeHubFees(salesTaxRate: 0.042, brokerFeeRate: 0.02),
+  ]
+
+  // MARK: Journal tax
+
+  @Test
+  func salesTaxWithoutContextIsPairedWithTheSaleBookingOfTheSameCharacter() {
+    let t0 = day(1)
+    let journal = [
+      // Tax right after its sale.
+      sold(10, 1, 1_800, at: t0),
+      tax(11, 75.6, at: t0),
+      // Two sales in the same second: their taxes in the same order.
+      sold(20, 2, 480, at: day(2)),
+      sold(21, 3, 1_000, at: day(2)),
+      tax(22, 20.16, at: day(2)),
+      tax(23, 42, at: day(2)),
+      // Another booking between sale and tax.
+      sold(30, 4, 100, at: day(3)),
+      booking(31, "brokers_fee", amount: -1, at: day(3)),
+      tax(32, 4.2, at: day(3)),
+      // A tax above the sale amount is not plausible.
+      sold(40, 5, 50, at: day(4)),
+      tax(41, 60, at: day(4)),
+      // Too far apart.
+      sold(50, 6, 100, at: day(5)),
+      tax(51, 4, at: day(5).addingTimeInterval(10)),
+      // A tax that names its transaction still counts directly.
+      booking(
+        60, "transaction_tax", amount: -7, context: 7, contextType: "market_transaction_id",
+        at: day(6)),
+      // Another character's sale never takes this character's tax.
+      booking(
+        70, "market_transaction", amount: 100, context: 8,
+        contextType: "market_transaction_id", at: day(7), character: 92),
+      tax(71, 4.2, at: day(7)),
+    ]
+    let paid = TradeWalletReconciler.paidTax(journal)
+    func link(_ id: Int64, _ character: Int64 = 91) -> TradeWalletLink {
+      TradeWalletLink(characterID: character, transactionID: id)
+    }
+    #expect(
+      paid == [link(1): 75.6, link(2): 20.16, link(3): 42, link(4): 4.2, link(7): 7])
+    #expect(paid[link(8, 92)] == nil)
+  }
+
+  @Test
+  func theSaleListShowsTheJournalTaxOfMarketSales() throws {
+    let records = records
+    #expect(records.first { $0.id == "market:91:1" }?.salesTaxPaid == 75.6)
+    #expect(records.first { $0.id == "market:91:3" }?.salesTaxPaid == 84)
+    #expect(records.first { $0.id == "market:91:2" }?.salesTaxPaid == nil)
+  }
+
+  @Test
+  func storedSalesWithoutTaxGetTheirShareOfTheJournalTax() {
+    let link = TradeWalletLink(characterID: 91, transactionID: 1)
+    let missing = TradeLogbookSale(
+      soldAt: day(3), quantity: 5, unitPrice: 150, kind: .listedSellOrder, walletLink: link)
+    let paid = TradeLogbookSale(
+      soldAt: day(3), quantity: 1, unitPrice: 150, kind: .listedSellOrder, salesTaxPaid: 1,
+      walletLink: link)
+    let typed = TradeLogbookSale(
+      soldAt: day(3), quantity: 1, unitPrice: 150, kind: .listedSellOrder)
+    let market = ProductionJobSale(
+      jobID: 7, source: .market, characterID: 91, referenceID: 1, soldAt: day(3),
+      quantity: 4, grossAmount: 600, brokerFee: 9, assignment: .fifo)
+    let contract = ProductionJobSale(
+      jobID: 8, source: .contract, characterID: 91, referenceID: 30, soldAt: day(2),
+      quantity: 4, grossAmount: 1_000, assignment: .fifo)
+    let noJournal = ProductionJobSale(
+      jobID: 9, source: .market, characterID: 91, referenceID: 2, soldAt: day(4),
+      quantity: 3, grossAmount: 480, brokerFee: 0, assignment: .fifo)
+
+    let backfill = TradeWalletReconciler.missingSalesTax(
+      entries: [entry(sales: [missing, paid, typed])],
+      productionSales: [market, contract, noJournal],
+      transactions: transactions,
+      journal: journal)
+    #expect(backfill.logbookSales.count == 1)
+    #expect(close(backfill.logbookSales[missing.id], 75.6 * 5 / 12))
+    #expect(backfill.productionSales.count == 1)
+    #expect(close(backfill.productionSales[market.id], 75.6 * 4 / 12))
+    #expect(
+      TradeWalletReconciler.missingSalesTax(
+        entries: [], productionSales: [], transactions: transactions, journal: []
+      ).isEmpty)
+  }
+
+  // MARK: Net profit per sale
+
+  private var inputs: TradeSaleProfitInputs {
+    let link = TradeWalletLink(characterID: 91, transactionID: 1)
+    return TradeSaleProfitInputs(
+      entries: [
+        entry(sales: [
+          TradeLogbookSale(
+            soldAt: day(3), quantity: 5, unitPrice: 150, kind: .listedSellOrder,
+            salesTaxPaid: 31.5, walletLink: link)
+        ])
+      ],
+      productionSales: [
+        ProductionJobSale(
+          jobID: 7, source: .market, characterID: 91, referenceID: 1, soldAt: day(3),
+          quantity: 4, grossAmount: 600, brokerFee: 9, assignment: .fifo),
+        ProductionJobSale(
+          jobID: 8, source: .contract, characterID: 91, referenceID: 30, contractID: 77,
+          soldAt: day(2), quantity: 4, grossAmount: 1_000, contractFee: 30,
+          assignment: .fifo),
+      ],
+      production: [
+        7: TradeSaleProductionBasis(costPerUnit: 100, salesTaxRate: 0.042),
+        8: TradeSaleProductionBasis(costPerUnit: 150, salesTaxRate: 0.042),
+      ],
+      archive: TradeSaleArchiveShares(market: [
+        link: [TradeSaleArchiveShare(rowID: UUID(), quantity: 2, grossAmount: 300, costPerUnit: 80)]
+      ]),
+      hubFees: hubFees)
+  }
+
+  @Test
+  func aSaleSplitIntoLogbookProductionArchiveAndOpenUnitsHasAPartialNetProfit() throws {
+    let profit = try #require(
+      TradeSaleProfitCalculator.profits(for: records, inputs: inputs)["market:91:1"])
+    // Logbook: tax 31.5, broker 750 × 1.5 % = 11.25, cost 5 × 90.
+    // Production: tax from the rate 600 × 4.2 % = 25.2, frozen broker 9, cost 4 × 100.
+    // Archive: tax 75.6 × 2/12 = 12.6, broker 300 × 2 % = 6, cost 2 × 80.
+    // Open: 1 unit, tax 6.3, broker 3, no cost.
+    #expect(close(profit.salesTax.value, 75.6))
+    #expect(profit.salesTax.coveredUnits == 12)
+    #expect(profit.taxOrigin == .rate(0.042))
+    #expect(close(profit.brokerFee?.value, 29.25))
+    #expect(close(profit.net.value, 1_695.15))
+    #expect(!profit.net.isPartial)
+    #expect(close(profit.cost.value, 1_010))
+    #expect(profit.cost.isPartial)
+    #expect(close(profit.profit.value, 257.25 + 165.8 + 121.4))
+    #expect(profit.profit.coveredUnits == 11)
+    #expect(profit.profit.totalUnits == 12)
+    #expect(profit.profit.isPartial)
+    #expect(close(profit.profitPerUnit, (257.25 + 165.8 + 121.4) / 11))
+    #expect(profit.openUnits == 1)
+    #expect(profit.unknownCostUnits == 0)
+    #expect(profit.unknownNetUnits == 0)
+  }
+
+  @Test
+  func contractsKeepTheirFeeInTheTaxColumnAndHaveNoBrokerFee() throws {
+    let profits = TradeSaleProfitCalculator.profits(for: records, inputs: inputs)
+    let single = try #require(profits["contract:91:30"])
+    #expect(single.taxOrigin == .contractFee)
+    #expect(close(single.salesTax.value, 30))
+    #expect(single.brokerFee == nil)
+    #expect(close(single.net.value, 970))
+    #expect(close(single.cost.value, 600))
+    #expect(close(single.profit.value, 370))
+    #expect(!single.profit.isPartial)
+
+    // Unknown items and a combined deposit booking: no quantity, no fee.
+    let unknown = try #require(profits["contract:91:40"])
+    #expect(!unknown.quantityKnown)
+    #expect(unknown.salesTax.value == nil)
+    #expect(unknown.net.value == nil)
+    #expect(unknown.cost.value == nil)
+    #expect(unknown.profit.value == nil)
+    #expect(unknown.profitPerUnit == nil)
+  }
+
+  @Test
+  func unassignedSalesUseTheHubRatesAndHaveNoCost() throws {
+    let profits = TradeSaleProfitCalculator.profits(for: records, inputs: inputs)
+    // Direct sale at Jita without a journal tax: rate 3.6 %, no broker fee.
+    let direct = try #require(profits["market:91:2"])
+    #expect(direct.taxOrigin == .rate(0.036))
+    #expect(close(direct.salesTax.value, 480 * 0.036))
+    #expect(direct.brokerFee?.value == 0)
+    #expect(close(direct.net.value, 480 - 480 * 0.036))
+    #expect(direct.cost.value == nil)
+    #expect(direct.profit.value == nil)
+    #expect(direct.openUnits == 3)
+
+    // Own sell order at Home with the journal tax: broker 2 % of 2,000.
+    let listed = try #require(profits["market:91:3"])
+    #expect(listed.taxOrigin == .paid)
+    #expect(close(listed.brokerFee?.value, 40))
+    #expect(close(listed.net.value, 2_000 - 84 - 40))
+
+    // Without fees of the hub the tax stays unknown, never 0.
+    let noFees = try #require(
+      TradeSaleProfitCalculator.profits(
+        for: records, inputs: TradeSaleProfitInputs())["market:91:2"])
+    #expect(noFees.salesTax.value == nil)
+    #expect(noFees.net.value == nil)
+  }
+
+  @Test
+  func aSaleTypedInTheLogbookUsesTheEntryAndANegativeProfitStaysNegative() throws {
+    let typed = TradeLogbookSale(
+      soldAt: day(2), quantity: 4, unitPrice: 80, kind: .directToBuyOrder)
+    let logbook = entry(sales: [typed])
+    let records = TradeSalesLedger.manualRecords([logbook])
+    let profit = try #require(
+      TradeSaleProfitCalculator.profits(
+        for: records, inputs: TradeSaleProfitInputs(entries: [logbook])
+      )["manual:\(typed.id.uuidString)"])
+    // 320 gross − 3.6 % tax − no broker − 4 × 90 cost.
+    #expect(profit.taxOrigin == .rate(0.036))
+    #expect(profit.brokerFee?.value == 0)
+    #expect(close(profit.net.value, 320 - 11.52))
+    #expect(close(profit.profit.value, 320 - 11.52 - 360))
+    #expect((profit.profit.value ?? 0) < 0)
+    #expect(!profit.profit.isPartial)
+  }
+
+  @Test
+  func missingProductionCostsLeaveThoseUnitsOutOfTheProfit() throws {
+    var inputs = inputs
+    inputs.production = [:]
+    let profit = try #require(
+      TradeSaleProfitCalculator.profits(for: records, inputs: inputs)["market:91:1"])
+    #expect(profit.unknownCostUnits == 4)
+    #expect(profit.profit.coveredUnits == 7)
+    #expect(close(profit.profit.value, 257.25 + 121.4))
+    // The production share's tax had no paid value and now no rate either.
+    #expect(profit.salesTax.coveredUnits == 8)
+    #expect(profit.salesTax.isPartial)
+  }
+
+  // MARK: Totals and summary per item
+
+  @Test
+  func totalsAddTheKnownPartsAndCountTheIncompleteSales() {
+    let records = records
+    let profits = TradeSaleProfitCalculator.profits(for: records, inputs: inputs)
+    let totals = TradeSaleProfitTotals(records: records, profits: profits)
+    #expect(totals.saleCount == 5)
+    #expect(close(totals.grossAmount, 1_800 + 480 + 2_000 + 1_000 + 300))
+    #expect(close(totals.salesTax.value, 75.6 + 480 * 0.036 + 84 + 30))
+    #expect(close(totals.profit.value, 257.25 + 165.8 + 121.4 + 370))
+    #expect(totals.partialProfitCount == 1)
+    // Direct Jita sale, Home order of 483 and the unknown contract.
+    #expect(totals.missingProfitCount == 3)
+  }
+
+  @Test
+  func theSummaryPerItemAddsTheSalesAndKeepsContractsWithoutOneItemLast() throws {
+    let records = records
+    let profits = TradeSaleProfitCalculator.profits(for: records, inputs: inputs)
+    let rows = TradeSaleItemSummaryRow.rows(records: records, profits: profits)
+    #expect(rows.count == 3)
+
+    let miner = try #require(rows.first { $0.typeID == 482 })
+    #expect(miner.saleCount == 3)
+    #expect(miner.quantity == Int64(12 + 3 + 4))
+    #expect(close(miner.grossAmount, 1_800 + 480 + 1_000))
+    #expect(close(miner.profit.value, 257.25 + 165.8 + 121.4 + 370))
+    #expect(miner.profit.coveredUnits == 15)
+    #expect(miner.profit.totalUnits == 19)
+    #expect(miner.profit.isPartial)
+    #expect(close(miner.profitPerUnit, (257.25 + 165.8 + 121.4 + 370) / 15))
+    // The contract units have no separate broker fee and count as covered.
+    #expect(miner.brokerFee?.coveredUnits == 19)
+    #expect(close(miner.brokerFee?.value, 29.25))
+
+    let without = try #require(rows.first { $0.isWithoutSingleItem })
+    #expect(without.id == TradeSaleItemSummaryRow.withoutSingleItemID)
+    #expect(without.quantity == nil)
+    #expect(without.brokerFee == nil)
+    #expect(without.profit.value == nil)
+
+    for ascending in [true, false] {
+      let byProfit = TradeSaleItemSorter.sorted(rows, by: .profit, ascending: ascending)
+      #expect(byProfit.last?.isWithoutSingleItem == true)
+      // Known profit before unknown ascending, after it descending.
+      #expect(byProfit.map(\.typeID) == (ascending ? [482, 483, nil] : [483, 482, nil]))
+    }
+    let byName = TradeSaleItemSorter.sorted(
+      rows, by: .item, ascending: true, itemNames: [482: "Miner II", 483: "Afterburner"])
+    #expect(byName.map(\.typeID) == [483, 482, nil])
+  }
+
+  @Test
+  func theSaleListSortsByNetProfitWithUnknownValuesAfterKnownOnesAscending() {
+    let records = records
+    let profits = TradeSaleProfitCalculator.profits(for: records, inputs: inputs)
+    let ascending = TradeSaleSorter.sorted(
+      records, by: .profit, ascending: true, profits: profits)
+    #expect(Array(ascending.map(\.id).prefix(2)) == ["contract:91:30", "market:91:1"])
+    #expect(Set(ascending.map(\.id).suffix(3)) == ["market:91:2", "market:91:3", "contract:91:40"])
+    let descending = TradeSaleSorter.sorted(
+      records, by: .profit, ascending: false, profits: profits)
+    #expect(Array(descending.map(\.id).suffix(2)) == ["market:91:1", "contract:91:30"])
+  }
+}

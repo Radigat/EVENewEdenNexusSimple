@@ -4310,3 +4310,55 @@
 "Preparing plannable quantities…" = "Planbare Mengen werden ermittelt …";
 "Plannable quantities require complete inventory and minimum-stock data." = "Für die planbaren Mengen fehlen vollständige Lager- oder Mindestbestandsdaten.";
 "Plannable quantities are unavailable because active plan reservations could not be read." = "Die planbaren Mengen sind unbekannt, weil die Reservierungen aktiver Pläne nicht gelesen werden konnten.";
+
+/* Handelslogbuch: Verkäufe (07.12.2026) */
+"Sold on" = "Verkauft am";
+"Sale source" = "Quelle";
+"Price/unit" = "Preis/Einheit";
+"Place" = "Ort";
+"Sale list: sales tax" = "Umsatzsteuer";
+"Sale list: broker fee" = "Maklergebühr";
+"Assignment" = "Zuordnung";
+"Logbook" = "Logbuch";
+"Several assignments" = "Mehrfach zugeordnet";
+"Partly assigned · %@ open" = "Teilweise · %@ offen";
+"Unassigned" = "Nicht zugeordnet";
+"Several items" = "Mehrere Gegenstände";
+"Contract items unknown" = "Vertragsinhalt unbekannt";
+"Outside the hubs" = "Außerhalb der Hubs";
+"Fee unknown" = "Gebühr unbekannt";
+"Loading sales…" = "Verkäufe werden geladen …";
+"%lld sales since %@ · %@ ISK gross" = "%lld Verkäufe seit %@ · %@ ISK brutto";
+"No sales since the start date yet" = "Noch keine Verkäufe seit dem Startdatum";
+"Market sales and contracts of your characters appear here after the next wallet sync." = "Marktverkäufe und Verträge deiner Charaktere erscheinen hier nach dem nächsten Wallet-Abgleich.";
+"The wallet sales have not been read yet; they are read with the next wallet matching." = "Die Wallet-Verkäufe sind noch nicht gelesen; sie werden beim nächsten Wallet-Abgleich gelesen.";
+"Market sales and accepted own contracts of all characters from the stored wallet data, plus sales entered in the logbook, from the date “Import purchases from”. The assignment shows whether logbook purchases, the production overview or the planner archive took the units; the net profit deducts the costs of exactly these units." = "Marktverkäufe und angenommene eigene Verträge aller Charaktere aus den gespeicherten Wallet-Daten sowie im Logbuch erfasste Verkäufe, ab dem Datum „Käufe übernehmen ab“. Die Zuordnung zeigt, ob Logbuch-Einkäufe, die Produktionsübersicht oder das Planer-Archiv die Einheiten übernommen haben; der Reingewinn zieht die Kosten genau dieser Einheiten ab.";
+"Sales tax paid according to the wallet journal (market) or broker fee and contract sales tax of the contract; calculated from the tax rate only where the journal has no booking." = "Laut Wallet-Journal gezahlte Umsatzsteuer (Markt) bzw. Maklergebühr und Vertragssteuer des Vertrags; nur wenn das Journal keine Buchung hat, aus dem Steuersatz berechnet.";
+"Assigned: logbook %@ · production %@ · planner archive %@ · open %@" = "Zugeordnet: Logbuch %@ · Produktion %@ · Planer-Archiv %@ · offen %@";
+
+/* Handelslogbuch: Verkäufe – Steuer, Gebühren, Reingewinn (07.12.2026) */
+"Net profit" = "Reingewinn";
+"Net profit/unit" = "Reingewinn/Einheit";
+"Per item" = "Je Item";
+"Without single item" = "Ohne einzelnes Item";
+"partial (short)" = "teilw.";
+"Quantity unknown" = "Menge unbekannt";
+"Cost unknown" = "Kosten unbekannt";
+"Net unknown" = "Netto unbekannt";
+"All sales of the list per item. Net profit per unit divides the net profit by the units with known costs." = "Alle Verkäufe der Liste je Item. Reingewinn/Einheit teilt den Reingewinn durch die Einheiten mit bekannten Kosten.";
+"Contracts with several or unknown items; they have a net but no quantity, cost or net profit." = "Verträge mit mehreren oder unbekannten Gegenständen; sie haben ein Netto, aber keine Menge, keine Kosten und keinen Reingewinn.";
+"Sales tax %@ · broker fee %@ · net %@ · net profit %@ ISK" = "Umsatzsteuer %@ · Maklergebühr %@ · Netto %@ · Reingewinn %@ ISK";
+"Net profit only partly known for %lld sales and unknown for %lld sales; the total contains only the known parts." = "Reingewinn bei %lld Verkäufen nur teilweise und bei %lld Verkäufen nicht bekannt; die Summe enthält nur die bekannten Teile.";
+"Broker fee of an own sell order as booked: logbook with the entry's frozen rate, production with the fee frozen at assignment, planner archive and unassigned units with the sale hub's current rate; 0 for a sale into a buy order." = "Maklergebühr einer eigenen Sell-Order wie gebucht: Logbuch mit dem im Eintrag eingefrorenen Satz, Produktion mit der bei der Zuordnung eingefrorenen Gebühr, Planer-Archiv und nicht zugeordnete Einheiten mit dem aktuellen Satz des Verkaufs-Hubs; 0 bei einem Verkauf in eine Buy-Order.";
+"Costs of the sold units: purchase with broker fee and transport (logbook), full production cost (production overview) or the frozen production cost (planner archive)." = "Kosten der verkauften Einheiten: Einkauf mit Maklergebühr und Transport (Logbuch), volle Produktionskosten (Produktionsübersicht) oder eingefrorene Produktionskosten (Planer-Archiv).";
+"Broker fee and contract sales tax of the contract." = "Maklergebühr und Vertragssteuer des Vertrags.";
+"Calculated from the tax rate of %@ %%; the wallet journal has no booking." = "Aus dem Steuersatz von %@ %% berechnet; im Wallet-Journal ist keine Buchung vorhanden.";
+"Calculated from the tax rate; the wallet journal has no booking." = "Aus dem Steuersatz berechnet; im Wallet-Journal ist keine Buchung vorhanden.";
+"Contained in the contract fee." = "In der Vertragsgebühr enthalten.";
+"The contract has no known quantity, so its costs cannot be assigned." = "Der Vertrag hat keine bekannte Menge, daher lassen sich keine Kosten zuordnen.";
+"%lld not assigned" = "%lld nicht zugeordnet";
+"%lld cost unknown" = "%lld Kosten unbekannt";
+"%lld net unknown" = "%lld Netto unbekannt";
+"For %lld of %lld units; rest: %@" = "Für %lld von %lld Einheiten; Rest: %@";
+"For %lld of %lld units." = "Für %lld von %lld Einheiten.";
+"Per unit of the units with known costs." = "Je Einheit der Einheiten mit bekannten Kosten.";

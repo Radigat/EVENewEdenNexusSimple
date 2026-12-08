@@ -38,6 +38,38 @@ enum TradeLogbookText {
     case .directToBuyOrder: AppLocalization.text("Direct sale to buy order")
     }
   }
+
+  /// A value with how it was obtained: typed values plain, detected and
+  /// assumed ones marked.
+  static func sourceLabel(_ text: String, _ source: TradeValueSource) -> String {
+    switch source {
+    case .manual: text
+    case .detected: AppLocalization.format("%@ (detected)", text)
+    case .assumed: AppLocalization.format("%@ (assumed)", text)
+    }
+  }
+
+  static func saleSource(_ source: TradeSaleRecordSource) -> String {
+    switch source {
+    case .market: AppLocalization.text("Market")
+    case .contract: AppLocalization.text("Contract")
+    case .manual: AppLocalization.text("Entered by hand")
+    }
+  }
+
+  static func saleAssignment(_ assignment: TradeSaleAssignment) -> String {
+    switch assignment.state {
+    case .logbook: AppLocalization.text("Logbook")
+    case .production: AppLocalization.text("Production")
+    case .plannerArchive: AppLocalization.text("Planner archive")
+    case .several: AppLocalization.text("Several assignments")
+    case .partial:
+      AppLocalization.format(
+        "Partly assigned · %@ open",
+        TradeNumberText.format(Double(assignment.openUnits ?? 0), fractionDigits: 0))
+    case .unassigned: AppLocalization.text("Unassigned")
+    }
+  }
 }
 
 /// Materials of active Planner plans; their wallet purchases are marked
@@ -107,6 +139,9 @@ struct TradeLogbookView: View {
   @State private var walletSyncMessage: String?
   @AppStorage("trade-logbook.filter", store: AppDefaults.store)
   private var filterRawValue = "open"
+  /// Purchases or sales (owner decision 07.12.2026).
+  @AppStorage("trade-logbook.mode", store: AppDefaults.store)
+  private var modeRawValue = TradeLogbookMode.purchases.rawValue
   @State private var editorRequest: TradeLogbookEditorRequest?
   @State private var pendingDeletion: TradeLogbookEntry?
   @State private var selectedEntryIDs = Set<UUID>()
@@ -198,8 +233,30 @@ struct TradeLogbookView: View {
     }
   }
 
-  @ViewBuilder
+  /// One switch above the table changes between purchases and sales.
   private var content: some View {
+    VStack(alignment: .leading, spacing: DesignTokens.spacingSM) {
+      Picker("Show", selection: $modeRawValue) {
+        ForEach(TradeLogbookMode.allCases, id: \.self) { mode in
+          Text(verbatim: mode.title).tag(mode.rawValue)
+        }
+      }
+      .pickerStyle(.segmented)
+      .labelsHidden()
+      .fixedSize()
+      .accessibilityIdentifier("trade-logbook.mode")
+      if modeRawValue == TradeLogbookMode.sales.rawValue {
+        TradeLogbookSalesPanel()
+      } else {
+        purchasesContent
+      }
+    }
+    // A hidden entry must never be changed by a bulk action.
+    .onChange(of: modeRawValue) { _, _ in clearSelection() }
+  }
+
+  @ViewBuilder
+  private var purchasesContent: some View {
     let isEmpty = runtime.tradeLogbookEntries.isEmpty
     // Before the first load, and while reloading an empty logbook.
     let isLoading =
@@ -622,11 +679,7 @@ struct TradeLogbookView: View {
   }
 
   private func sourceLabel(_ text: String, _ source: TradeValueSource) -> String {
-    switch source {
-    case .manual: text
-    case .detected: AppLocalization.format("%@ (detected)", text)
-    case .assumed: AppLocalization.format("%@ (assumed)", text)
-    }
+    TradeLogbookText.sourceLabel(text, source)
   }
 
   // MARK: Filter
@@ -939,6 +992,687 @@ struct TradeLogbookView: View {
       salesTaxRate: targetFees.salesTaxRate,
       sellBrokerFeeRate: targetFees.brokerFeeRate
     )
+  }
+}
+
+/// The two tables of the logbook (owner decision 07.12.2026).
+enum TradeLogbookMode: String, CaseIterable {
+  case purchases
+  case sales
+
+  var title: String {
+    switch self {
+    case .purchases: AppLocalization.text("Purchases")
+    case .sales: AppLocalization.text("Sales")
+    }
+  }
+}
+
+/// Sale list of the logbook (owner decision 07.12.2026): market sales and
+/// accepted own contracts of all characters from the stored wallet data,
+/// plus sales entered in the logbook, from the import start date, with where
+/// their units went, the fees and the net profit. Above the list a summary
+/// per item adds the sales of each item type. Read-only; assignments stay
+/// where they are made.
+struct TradeLogbookSalesPanel: View {
+  @Environment(RuntimeState.self) private var runtime
+  @Environment(\.modelContext) private var modelContext
+  @Query private var characters: [StoredCharacter]
+  @State private var sort = AppTableSortDescriptor(
+    column: TradeSaleSortColumn.soldAt,
+    direction: .descending
+  )
+  @State private var itemSort = AppTableSortDescriptor(
+    column: TradeSaleItemSortColumn.profit,
+    direction: .descending
+  )
+
+  private let numberWidth: CGFloat = 110
+  private let amountWidth: CGFloat = 130
+
+  var body: some View {
+    let records = records
+    let itemNames = itemNames
+    let profits = TradeSaleProfitCalculator.profits(for: records, inputs: profitInputs)
+    VStack(alignment: .leading, spacing: DesignTokens.spacingMD) {
+      if !records.isEmpty {
+        Panel(title: "Per item") {
+          itemSummary(records: records, profits: profits, itemNames: itemNames)
+        }
+      }
+      Panel(title: "Sales") {
+        VStack(alignment: .leading, spacing: DesignTokens.spacingSM) {
+          Text(
+            "Market sales and accepted own contracts of all characters from the stored wallet data, plus sales entered in the logbook, from the date “Import purchases from”. The assignment shows whether logbook purchases, the production overview or the planner archive took the units; the net profit deducts the costs of exactly these units."
+          )
+          .appFont(.caption)
+          .foregroundStyle(DesignTokens.textSecondary)
+          if runtime.tradeWalletSaleRecords == nil {
+            if runtime.isReconcilingTradeLogbook {
+              ProgressView("Loading sales…")
+                .frame(maxWidth: .infinity, minHeight: 120)
+            } else {
+              Label(
+                "The wallet sales have not been read yet; they are read with the next wallet matching.",
+                systemImage: "exclamationmark.triangle"
+              )
+              .foregroundStyle(DesignTokens.caution)
+            }
+          }
+          table(records: records, profits: profits, itemNames: itemNames)
+        }
+      }
+    }
+    .task { await loadProductionCostsIfNeeded() }
+  }
+
+  // MARK: Data
+
+  private var records: [TradeSaleRecord] {
+    let all =
+      (runtime.tradeWalletSaleRecords ?? [])
+      + TradeSalesLedger.manualRecords(runtime.tradeLogbookEntries)
+    guard let start = runtime.tradeWalletImportStart else { return all }
+    return all.filter { $0.soldAt >= start }
+  }
+
+  private var characterNames: [Int64: String] {
+    var names: [Int64: String] = [:]
+    for status in runtime.tradeWalletStatuses {
+      names[status.characterID] = status.characterName
+    }
+    for character in characters where names[character.characterID] == nil {
+      names[character.characterID] = character.characterName
+    }
+    return names
+  }
+
+  /// Catalog names first; a logged entry names its type otherwise.
+  private var itemNames: [Int64: String] {
+    var names = runtime.tradeSaleTypeNames
+    for entry in runtime.tradeLogbookEntries where names[entry.typeID] == nil {
+      if !entry.typeName.isEmpty { names[entry.typeID] = entry.typeName }
+    }
+    return names
+  }
+
+  /// Costs and fees as the targets booked them: logbook entries, production
+  /// rows of the overview, archive shares and the hubs' current rates.
+  private var profitInputs: TradeSaleProfitInputs {
+    var production: [Int64: TradeSaleProductionBasis] = [:]
+    for row in runtime.productionJobOverviewRows {
+      production[row.jobID] = TradeSaleProductionBasis(
+        costPerUnit: row.costPerUnit.amount, salesTaxRate: row.salesTaxRate)
+    }
+    var fees: [OpportunityHubRole: TradeHubFees] = [:]
+    for role in OpportunityHubRole.allCases { fees[role] = runtime.tradeHubFees(for: role) }
+    return TradeSaleProfitInputs(
+      entries: runtime.tradeLogbookEntries,
+      productionSales: runtime.productionJobSales,
+      production: production,
+      archive: runtime.tradeSalePlannerArchiveShares,
+      hubFees: fees)
+  }
+
+  /// The production costs come from the rows of the production overview.
+  /// When it has not been loaded yet, the shared refresh the market orders
+  /// use loads it once: stored jobs and valuations, the valuation chain,
+  /// then the rows. Until then production shares count as cost unknown.
+  private func loadProductionCostsIfNeeded() async {
+    guard runtime.productionJobOverviewState == .notLoaded else { return }
+    await ProductionJobDataRefresh(runtime: runtime, modelContext: modelContext)
+      .refreshOverview(takeOverStoredSnapshots: false)
+  }
+
+  // MARK: Summary per item
+
+  @ViewBuilder
+  private func itemSummary(
+    records: [TradeSaleRecord],
+    profits: [String: TradeSaleProfit],
+    itemNames: [Int64: String]
+  ) -> some View {
+    let rows = TradeSaleItemSorter.sorted(
+      TradeSaleItemSummaryRow.rows(records: records, profits: profits),
+      by: itemSort.column,
+      ascending: itemSort.direction == .ascending,
+      itemNames: itemNames)
+    VStack(alignment: .leading, spacing: DesignTokens.spacingSM) {
+      Text(
+        "All sales of the list per item. Net profit per unit divides the net profit by the units with known costs."
+      )
+      .appFont(.caption)
+      .foregroundStyle(DesignTokens.textSecondary)
+      ScrollView(.horizontal) {
+        VStack(alignment: .leading, spacing: 0) {
+          HStack(spacing: DesignTokens.spacingSM) {
+            itemColumn("Item", .item, width: 230, alignment: .leading, descending: false)
+            itemColumn("Sales", .saleCount, width: 70)
+            itemColumn("Quantity", .quantity)
+            itemColumn("Gross", .grossAmount, width: amountWidth)
+            itemColumn("Sale list: sales tax", .salesTax)
+            itemColumn("Sale list: broker fee", .brokerFee)
+            itemColumn("Net", .net, width: amountWidth)
+            itemColumn("Cost", .cost, width: amountWidth)
+            itemColumn("Net profit", .profit, width: amountWidth)
+            itemColumn("Net profit/unit", .profitPerUnit, width: amountWidth)
+          }
+          .appFont(.caption.weight(.semibold))
+          .padding(.vertical, DesignTokens.spacingXS)
+          Divider()
+          LazyVStack(alignment: .leading, spacing: 0) {
+            ForEach(rows) { row in
+              itemRow(row, itemNames: itemNames)
+              Divider().opacity(0.4)
+            }
+          }
+        }
+      }
+    }
+  }
+
+  private func itemColumn(
+    _ title: LocalizedStringKey,
+    _ column: TradeSaleItemSortColumn,
+    width: CGFloat? = nil,
+    alignment: Alignment = .trailing,
+    descending: Bool = true
+  ) -> some View {
+    SortableTableHeader(
+      title: title,
+      column: column,
+      sort: $itemSort,
+      defaultDirection: descending ? .descending : .ascending,
+      alignment: alignment
+    )
+    .frame(width: width ?? numberWidth, alignment: alignment)
+  }
+
+  private func itemRow(
+    _ row: TradeSaleItemSummaryRow,
+    itemNames: [Int64: String]
+  ) -> some View {
+    HStack(spacing: DesignTokens.spacingSM) {
+      Group {
+        if let typeID = row.typeID {
+          if let name = itemNames[typeID] {
+            EVEItemText(value: name, typeID: typeID, font: .callout, lineLimit: 1, iconSize: 18)
+          } else {
+            Text("Unresolved item").foregroundStyle(DesignTokens.textSecondary)
+          }
+        } else {
+          Text("Without single item")
+            .foregroundStyle(DesignTokens.textSecondary)
+            .help(
+              AppLocalization.text(
+                "Contracts with several or unknown items; they have a net but no quantity, cost or net profit."
+              ))
+        }
+      }
+      .frame(width: 230, alignment: .leading)
+      number(TradeNumberText.format(Double(row.saleCount), fractionDigits: 0), width: 70)
+      number(row.quantity.map { TradeNumberText.format(Double($0), fractionDigits: 0) })
+      number(TradeNumberText.format(row.grossAmount, fractionDigits: 0), width: amountWidth)
+      amountCell(row.salesTax)
+      if let broker = row.brokerFee {
+        amountCell(broker)
+      } else {
+        notApplicableBrokerCell
+      }
+      amountCell(row.net, width: amountWidth)
+      amountCell(row.cost, width: amountWidth)
+      if row.profit.value == nil {
+        number(nil, width: amountWidth)
+      } else {
+        amountCell(row.profit, width: amountWidth, signed: true)
+      }
+      perUnitCell(row.profitPerUnit, partial: row.profit.isPartial)
+    }
+    .appFont(.callout)
+    .padding(.vertical, DesignTokens.spacingXS)
+    .accessibilityIdentifier("trade-logbook.sale-item.\(row.id)")
+  }
+
+  // MARK: Table
+
+  @ViewBuilder
+  private func table(
+    records: [TradeSaleRecord],
+    profits: [String: TradeSaleProfit],
+    itemNames: [Int64: String]
+  ) -> some View {
+    let characterNames = characterNames
+    let assignments = TradeSalesLedger.assignments(
+      for: records,
+      entries: runtime.tradeLogbookEntries,
+      productionSales: runtime.productionJobSales,
+      plannerArchiveMarket: runtime.tradeSalePlannerArchiveMarket,
+      plannerArchiveJournal: runtime.tradeSalePlannerArchiveJournal
+    )
+    let sorted = TradeSaleSorter.sorted(
+      records,
+      by: sort.column,
+      ascending: sort.direction == .ascending,
+      characterNames: characterNames,
+      itemNames: itemNames,
+      assignments: assignments,
+      profits: profits
+    )
+    let totals = TradeSaleProfitTotals(records: records, profits: profits)
+    VStack(alignment: .leading, spacing: 2) {
+      Text(
+        AppLocalization.format(
+          "%lld sales since %@ · %@ ISK gross",
+          Int64(records.count),
+          (runtime.tradeWalletImportStart ?? .now).formatted(date: .abbreviated, time: .omitted),
+          TradeNumberText.format(totals.grossAmount, fractionDigits: 0)
+        )
+      )
+      if !records.isEmpty {
+        Text(
+          AppLocalization.format(
+            "Sales tax %@ · broker fee %@ · net %@ · net profit %@ ISK",
+            totalText(totals.salesTax),
+            totalText(totals.brokerFee),
+            totalText(totals.net),
+            totalText(totals.profit)
+          )
+        )
+        if totals.partialProfitCount > 0 || totals.missingProfitCount > 0 {
+          Text(
+            AppLocalization.format(
+              "Net profit only partly known for %lld sales and unknown for %lld sales; the total contains only the known parts.",
+              Int64(totals.partialProfitCount),
+              Int64(totals.missingProfitCount)
+            )
+          )
+          .foregroundStyle(DesignTokens.caution)
+        }
+      }
+    }
+    .appFont(.callout)
+    .foregroundStyle(DesignTokens.textSecondary)
+    if records.isEmpty {
+      if runtime.tradeWalletSaleRecords != nil {
+        AppUnavailableView(
+          "No sales since the start date yet",
+          systemImage: "cart",
+          description: Text(
+            "Market sales and contracts of your characters appear here after the next wallet sync."
+          )
+        )
+        .frame(maxWidth: .infinity, minHeight: 200)
+      }
+    } else {
+      ScrollView(.horizontal) {
+        VStack(alignment: .leading, spacing: 0) {
+          header
+          Divider()
+          LazyVStack(alignment: .leading, spacing: 0) {
+            ForEach(sorted) { record in
+              row(
+                record,
+                characterNames: characterNames,
+                itemNames: itemNames,
+                assignment: assignments[record.id],
+                profit: profits[record.id]
+              )
+              Divider().opacity(0.4)
+            }
+          }
+        }
+      }
+    }
+  }
+
+  private var header: some View {
+    HStack(spacing: DesignTokens.spacingSM) {
+      column("Sold on", .soldAt, width: 104, alignment: .leading)
+      column("Character", .character, width: 150, alignment: .leading, descending: false)
+      column("Item", .item, width: 230, alignment: .leading, descending: false)
+      column("Sale source", .source, width: 110, alignment: .leading, descending: false)
+      column("Quantity", .quantity)
+      column("Price/unit", .unitPrice)
+      column("Gross", .grossAmount, width: amountWidth)
+      column("Place", .place, width: 160, alignment: .leading, descending: false)
+      column("Sale type", .kind, width: 200, alignment: .leading, descending: false)
+      column("Sale list: sales tax", .fee)
+        .help(
+          AppLocalization.text(
+            "Sales tax paid according to the wallet journal (market) or broker fee and contract sales tax of the contract; calculated from the tax rate only where the journal has no booking."
+          )
+        )
+      column("Sale list: broker fee", .brokerFee)
+        .help(
+          AppLocalization.text(
+            "Broker fee of an own sell order as booked: logbook with the entry's frozen rate, production with the fee frozen at assignment, planner archive and unassigned units with the sale hub's current rate; 0 for a sale into a buy order."
+          )
+        )
+      column("Net", .net, width: amountWidth)
+      column("Cost", .cost, width: amountWidth)
+        .help(
+          AppLocalization.text(
+            "Costs of the sold units: purchase with broker fee and transport (logbook), full production cost (production overview) or the frozen production cost (planner archive)."
+          )
+        )
+      column("Net profit", .profit, width: amountWidth)
+      column("Net profit/unit", .profitPerUnit, width: amountWidth)
+      column("Assignment", .assignment, width: 180, alignment: .leading, descending: false)
+    }
+    .appFont(.caption.weight(.semibold))
+    .padding(.vertical, DesignTokens.spacingXS)
+  }
+
+  private func column(
+    _ title: LocalizedStringKey,
+    _ column: TradeSaleSortColumn,
+    width: CGFloat? = nil,
+    alignment: Alignment = .trailing,
+    descending: Bool = true
+  ) -> some View {
+    SortableTableHeader(
+      title: title,
+      column: column,
+      sort: $sort,
+      defaultDirection: descending ? .descending : .ascending,
+      alignment: alignment
+    )
+    .frame(width: width ?? numberWidth, alignment: alignment)
+  }
+
+  private func row(
+    _ record: TradeSaleRecord,
+    characterNames: [Int64: String],
+    itemNames: [Int64: String],
+    assignment: TradeSaleAssignment?,
+    profit: TradeSaleProfit?
+  ) -> some View {
+    HStack(spacing: DesignTokens.spacingSM) {
+      Text(record.soldAt.formatted(date: .abbreviated, time: .shortened))
+        .frame(width: 104, alignment: .leading)
+      characterCell(record, names: characterNames)
+        .frame(width: 150, alignment: .leading)
+      itemCell(record, names: itemNames)
+        .frame(width: 230, alignment: .leading)
+      Text(verbatim: TradeLogbookText.saleSource(record.source))
+        .lineLimit(1)
+        .frame(width: 110, alignment: .leading)
+      number(record.quantity.map { TradeNumberText.format(Double($0), fractionDigits: 0) })
+      number(record.unitPrice.map { TradeNumberText.format($0) })
+      number(TradeNumberText.format(record.grossAmount, fractionDigits: 0), width: amountWidth)
+      placeCell(record.place)
+        .frame(width: 160, alignment: .leading)
+      Text(
+        verbatim: record.kind.map {
+          TradeLogbookText.sourceLabel(
+            TradeLogbookText.saleKind($0), record.kindSource ?? .manual)
+        } ?? "—"
+      )
+      .lineLimit(1)
+      .foregroundStyle(record.kind == nil ? DesignTokens.textSecondary : DesignTokens.textPrimary)
+      .frame(width: 200, alignment: .leading)
+      feeCell(record, profit: profit)
+      if let profit {
+        if let broker = profit.brokerFee {
+          amountCell(broker)
+        } else {
+          notApplicableBrokerCell
+        }
+        amountCell(profit.net, width: amountWidth)
+        amountCell(profit.cost, width: amountWidth)
+        profitCell(profit)
+        perUnitCell(profit.profitPerUnit, partial: profit.profit.isPartial)
+      } else {
+        number(nil)
+        number(nil, width: amountWidth)
+        number(nil, width: amountWidth)
+        number(nil, width: amountWidth)
+        number(nil, width: amountWidth)
+      }
+      assignmentCell(assignment)
+        .frame(width: 180, alignment: .leading)
+    }
+    .appFont(.callout)
+    .padding(.vertical, DesignTokens.spacingXS)
+    .accessibilityIdentifier("trade-logbook.sale.\(record.id)")
+  }
+
+  @ViewBuilder
+  private func characterCell(_ record: TradeSaleRecord, names: [Int64: String]) -> some View {
+    if let characterID = record.characterID {
+      if let name = names[characterID] {
+        EVEEntityText(value: name, font: .callout, lineLimit: 1)
+      } else {
+        Text("Unknown character").foregroundStyle(DesignTokens.textSecondary)
+      }
+    } else {
+      Text(verbatim: "—").foregroundStyle(DesignTokens.textSecondary)
+    }
+  }
+
+  @ViewBuilder
+  private func itemCell(_ record: TradeSaleRecord, names: [Int64: String]) -> some View {
+    switch record.content {
+    case .item(let typeID):
+      if let name = names[typeID] {
+        EVEItemText(value: name, typeID: typeID, font: .callout, lineLimit: 1, iconSize: 18)
+      } else {
+        Text("Unresolved item").foregroundStyle(DesignTokens.textSecondary)
+      }
+    case .severalItems:
+      Text("Several items").foregroundStyle(DesignTokens.textSecondary)
+    case .unknownItems:
+      Text("Contract items unknown").foregroundStyle(DesignTokens.textSecondary)
+    }
+  }
+
+  @ViewBuilder
+  private func placeCell(_ place: TradeSalePlace) -> some View {
+    switch place {
+    case .hub(let role):
+      if let name = runtime.tradeLocation(for: role)?.name {
+        EVEEntityText(value: name, font: .callout, lineLimit: 1)
+          .help(TradeHubText.roleName(role))
+      } else {
+        Text(verbatim: TradeHubText.roleName(role)).lineLimit(1)
+      }
+    case .outsideHubs:
+      Text("Outside the hubs")
+        .foregroundStyle(DesignTokens.textSecondary)
+        .lineLimit(1)
+    case .unknown:
+      Text(verbatim: "—").foregroundStyle(DesignTokens.textSecondary)
+    }
+  }
+
+  /// Sales tax as used in the net: paid (normal), calculated from a rate
+  /// (secondary, with the reason) or the contract fee.
+  @ViewBuilder
+  private func feeCell(_ record: TradeSaleRecord, profit: TradeSaleProfit?) -> some View {
+    if case .unknown = record.contractFee {
+      Text("Fee unknown")
+        .foregroundStyle(DesignTokens.caution)
+        .lineLimit(1)
+        .frame(width: numberWidth, alignment: .trailing)
+    } else if let profit {
+      switch profit.taxOrigin {
+      case .paid:
+        amountCell(profit.salesTax)
+      case .contractFee:
+        amountCell(
+          profit.salesTax,
+          help: AppLocalization.text("Broker fee and contract sales tax of the contract."))
+      case .rate(let rate):
+        amountCell(
+          profit.salesTax,
+          help: rate.map {
+            AppLocalization.format(
+              "Calculated from the tax rate of %@ %%; the wallet journal has no booking.",
+              TradeNumberText.percentText($0))
+          } ?? AppLocalization.text("Calculated from the tax rate; the wallet journal has no booking."),
+          calculated: true)
+      }
+    } else {
+      number(record.feeAmount.map { TradeNumberText.format($0, fractionDigits: 0) })
+    }
+  }
+
+  private var notApplicableBrokerCell: some View {
+    Text(verbatim: "—")
+      .appFont(.callout.monospacedDigit())
+      .foregroundStyle(DesignTokens.textSecondary)
+      .frame(width: numberWidth, alignment: .trailing)
+      .help(AppLocalization.text("Contained in the contract fee."))
+  }
+
+  /// Net profit, or why it is missing.
+  @ViewBuilder
+  private func profitCell(_ profit: TradeSaleProfit) -> some View {
+    if profit.profit.value != nil {
+      amountCell(
+        profit.profit, width: amountWidth, signed: true, help: profitRestText(profit))
+    } else {
+      Text(verbatim: missingProfitText(profit))
+        .foregroundStyle(DesignTokens.caution)
+        .lineLimit(1)
+        .frame(width: amountWidth, alignment: .trailing)
+        .help(profitRestText(profit) ?? "")
+    }
+  }
+
+  private func missingProfitText(_ profit: TradeSaleProfit) -> String {
+    if !profit.quantityKnown { return AppLocalization.text("Quantity unknown") }
+    if profit.openUnits >= profit.profit.totalUnits { return AppLocalization.text("Unassigned") }
+    if profit.unknownCostUnits > 0 { return AppLocalization.text("Cost unknown") }
+    return AppLocalization.text("Net unknown")
+  }
+
+  /// Which units the net profit leaves out and why; `nil` when it covers all.
+  private func profitRestText(_ profit: TradeSaleProfit) -> String? {
+    guard profit.quantityKnown else {
+      return AppLocalization.text(
+        "The contract has no known quantity, so its costs cannot be assigned.")
+    }
+    var reasons: [String] = []
+    if profit.openUnits > 0 {
+      reasons.append(
+        AppLocalization.format("%lld not assigned", Int64(profit.openUnits)))
+    }
+    if profit.unknownCostUnits > 0 {
+      reasons.append(
+        AppLocalization.format("%lld cost unknown", Int64(profit.unknownCostUnits)))
+    }
+    if profit.unknownNetUnits > 0 {
+      reasons.append(
+        AppLocalization.format("%lld net unknown", Int64(profit.unknownNetUnits)))
+    }
+    guard !reasons.isEmpty else { return nil }
+    return AppLocalization.format(
+      "For %lld of %lld units; rest: %@",
+      Int64(profit.profit.coveredUnits),
+      Int64(profit.profit.totalUnits),
+      reasons.joined(separator: ", "))
+  }
+
+  /// An ISK sum; a partial value in caution colour with “partial” and the
+  /// covered units in the tooltip, an unknown one as “—”.
+  @ViewBuilder
+  private func amountCell(
+    _ amount: TradeSaleAmount,
+    width: CGFloat? = nil,
+    signed: Bool = false,
+    help: String? = nil,
+    calculated: Bool = false
+  ) -> some View {
+    if let value = amount.value {
+      let color: Color =
+        if amount.isPartial {
+          DesignTokens.caution
+        } else if signed {
+          value < 0 ? DesignTokens.negative : DesignTokens.positive
+        } else if calculated {
+          DesignTokens.textSecondary
+        } else {
+          DesignTokens.textPrimary
+        }
+      let coverage: String? =
+        amount.isPartial
+        ? AppLocalization.format(
+          "For %lld of %lld units.", Int64(amount.coveredUnits), Int64(amount.totalUnits))
+        : nil
+      HStack(spacing: 3) {
+        Text(verbatim: TradeNumberText.format(value, fractionDigits: 0))
+          .appFont(.callout.monospacedDigit())
+        if amount.isPartial {
+          Text("partial (short)").appFont(.caption)
+        }
+      }
+      .foregroundStyle(color)
+      .lineLimit(1)
+      .frame(width: width ?? numberWidth, alignment: .trailing)
+      .help([coverage, help].compactMap { $0 }.joined(separator: "\n"))
+    } else {
+      number(nil, width: width)
+        .help(help ?? "")
+    }
+  }
+
+  @ViewBuilder
+  private func perUnitCell(_ value: Double?, partial: Bool) -> some View {
+    if let value {
+      HStack(spacing: 3) {
+        Text(verbatim: TradeNumberText.format(value))
+          .appFont(.callout.monospacedDigit())
+        if partial {
+          Text("partial (short)").appFont(.caption)
+        }
+      }
+      .foregroundStyle(
+        partial ? DesignTokens.caution : (value < 0 ? DesignTokens.negative : DesignTokens.positive)
+      )
+      .lineLimit(1)
+      .frame(width: amountWidth, alignment: .trailing)
+      .help(
+        partial
+          ? AppLocalization.text("Per unit of the units with known costs.") : "")
+    } else {
+      number(nil, width: amountWidth)
+    }
+  }
+
+  private func totalText(_ amount: TradeSaleAmount) -> String {
+    amount.value.map { TradeNumberText.format($0, fractionDigits: 0) } ?? "—"
+  }
+
+  @ViewBuilder
+  private func assignmentCell(_ assignment: TradeSaleAssignment?) -> some View {
+    if let assignment {
+      let isOpen = assignment.state == .unassigned || assignment.state == .partial
+      Text(verbatim: TradeLogbookText.saleAssignment(assignment))
+        .lineLimit(1)
+        .foregroundStyle(isOpen ? DesignTokens.caution : DesignTokens.textPrimary)
+        .help(
+          AppLocalization.format(
+            "Assigned: logbook %@ · production %@ · planner archive %@ · open %@",
+            TradeNumberText.format(Double(assignment.logbookUnits), fractionDigits: 0),
+            TradeNumberText.format(Double(assignment.productionUnits), fractionDigits: 0),
+            TradeNumberText.format(Double(assignment.plannerArchiveUnits), fractionDigits: 0),
+            assignment.openUnits.map {
+              TradeNumberText.format(Double($0), fractionDigits: 0)
+            } ?? "—"
+          )
+        )
+    } else {
+      Text(verbatim: "—").foregroundStyle(DesignTokens.textSecondary)
+    }
+  }
+
+  private func number(_ text: String?, width: CGFloat? = nil) -> some View {
+    Text(verbatim: text ?? "—")
+      .appFont(.callout.monospacedDigit())
+      .foregroundStyle(text == nil ? DesignTokens.textSecondary : DesignTokens.textPrimary)
+      .lineLimit(1)
+      .frame(width: width ?? numberWidth, alignment: .trailing)
   }
 }
 

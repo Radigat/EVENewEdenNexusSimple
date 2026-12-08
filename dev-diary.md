@@ -11402,6 +11402,70 @@ Lokal mit Swift 6.4.2 bestanden das Hauptpaket, das separate EVEStaticDataKit un
 - **Prüfquelle:** `DoctrineWebNavigationPolicyTests` hält die erlaubten Anmeldewege, täuschende Host-Suffixe, externe HTTPS-Ziele, unsichere Schemas, abweichende Ports und die enge Allumis-Ausnahme als Regressionserwartungen fest. Die Abschlussprüfung blieb entsprechend dem vorgegebenen statischen Modus bei Quell- und Diff-Inspektion; Laufzeitprüfungen wurden nicht ausgeführt.
 - **Offen:** Sicht- und Laufzeitprüfung der beiden echten SSO-Abläufe sowie Eigentümerabnahme.
 
+## 07.12.2026: Handelslogbuch – Verkaufsliste
+
+- **Auftrag des Eigentümers (Screenshot Handelslogbuch):** „Das Handelslogbuch zeigt bisher nur alle Einkäufe, aber keine Verkäufe.“ Bis dahin standen Verkäufe nur im Editor eines Einkaufs oder unter „Nicht zugeordnete Verkäufe“ (nur Items mit Logbuch-Einkauf); Verkäufe aus der Produktion oder ohne Logbuch-Einkauf fehlten ganz.
+- **Entscheide des Eigentümers (Rückfrage 07.12.2026):** Markt- und Vertragsverkäufe der Wallet zeigen; ab dem Datum „Käufe übernehmen ab“; ein Umschalter Einkäufe/Verkäufe über der Tabelle; das Panel „Nicht zugeordnete Verkäufe“ bleibt unverändert.
+- **Festlegungen von Claude (zur Abnahme):**
+  - Im Editor von Hand erfasste Verkäufe ohne Wallet-Buchung stehen mit Quelle „Von Hand erfasst“ ebenfalls in der Liste, weil sie Verkäufe des Logbuchs sind.
+  - ISK-Überweisungen (`player_donation`) sind keine Verkäufe und fehlen; Verträge zwischen eigenen Charakteren werden wie im Abgleich nicht herausgefiltert.
+  - Spalte Zuordnung mit Logbuch, Produktion, Planer-Archiv, „Mehrfach zugeordnet“, „Teilweise · n offen“, „Nicht zugeordnet“; Tooltip mit den Einheiten je Ziel. Die Liste ändert keine Zuordnung.
+  - Kein eigener Filter und keine Gewinnspalte in der Verkaufsliste.
+- **Umsetzung:**
+  - Kern (`TradeLogbook.swift`): `TradeSalesLedger.walletRecords` (Markt-Transaktionen, positive `contract_price`-Buchungen mit Vertragsinhalt und -gebühr), `manualRecords`, `assignments`, dazu `TradeSaleRecord`, `TradeSaleAssignment` und der typisierte `TradeSaleSorter`. Orderart, gezahlte Steuer und Hub-Zuordnung nutzen dieselben Hilfen wie der Abgleich (`TradeWalletReconciler.ordersByKey`, `ownOrder`, `paidTax`, `rolesByLocation`, jetzt modulintern statt privat).
+  - `RuntimeState.reconcileTradeLogbook` liest die Wallet-Verkäufe im selben Hintergrundlauf wie die Zuordnung, löst die Item-Namen über den SDE-Katalog auf und merkt sich die Mengen der Planer-Archiv-Belege. Die gespeicherten Produktionszuordnungen werden dabei immer geladen, damit die Spalte Zuordnung schon vor dem Öffnen der Produktionsübersicht stimmt.
+  - `TradeLogbookView`: Umschalter (`trade-logbook.mode`, gespeichert), `TradeLogbookSalesPanel` mit sortierbaren Spalten, kopierbaren Charakter-, Item- und Hub-Namen sowie Verlaufslink und Hammer an Items. Neuer Code liegt in bestehenden Dateien, weil `project.pbxproj` fremde, nicht committete Änderungen enthält.
+  - Texte auf Deutsch und Englisch; PRODUCT.md (Übersichtstabelle und Abschnitt „Handelslogbuch“, Verkaufsliste).
+- **Prüfung:**
+  - Neue Suite `TradeSalesLedgerTests` (4 Tests): Markt- und Vertragsverkäufe ohne Käufe und Überweisungen, Orderart und Steuer, Vertragsinhalt und -gebühr (bekannt, keine, unbekannt), nur von Hand erfasste Logbuch-Verkäufe, Zuordnung je Ziel samt teilweise und mehrfach, typisierte Sortierung mit unbekannten Werten hinten.
+  - `swift test` grün: 1092 Core-Tests in 73 Suites, 260 App-Tests in 38 Suites.
+  - `swift test --package-path Packages/EVEStaticDataKit` grün (13 Tests).
+  - `xcodebuild … test` (Debug, arm64, `CODE_SIGNING_ALLOWED=NO`) `TEST SUCCEEDED`, 1092 Tests in 73 Suites.
+  - `git diff --check` fehlerfrei, `plutil -lint` beider Sprachdateien ok. Keine Planer-Quelle geändert.
+- **Nicht geprüft:** Sichtprüfung der Verkaufsliste in der App und Verhalten mit echten Wallet-Daten.
+- **Abnahme (08.12.2026):** Festlegungen oben abgenommen bis auf „kein eigener Filter“ (nicht Teil der Abnahme); „keine Gewinnspalte“ ist durch den folgenden Eintrag überholt.
+- **Offen:** Sichtprüfung mit echten Wallet-Daten; Commit nur auf Auftrag.
+
+## 07.12.2026: Handelslogbuch – Verkaufsliste mit Steuer, Maklergebühr und Reingewinn
+
+- **Auftrag des Eigentümers (Screenshot Verkäufe):** Steuer und Gebühren der Marktverkäufe wirklich ausweisen, und zwar die Steuer beim Verkauf statt der Marktgebühren, dazu je Item den Reingewinn zwischen Produktion und Verkauf nach Abzug aller Kosten.
+- **Befund:** Die Spalte „Steuer/Gebühr“ zeigte bei allen Marktverkäufen „—“. Die `transaction_tax`-Buchungen sind gespeichert, ESI liefert sie aber ohne `context_id`. Read-only gelesen in der lokalen Logbuch-Datei: 122 von 122 ohne Kontext. `TradeWalletReconciler.paidTax` verknüpfte nur über den Kontext. Dadurch rechneten Logbuch-Abgleich, Produktionszuordnung und nicht zugeordnete Verkäufe bisher mit dem Steuersatz statt mit der gezahlten Steuer.
+- **Entscheide des Eigentümers (Rückfrage 07.12.2026):** siehe `Documentation/Consolidation/DECISIONS.md` (Maklergebühr wie gebucht, ausführliche Spalten, Teilwert markiert, Steuer nachtragen, Kopfsummen, Tafel „Je Item“ darüber mit Sammelzeile).
+- **Umsetzung:**
+  - `TradeWalletReconciler.paidTax`: Steuerbuchungen ohne Kontext werden mit der `market_transaction`-Buchung desselben Charakters gepaart (höchstens 2 s davor, die älteste freie zuerst, 0 < Steuer < Verkaufsbetrag). Der bisherige Weg über den Kontext bleibt.
+  - `TradeWalletReconciler.missingSalesTax` mit `TradeSalesTaxBackfill` und `TradeLogbookStore.fillMissingSalesTax`: Der Abgleich trägt in gespeicherten Logbuch- und Produktionsverkäufen ohne Steuer vor der Zuordnung den Journalanteil nach (`UPDATE … WHERE sales_tax_paid IS NULL`).
+  - `ProductionSaleDetector.walletSaleShares`: Anteile der Planer-Archiv-Belege mit eingefrorenen Kosten je Einheit. Sie werden über `TradeReconciliationInputs`/`ProductionSaleReceipts.walletSaleUsage` mit einem einzigen Lesen des Arbeitsbereichs geladen.
+  - `TradeSaleProfitCalculator` (in `TradeLogbook.swift`) mit `TradeSaleProfit`, `TradeSaleAmount`, `TradeSaleProfitTotals`, `TradeSaleItemSummaryRow` und `TradeSaleItemSorter`. `TradeSaleSorter` kennt die neuen Spalten. `TradeLogbookEntry` hat neu `brokerFee(of:)` und `salesTax(of:)`; `netRevenue(of:)` nutzt sie und rechnet unverändert.
+  - `TradeLogbookSalesPanel`:
+    - neue Spalten; Kopfsummen und Hinweis auf unvollständige Verkäufe
+    - Tafel „Je Item“ über der Liste
+    - lädt die Zeilen der Produktionsübersicht einmal über `ProductionJobDataRefresh.refreshOverview` nach (wie die Marktaufträge), wenn sie noch nicht geladen sind; ohne geladene Bewertungen wären die Materialkosten unbekannt
+  - Texte auf Deutsch und Englisch. Für die Spaltenköpfe gibt es eigene Schlüssel („Sale list: …“), damit „Umsatzsteuer“ und „Maklergebühr“ die bestehenden Übersetzungen anderer Ansichten nicht ändern. „Tax/fee“ ist entfernt.
+  - PRODUCT.md: Handelslogbuch (Steuerverknüpfung, Nachtrag, Verkaufsliste, Reingewinn, Je Item) und Produktionsübersicht (Netto nutzt die nachgetragene Journalsteuer).
+  - Neuer Code liegt weiter in bestehenden Dateien, weil `project.pbxproj` fremde, nicht committete Änderungen enthält.
+- **Prüfung:**
+  - Neue Suite `TradeSaleProfitTests` (11 Tests):
+    - Steuer-Paarung wie bei echten Daten: zwei Verkäufe in derselben Sekunde, Buchung dazwischen, unplausibel, zu weit entfernt, Kontextweg, fremder Charakter
+    - Liste zeigt die Journalsteuer
+    - Nachtrag nur für leere Werte
+    - Reingewinn aus Logbuch, Produktion, Archiv und offenen Einheiten
+    - Verträge
+    - Hub-Sätze und fehlende Sätze
+    - von Hand erfasster Verkauf mit negativem Gewinn
+    - fehlende Produktionskosten
+    - Kopfsummen
+    - Je Item mit Sortierung und Sammelzeile
+    - Sortierung nach Reingewinn
+  - Weitere Tests: `ProductionSaleArchiveShareTests` (Archivanteile mit und ohne vollständige Kosten) und in `ProductionJobOverviewStoreTests` `missingSalesTaxIsFilledButAStoredTaxIsNeverOverwritten`.
+  - `swift test` grün (1108 Core-Tests in 75 Suites, 265 App-Tests in 38 Suites), `swift test --package-path Packages/EVEStaticDataKit` grün (13 Tests). Die letzte Runde lief nach den parallel entstandenen Änderungen an `ProductionJobOverviewView.swift` und `ProductionJobOverviewViewTests.swift`. Diese gehören zu einer anderen Sitzung und sind nicht Teil dieses Auftrags.
+  - `xcodebuild … test` (Debug, arm64, `CODE_SIGNING_ALLOWED=NO`) `TEST SUCCEEDED`, 1108 Tests in 75 Suites.
+  - `plutil -lint` beider Sprachdateien ok. Keine Planer-Quelle geändert.
+- **Nicht geprüft:** Sichtprüfung in der App und Werte mit den echten Wallet-Daten, also ob die nachgetragene Steuer und der Reingewinn in der echten Liste stimmen.
+- **Abnahme (07.12.2026):** Der Eigentümer hat Zeitfenster und Regel der Steuer-Paarung, die graue berechnete Steuer, „—“ als Maklergebühr bei Verträgen, die Sammelzeile am Ende und die Vorgabe-Sortierung der Tafel „Je Item“ abgenommen.
+- **Abnahme (08.12.2026):** Der Eigentümer hat die Archivkosten-Regel abgenommen (nur eingefrorene Kosten der Archivzeile, fehlender Teil = unbekannt, kein Nachholen per Neuberechnung). Nur lesende Prüfung der App-Daten: 11 Archivzeilen ohne fehlende Material-, Installations- oder Blaupausenkosten, 5 Belegzuordnungen zu Wallet-Verkäufen alle mit vollständigen Kosten.
+- **Abnahme (08.12.2026, Verkaufsliste selbst):** Der Eigentümer hat die Festlegungen des vorigen Eintrags abgenommen: von Hand erfasste Verkäufe in der Liste, keine ISK-Überweisungen, eigene Verträge nicht gefiltert, Zuordnungskategorien. „Keine Gewinnspalte“ ist durch diesen Eintrag überholt; „kein eigener Filter“ war nicht Teil der Abnahme.
+- **Offen:** Sichtprüfung mit den echten Wallet-Daten (siehe „Nicht geprüft“). Möglicher Folgeauftrag: echte Journal-Maklergebühren (`brokers_fee` + SCC-Aufschlag, inklusive Order-Änderungen) den Verkäufen zuordnen. Commit nur auf Auftrag.
+
 ## 07.12.2026: Produktionsübersicht – Item-Filter in ESI-Jobs
 
 - **Auftrag des Eigentümers (Screenshot ESI-Jobs):** „Ich brauche einen schnellen Item-Filter, damit ich nach Items suchen kann.“

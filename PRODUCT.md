@@ -279,7 +279,7 @@ Die Tabelle benennt die Arbeitsbereiche und ihre Unterseiten.
 | Hub-Chancen → Home | dieselbe Chancenansicht für Verkäufe am Home Hub (Material vom Main Hub, ohne Rückweg); eigene Filter, gemeinsamer Scan mit dem Main Hub |
 | Hub-Chancen → Coalition | Chancenansicht für Verkäufe am Coalition Hub inklusive sortierbarem Transport Home → Coalition (JF-Service-Route oder eigener Jump Freighter); eigene Filter, gemeinsamer Scan |
 | Handel → Handelsrouten | Kauf und Verkauf zwischen zwei Hubs mit Routenwahl, Transportkosten und Gewinn je Artikel |
-| Handel → Handelslogbuch | Handelskäufe und Verkäufe mit Wallet-Abgleich und offenen Mengen |
+| Handel → Handelslogbuch | Umschalter Einkäufe/Verkäufe: Handelskäufe mit Wallet-Abgleich und offenen Mengen; alle Markt- und Vertragsverkäufe aus der Wallet samt im Logbuch erfassten Verkäufen mit Zuordnung, Umsatzsteuer, Maklergebühr, Netto und Reingewinn, darüber die Zusammenfassung je Item (Abschnitt „Handelslogbuch“, Verkaufsliste) |
 | Marktbestand | gespeicherte Hub-Bestände sowie Absatz und Bestandsänderungen je Item |
 | Doktrin-Bedarf | Doktrin-Bedarf: Items und Schiffe der Allianz-Doktrinen (Import aus dem Brave-Wiki, Soll-Vorgaben, Verkäufe und Verluste aus Allumis) am Home Hub mit Soll aus Allumis, Ist (gelistet), Fehlmenge, Verkäufen je Tag, Reichweite, Doktrin-Zuordnung und Schnellkalkulation Bauen oder Import vom Main Hub |
 | Lagerverkauf-Abgleich | Lagerverkauf-Abgleich: aus dem Spiel kopierte Items samt Anzahl je Hub gegen die Neuproduktion bewerten; Mindestpreis für Sell-Order und Direktverkauf, Marktpreise, Gewinn und Empfehlung |
@@ -1392,6 +1392,16 @@ SwiftData-Datenbank bleibt unberührt.
   - **Steuer und Broker:** Die Umsatzsteuer gilt als belegt, aus dem Journal
     (`transaction_tax` zur Transaktion, anteilig je Menge). Die Broker-Gebühr
     bleibt berechnet.
+    - Verknüpfung: ESI liefert die Steuerbuchung ohne Transaktion (Kontext
+      leer). Sie gehört zur `market_transaction`-Buchung desselben Charakters,
+      die die Transaktion nennt und höchstens 2 s vor ihr liegt, noch ohne
+      Steuer, die älteste zuerst. Die Steuer muss über 0 und unter dem
+      Verkaufsbetrag liegen. Nennt eine Steuerbuchung ihre Transaktion, gilt
+      sie direkt. Ohne passende Buchung bleibt die Steuer unbekannt.
+    - Gespeicherte Zuordnungen von Logbuch und Produktionsübersicht ohne
+      Steuer erhalten beim nächsten Abgleich ihren Anteil der Journalsteuer.
+      Ein gespeicherter Wert wird nie überschrieben (Eigentümerentscheid
+      07.12.2026).
   - **Nicht zugeordnet:** Verkäufe erfasster Gegenstände ohne passenden
     offenen Einkauf, auch an Orten außerhalb der Hubs, erscheinen im Abschnitt
     „Nicht zugeordnete Verkäufe“ und lassen sich per **Zuordnen** einem
@@ -1399,6 +1409,95 @@ SwiftData-Datenbank bleibt unberührt.
 - **Ist neben Plan:** Die Tabelle zeigt Ø Ist-VK neben dem geplanten VK. Ein
   Ist-Preis unter Plan wird gelb hervorgehoben, ein Tooltip zeigt die
   Abweichung. Plan-Gewinn steht neben dem realisierten Gewinn.
+- **Verkaufsliste** (Eigentümerentscheid 07.12.2026): Ein Umschalter über der
+  Tabelle wechselt zwischen **Einkäufe** und **Verkäufe**; die Wahl bleibt
+  gespeichert, ein Wechsel hebt die Auswahl der Sammelzuordnung auf. Die
+  Liste ist nur eine Ansicht und ändert keine Zuordnung.
+  - Inhalt: jede gespeicherte Verkaufstransaktion der Wallet (Quelle
+    „Markt“), jede positive `contract_price`-Buchung des Journals, also ein
+    angenommener eigener Vertrag (Quelle „Vertrag“), und die im Editor von
+    Hand erfassten Verkäufe ohne Wallet-Buchung (Quelle „Von Hand erfasst“).
+    ISK-Überweisungen (`player_donation`) und Käufe stehen nicht darin.
+  - Zeitraum: Verkäufe ab dem Datum **Käufe übernehmen ab**; ältere bleiben
+    gespeichert, aber ausgeblendet.
+  - Spalten: Verkauft am, Charakter, Gegenstand, Quelle, Menge, Preis/Einheit,
+    Brutto, Ort, Verkaufsart, Umsatzsteuer, Maklergebühr, Netto, Kosten,
+    Reingewinn, Reingewinn/Einheit und Zuordnung. Über der Tabelle stehen
+    Anzahl und Bruttosumme sowie die Summen von Umsatzsteuer, Maklergebühr,
+    Netto und Reingewinn. Fehlt der Reingewinn ganz oder teilweise, nennt
+    eine Zeile darunter die Zahl dieser Verkäufe; die Summe enthält nur die
+    bekannten Teile.
+  - Ein Vertrag mit genau einem Item zeigt Item, Menge und Preis je Einheit;
+    mit mehreren Items oder angeforderten Items „Mehrere Gegenstände“, ohne
+    gespeicherte Positionen „Vertragsinhalt unbekannt“. Menge und Preis
+    bleiben dann leer, nie 0.
+  - Ort: Hub des Verkaufsorts, sonst „Außerhalb der Hubs“; bei Verträgen
+    und von Hand erfassten Verkäufen unbekannt („—“).
+  - Verkaufsart: eigene Sell-Order oder Direktverkauf, erkannt oder
+    angenommen wie im Abgleich (Abschnitt „Automatischer Abgleich“,
+    Orderart); bei Verträgen leer.
+  - **Reingewinn** (Eigentümerentscheid 07.12.2026): Die Einheiten eines
+    Verkaufs teilen sich auf ihre Ziele auf. Jeder Anteil rechnet Gebühren so,
+    wie sein Ziel sie gebucht hat, und zieht die Kosten des Ziels ab:
+    - Logbuch: gezahlte Steuer, sonst der eingefrorene Steuersatz;
+      Maklergebühr aus dem eingefrorenen Satz des Eintrags (0 bei
+      Direktverkauf); Kosten je Einheit = Einkauf mit Broker beim Kauf plus
+      Transport.
+    - Produktion: gezahlte Steuer, sonst der Satz der Zeile; bei der
+      Zuordnung eingefrorene Maklergebühr bzw. Vertragsgebühr-Anteil; volle
+      Produktionskosten je Einheit der Zeile in der Produktionsübersicht.
+      Sind sie noch nicht geladen, lädt die Ansicht sie einmal über dieselbe
+      Aktualisierung wie die Marktaufträge (gespeicherte Jobs und Bewertungen,
+      Bewertungskette, Zeilen); bis dahin gelten diese Kosten als unbekannt.
+    - Planer-Archiv: Anteil der gezahlten Steuer bzw. Vertragsgebühr,
+      Maklergebühr aus dem aktuellen Satz des Verkaufs-Hubs bei eigener
+      Sell-Order; Kosten aus den eingefrorenen Produktionskosten der
+      Archivzeile (Material, Installation, Blaupause, Logistik je Einheit).
+    - Nicht zugeordnete Einheiten: Steuer und Maklergebühr wie beim Archiv,
+      keine Kosten.
+    - Netto = Brutto − Umsatzsteuer − Maklergebühr, Reingewinn = Netto −
+      Kosten, Reingewinn/Einheit = Reingewinn ÷ Einheiten mit bekannten
+      Kosten. Ein negativer Reingewinn ist rot, ein positiver grün.
+    - Teilwert: Deckt ein Wert nur einen Teil der Einheiten ab, steht er in
+      Warnfarbe mit „teilw.“; der Tooltip nennt „für n von m Einheiten“ und
+      beim Reingewinn den Rest (nicht zugeordnet, Kosten unbekannt, Netto
+      unbekannt). Ohne einen bekannten Anteil bleibt die Zelle leer bzw.
+      nennt den Grund („Nicht zugeordnet“, „Kosten unbekannt“, „Netto
+      unbekannt“, „Menge unbekannt“), nie 0.
+  - Umsatzsteuer: beim Marktverkauf die laut Journal gezahlte Umsatzsteuer;
+    aus einem Steuersatz berechnete Anteile stehen in Sekundärfarbe mit dem
+    Satz im Tooltip. Beim Vertrag Maklergebühr plus Vertragssteuer aus dem
+    Journal; eine kombinierte Kaution mit Steuer zeigt „Gebühr unbekannt“.
+    Maklergebühr beim Vertrag „—“ (in der Vertragsgebühr enthalten). Ein
+    Vertrag ohne bekannte Menge hat ein Netto, aber keine Kosten und keinen
+    Reingewinn.
+  - **Je Item** (Eigentümerentscheid 07.12.2026): eine eigene Tafel über der
+    Liste fasst dieselben Verkäufe je Item zusammen: Verkäufe, Menge, Brutto,
+    Umsatzsteuer, Maklergebühr, Netto, Kosten, Reingewinn und
+    Reingewinn/Einheit, mit denselben Teilwert-Regeln. Verträge mit mehreren
+    oder unbekannten Gegenständen bilden die Sammelzeile „Ohne einzelnes
+    Item“ (Brutto, Gebühr, Netto; ohne Menge, Kosten und Reingewinn). Alle
+    Spalten sind typisiert sortierbar (Standard: Reingewinn absteigend);
+    unbekannte Werte stehen aufsteigend hinten, letzter Vergleich ist die
+    Type-ID, die Sammelzeile steht immer am Ende.
+  - Zuordnung: Logbuch (Wallet-Verkäufe an Einkäufen, von Hand erfasste
+    Verkäufe), Produktion (gespeicherte Zuordnungen der Produktionsübersicht),
+    Planer-Archiv (Verkaufsbelege), „Mehrfach zugeordnet“, „Teilweise · n
+    offen“ oder „Nicht zugeordnet“. Der Tooltip zeigt die Einheiten je Ziel.
+    Ein Vertrag ohne bekannte Stückzahl gilt als zugeordnet, sobald eine
+    Zuordnung auf ihn verweist.
+  - Sortierung: alle Spalten typisiert, Geldspalten nach ihrem Betrag;
+    Quelle nach Markt, Vertrag, von Hand,
+    Ort nach Main, Home, Coalition, außerhalb, Verkaufsart nach Sell-Order,
+    Direktverkauf, Zuordnung in der Reihenfolge oben. Unbekannte Werte stehen
+    aufsteigend hinten; letzter Vergleich ist die Kennung des Verkaufs.
+  - Charakter-, Item- und Hub-Namen sind kopierbar, Items mit Verlaufslink
+    und Hammer. Ein nicht aufgelöster Name bleibt als solcher sichtbar.
+  - Die Wallet-Verkäufe liest derselbe Abgleich, der beim Öffnen des Logbuchs
+    und nach dem Charakter-Sync läuft. Während des ersten Abgleichs zeigt die
+    Liste einen Ladehinweis; ist noch keiner gelungen, einen Hinweis auf den
+    nächsten. Ein späterer Fehlschlag lässt den zuletzt gelesenen Stand
+    stehen.
 - **Hinweis-Symbole:** aus der Wallet übernommen, Orderart angenommen,
   Transport geschätzt, Steuer belegt. Eigene Änderungen an Kaufart oder
   Transport im Editor setzen die Herkunft auf manuell.
@@ -3465,7 +3564,9 @@ Entscheide in [DECISIONS.md](Documentation/Consolidation/DECISIONS.md) vom 03.,
     Vertrag = Brutto − Maklergebühr und Vertragssteuer des Vertrags
     (anteilig); Überweisung und manueller Verkauf = Brutto. Verbirgt eine
     Sammelbuchung aus Kaution und Steuer die Vertragsgebühr, bleibt das Netto
-    unbekannt.
+    unbekannt. Die Journalsteuer wird über die Verkaufsbuchung verknüpft und
+    in gespeicherten Zuordnungen nachgetragen (Abschnitt „Handelslogbuch“,
+    Steuer und Broker).
   - Real Gewinn = Netto aller zugeordneten Verkäufe − volle Prod.-kosten.
   - Prog. Gewinn = dieses Netto + Order-Preis × gelistete Einheiten × (1 −
     Steuer − Broker) + Plan-VK × übrige offene Einheiten × (1 − Steuer −

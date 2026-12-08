@@ -11,6 +11,9 @@ struct TradeReconciliationInputs: Sendable {
   var manufacturingTypeIDs: Set<Int64>
   var archiveMarketQuantities: [TradeWalletLink: Int64] = [:]
   var archiveJournalQuantities: [TradeWalletJournalLink: Int64] = [:]
+  /// Shares of wallet sales the planner archive took, with the frozen cost
+  /// per unit, for the net profit of the logbook's sale list.
+  var archiveShares = TradeSaleArchiveShares()
   /// Open orders of every connected character with their state.
   var openOrders: [CharacterMarketOrderInput] = []
 
@@ -18,11 +21,12 @@ struct TradeReconciliationInputs: Sendable {
   /// logbook and in the production overview.
   @MainActor
   static func load(from modelContext: ModelContext) -> Self {
-    Self(
+    let archive = ProductionSaleReceipts.walletSaleUsage(in: modelContext)
+    return Self(
       manufacturingTypeIDs: TradePlannerMaterials.typeIDs(in: modelContext),
-      archiveMarketQuantities: ProductionSaleReceipts.walletSaleQuantities(in: modelContext),
-      archiveJournalQuantities: ProductionSaleReceipts.walletJournalSaleQuantities(
-        in: modelContext),
+      archiveMarketQuantities: archive.market,
+      archiveJournalQuantities: archive.journal,
+      archiveShares: archive.shares,
       openOrders: StoredOpenOrders.inputs(in: modelContext))
   }
 }

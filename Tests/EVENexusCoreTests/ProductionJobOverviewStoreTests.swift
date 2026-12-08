@@ -610,6 +610,45 @@ struct ProductionJobOverviewStoreTests {
     }
   }
 
+  // MARK: Journal tax of stored sales (07.12.2026)
+
+  @Test
+  func missingSalesTaxIsFilledButAStoredTaxIsNeverOverwritten() async throws {
+    let url = temporaryStoreURL()
+    defer { removeStore(url) }
+    var withTax = logbookSale(quantity: 2)
+    withTax.salesTaxPaid = 9
+    let withoutTax = logbookSale(quantity: 3)
+    let entry = logbookEntry(sales: [withoutTax, withTax])
+    let market = sale(jobID: 100, source: .market, reference: 1, quantity: 4)
+    let paidMarket = sale(jobID: 101, source: .market, reference: 1, quantity: 1, tax: 5)
+    let store = try await TradeLogbookStore.open(url: url)
+    try await recordWallet(store)
+    try await store.applyReconciliation(
+      changedEntries: [entry], productionSales: [market, paidMarket], archiveUsage: .init())
+
+    let backfill = TradeSalesTaxBackfill(
+      logbookSales: [withoutTax.id: 30, withTax.id: 99],
+      productionSales: [market.id: 40, paidMarket.id: 99])
+    #expect(try await store.fillMissingSalesTax(backfill))
+    let sales = try await store.entries().first?.sales ?? []
+    #expect(sales.first { $0.id == withoutTax.id }?.salesTaxPaid == 30)
+    #expect(sales.first { $0.id == withTax.id }?.salesTaxPaid == 9)
+    let stored = try await store.productionJobSales()
+    #expect(stored.first { $0.id == market.id }?.salesTaxPaid == 40)
+    #expect(stored.first { $0.id == paidMarket.id }?.salesTaxPaid == 5)
+
+    // A rerun changes nothing; an empty or invalid backfill writes nothing.
+    #expect(try await store.fillMissingSalesTax(backfill))
+    #expect(try await store.productionJobSales() == stored)
+    #expect(try await store.fillMissingSalesTax(TradeSalesTaxBackfill()) == false)
+    await #expect(throws: TradeLogbookStoreError.self) {
+      try await store.fillMissingSalesTax(
+        TradeSalesTaxBackfill(logbookSales: [withoutTax.id: -.infinity]))
+    }
+    await store.close()
+  }
+
   // MARK: Fixtures
 
   private func sale(

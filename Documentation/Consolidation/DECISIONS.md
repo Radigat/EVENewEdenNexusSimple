@@ -2103,6 +2103,70 @@ Ende. Die Zeilen der nicht zugeordneten Verkäufe brechen in drei Blöcken um
 (Verkauf, Herkunft, Aktionen); die Aktionen stehen dadurch direkt hinter der
 Charakter-Spalte statt rechtsbündig.
 
+## 07.12.2026: Handel – Verkaufsliste des Handelslogbuchs, Steuer und Reingewinn
+
+Auftrag des Eigentümers (Screenshot Verkäufe): Bei Marktverkäufen soll die
+beim Verkauf tatsächlich anfallende Steuer erscheinen, dazu je Verkauf und je
+Item der Reingewinn nach Abzug aller Kosten zwischen Produktion bzw. Einkauf
+und Verkauf. Ursache der leeren Spalte „Steuer/Gebühr“: ESI liefert die
+Buchung `transaction_tax` ohne Transaktions-Kontext, die Verknüpfung über den
+Kontext fand deshalb keine Steuer. Entscheide nach Rückfrage:
+
+- **Maklergebühr wie gebucht:** Logbuch mit dem im Eintrag eingefrorenen
+  Satz, Produktion mit der bei der Zuordnung eingefrorenen Gebühr,
+  Planer-Archiv und nicht zugeordnete Einheiten mit dem aktuellen Satz des
+  Verkaufs-Hubs. Echte Journal-Maklergebühren (`brokers_fee` plus
+  SCC-Aufschlag) bleiben ein möglicher Folgeauftrag.
+- **Spalten:** Umsatzsteuer, Maklergebühr, Netto, Kosten, Reingewinn,
+  Reingewinn/Einheit.
+- **Teilwert:** Hat nur ein Teil der Einheiten bekannte Kosten, zeigt der
+  Reingewinn den Wert dieses Teils in Warnfarbe mit „teilw.“; der Tooltip
+  nennt „für n von m Einheiten“ und den Rest.
+- **Zusätzlich:** echte Journalsteuer in gespeicherten Zuordnungen von
+  Logbuch und Produktionsübersicht nachtragen (nur leere Werte); Summen über
+  der Tabelle; Zusammenfassung je Item als eigene Tafel über der Liste, mit
+  Sammelzeile „Ohne einzelnes Item“ für Verträge mit mehreren oder
+  unbekannten Gegenständen.
+
+Von Claude festgelegt, vom Eigentümer am 07.12.2026 abgenommen:
+
+- Eine Steuerbuchung ohne Kontext gehört zur `market_transaction`-Buchung
+  desselben Charakters höchstens 2 s davor, die älteste noch freie zuerst,
+  mit 0 < Steuer < Verkaufsbetrag; sonst bleibt die Steuer unbekannt.
+- Aus einem Satz berechnete Steuer steht in Sekundärfarbe mit dem Satz im
+  Tooltip.
+- Beim Vertrag zeigt die Maklergebühr „—“ (in der Vertragsgebühr enthalten).
+- Die Sammelzeile „Ohne einzelnes Item“ steht unabhängig von der Sortierung
+  am Ende.
+- Die Tafel „Je Item“ sortiert anfangs nach Reingewinn absteigend.
+
+Von Claude festgelegt, vom Eigentümer am 08.12.2026 abgenommen: Archivkosten
+kommen nur aus den eingefrorenen Produktionskosten der Archivzeile. Fehlt dort
+ein Teil, gelten die Kosten als unbekannt. Der Kostensatz entsteht automatisch
+mit der ersten Belegzuordnung und übernimmt Material, Installation und
+Blaupause der Archivzeile sowie die Logistik des gespeicherten Planstands,
+also dieselben Werte, mit denen das Archiv selbst rechnet. Ein fehlender Teil
+lässt sich nicht nachholen: Archivzeile und Planstand sind unveränderlich,
+und eine Neuberechnung mit heutigen Preisen wäre nicht mehr der Wert der
+damaligen Produktion. Bei Bedarf wäre eine als manuell markierte Eingabe ein
+eigener Auftrag. Stand 08.12.2026: alle 5 Belegzuordnungen zu Wallet-Verkäufen
+haben vollständige Kosten.
+
+Am 07.12.2026 von Claude festgelegt, vom Eigentümer am 08.12.2026 abgenommen
+(Verkaufsliste selbst, siehe `dev-diary.md` 07.12.2026):
+
+- Von Hand im Logbuch erfasste Verkäufe ohne Wallet-Buchung stehen mit der
+  Quelle „Von Hand erfasst“ in der Liste.
+- ISK-Überweisungen (`player_donation`) sind keine Verkäufe und fehlen.
+  Verträge zwischen eigenen Charakteren werden wie im Abgleich nicht
+  herausgefiltert.
+- Die Spalte Zuordnung kennt Logbuch, Produktion, Planer-Archiv, „Mehrfach
+  zugeordnet“, „Teilweise · n offen“ und „Nicht zugeordnet“; der Tooltip nennt
+  die Einheiten je Ziel. Die Liste ändert keine Zuordnung.
+
+Die frühere Festlegung „keine Gewinnspalte“ ist durch den Auftrag oben
+überholt. „Kein eigener Filter“ war nicht Teil der Abnahme.
+
 ## 07.12.2026: Industrie – Produktionsübersicht, Schalter „Nur notwendige Spalten“
 
 Auftrag des Eigentümers (Screenshot ESI-Jobs): „Füge einen Schalter hinzu, um

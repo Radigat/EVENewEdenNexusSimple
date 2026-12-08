@@ -249,6 +249,50 @@ public enum ProductionSaleDetector {
     return result
   }
 
+  /// Shares of wallet sales the planner archive took as sale receipts, with
+  /// the frozen production cost per unit of the taking row, for the sale
+  /// list of the trade logbook (owner decision 07.12.2026).
+  public static func walletSaleShares(in workspace: ConsolidationWorkspace)
+    -> TradeSaleArchiveShares
+  {
+    var costs: [UUID: ImmutableProductionCost] = [:]
+    for cost in workspace.costs where costs[cost.id] == nil { costs[cost.id] = cost }
+    var result = TradeSaleArchiveShares()
+    for sale in workspace.sales where sale.quantity > 0 {
+      let parts = sale.evidenceID.split(separator: ":")
+      guard parts.count == 3, let characterID = Int64(parts[0]), let id = Int64(parts[2])
+      else { continue }
+      let share = TradeSaleArchiveShare(
+        rowID: sale.rowID,
+        quantity: sale.quantity,
+        grossAmount: Double(sale.grossCents) / 100,
+        costPerUnit: costs[sale.rowID].flatMap(Self.costPerUnit))
+      switch parts[1] {
+      case "transaction":
+        result.market[
+          TradeWalletLink(characterID: characterID, transactionID: id), default: []
+        ].append(share)
+      case "journal":
+        result.journal[
+          TradeWalletJournalLink(characterID: characterID, journalID: id), default: []
+        ].append(share)
+      default:
+        continue
+      }
+    }
+    return result
+  }
+
+  /// (material + installation + blueprint + logistics) ÷ units of a frozen
+  /// archive cost; `nil` when a part or the unit count is missing.
+  static func costPerUnit(_ cost: ImmutableProductionCost) -> Double? {
+    guard cost.units > 0, let material = cost.material, let installation = cost.installation,
+      let blueprint = cost.blueprint, let logistics = cost.logistics
+    else { return nil }
+    let value = (material + installation + blueprint + logistics) / Double(cost.units)
+    return value.isFinite && value >= 0 ? value : nil
+  }
+
   /// Productions oldest first: recording date, number, identity.
   public static func ordered(_ rows: [ProductionSaleRow]) -> [ProductionSaleRow] {
     rows.sorted {

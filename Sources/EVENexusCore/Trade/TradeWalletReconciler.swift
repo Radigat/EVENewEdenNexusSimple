@@ -152,6 +152,21 @@ enum TradeInflowCandidate {
   }
 }
 
+/// Journal tax for stored sale assignments that still lack it, by sale ID.
+public struct TradeSalesTaxBackfill: Equatable, Sendable {
+  /// `TradeLogbookSale.id` → paid tax of its units.
+  public var logbookSales: [UUID: Double] = [:]
+  /// `ProductionJobSale.id` → paid tax of its units.
+  public var productionSales: [UUID: Double] = [:]
+
+  public init(logbookSales: [UUID: Double] = [:], productionSales: [UUID: Double] = [:]) {
+    self.logbookSales = logbookSales
+    self.productionSales = productionSales
+  }
+
+  public var isEmpty: Bool { logbookSales.isEmpty && productionSales.isEmpty }
+}
+
 /// Pure wallet-to-logbook reconciliation (HANDEL_PLAN P7, U6–U8):
 /// - every purchase in a configured hub from the start date becomes one
 ///   entry, keyed by character and transaction so a rerun adds nothing;
@@ -194,14 +209,7 @@ public enum TradeWalletReconciler {
     let linkedPurchases = Set(entries.compactMap(\.walletLink))
     let rolesByLocation = Self.rolesByLocation(context.hubLocations)
     let taxByTransaction = Self.paidTax(journal)
-    let ordersByKey = Dictionary(grouping: orders) {
-      OrderKey(
-        characterID: $0.characterID,
-        typeID: $0.typeID,
-        locationID: $0.locationID,
-        isBuy: $0.isBuy
-      )
-    }
+    let ordersByKey = Self.ordersByKey(orders)
     func isSeparate(_ role: OpportunityHubRole, from other: OpportunityHubRole) -> Bool {
       context.hubLocations[role] != nil
         && context.hubLocations[role] != context.hubLocations[other]
@@ -234,7 +242,7 @@ public enum TradeWalletReconciler {
         }
       let target =
         isSeparate(preferredTarget, from: source) ? preferredTarget : source
-      let detection = ownOrder(transaction, ordersByKey, context)
+      let detection = ownOrder(transaction, ordersByKey, context.charactersWithOrders)
       let buySide: TradeQuoteSide = detection.isOwnOrder ? .maxBuy : .minSell
       let brokerRate =
         buySide == .maxBuy ? context.fees[source]?.brokerFeeRate : nil
@@ -357,7 +365,7 @@ public enum TradeWalletReconciler {
       var remaining = transaction.quantity - assignedBySale[link, default: 0]
       guard remaining > 0 else { continue }
       let roles = transaction.locationID.flatMap { rolesByLocation[$0] } ?? []
-      let detection = ownOrder(transaction, ordersByKey, context)
+      let detection = ownOrder(transaction, ordersByKey, context.charactersWithOrders)
       let kind: TradeSaleKind =
         detection.isOwnOrder ? .listedSellOrder : .directToBuyOrder
       let tax = taxByTransaction[link]
@@ -524,14 +532,27 @@ public enum TradeWalletReconciler {
     return updated
   }
 
-  private struct OrderKey: Hashable {
+  // Shared with `TradeSalesLedger`, so the sale list detects the order type
+  // and the paid tax exactly like the matching.
+  struct OrderKey: Hashable {
     let characterID: Int64
     let typeID: Int64
     let locationID: Int64
     let isBuy: Bool
   }
 
-  private static func rolesByLocation(
+  static func ordersByKey(_ orders: [TradeWalletOrder]) -> [OrderKey: [TradeWalletOrder]] {
+    Dictionary(grouping: orders) {
+      OrderKey(
+        characterID: $0.characterID,
+        typeID: $0.typeID,
+        locationID: $0.locationID,
+        isBuy: $0.isBuy
+      )
+    }
+  }
+
+  static func rolesByLocation(
     _ hubs: [OpportunityHubRole: Int64]
   ) -> [Int64: [OpportunityHubRole]] {
     var result: [Int64: [OpportunityHubRole]] = [:]
@@ -541,35 +562,129 @@ public enum TradeWalletReconciler {
     return result
   }
 
+  /// Largest time gap between a sale's `market_transaction` booking and the
+  /// `transaction_tax` booking paired with it.
+  static let taxPairingWindow: TimeInterval = 2
+
   /// Paid sales tax per sale transaction (positive ISK).
-  private static func paidTax(
+  ///
+  /// A `transaction_tax` booking that names its transaction counts directly.
+  /// ESI delivers the sales tax without a context, though (seen in all
+  /// stored data on 07.12.2026); such a booking is paired with the sale's
+  /// `market_transaction` booking, which names the transaction: same
+  /// character, booked before the tax at most `taxPairingWindow` earlier,
+  /// not paired yet, oldest first, and the tax must be above zero and below
+  /// the sale amount. A tax without such a booking stays unknown.
+  static func paidTax(
     _ journal: [TradeWalletJournalEntry]
   ) -> [TradeWalletLink: Double] {
     var result: [TradeWalletLink: Double] = [:]
-    for entry in journal
-    where entry.refType == "transaction_tax"
-      && entry.contextIDType == "market_transaction_id"
-    {
-      guard let transactionID = entry.contextID,
-        let amount = entry.amount, amount.isFinite
-      else { continue }
-      result[
-        TradeWalletLink(characterID: entry.characterID, transactionID: transactionID),
-        default: 0
-      ] += abs(amount)
+    var pairing: [Int64: [TradeWalletJournalEntry]] = [:]
+    for entry in journal {
+      switch entry.refType {
+      case "transaction_tax":
+        if let transactionID = entry.contextID {
+          guard entry.contextIDType == "market_transaction_id",
+            let amount = entry.amount, amount.isFinite
+          else { continue }
+          result[
+            TradeWalletLink(characterID: entry.characterID, transactionID: transactionID),
+            default: 0
+          ] += abs(amount)
+        } else if entry.contextIDType == nil {
+          pairing[entry.characterID, default: []].append(entry)
+        }
+      case "market_transaction":
+        guard entry.contextIDType == "market_transaction_id", entry.contextID != nil,
+          let amount = entry.amount, amount.isFinite, amount > 0
+        else { continue }
+        pairing[entry.characterID, default: []].append(entry)
+      default:
+        continue
+      }
+    }
+    let taxedByContext = Set(result.keys)
+    for (characterID, rows) in pairing {
+      var open: [(transactionID: Int64, date: Date, amount: Double)] = []
+      for row in rows.sorted(by: { $0.journalID < $1.journalID }) {
+        if row.refType == "market_transaction" {
+          guard let transactionID = row.contextID, let amount = row.amount else { continue }
+          let link = TradeWalletLink(characterID: characterID, transactionID: transactionID)
+          if !taxedByContext.contains(link) {
+            open.append((transactionID, row.date, amount))
+          }
+          continue
+        }
+        open.removeAll { row.date.timeIntervalSince($0.date) > taxPairingWindow }
+        guard let amount = row.amount, amount.isFinite, amount != 0 else { continue }
+        let tax = abs(amount)
+        guard
+          let index = open.firstIndex(where: {
+            tax < $0.amount && abs(row.date.timeIntervalSince($0.date)) <= taxPairingWindow
+          })
+        else { continue }
+        let sale = open.remove(at: index)
+        result[
+          TradeWalletLink(characterID: characterID, transactionID: sale.transactionID),
+          default: 0
+        ] += tax
+      }
     }
     return result
   }
 
+  /// Journal tax for stored assignments that still lack it (owner decision
+  /// 07.12.2026): logbook sales with a wallet link and production sales from
+  /// the market, each with no paid tax yet, get their share of the paid tax
+  /// (units ÷ units of the transaction). Values already stored stay.
+  public static func missingSalesTax(
+    entries: [TradeLogbookEntry],
+    productionSales: [ProductionJobSale],
+    transactions: [TradeWalletTransaction],
+    journal: [TradeWalletJournalEntry]
+  ) -> TradeSalesTaxBackfill {
+    let tax = paidTax(journal)
+    guard !tax.isEmpty else { return TradeSalesTaxBackfill() }
+    var quantities: [TradeWalletLink: Int64] = [:]
+    for transaction in transactions where !transaction.isBuy && transaction.quantity > 0 {
+      quantities[
+        TradeWalletLink(
+          characterID: transaction.characterID, transactionID: transaction.transactionID)
+      ] = transaction.quantity
+    }
+    func share(_ link: TradeWalletLink, _ units: Int64) -> Double? {
+      guard units > 0, let paid = tax[link], let total = quantities[link], total > 0,
+        units <= total
+      else { return nil }
+      let value = paid * Double(units) / Double(total)
+      return value.isFinite && value >= 0 ? value : nil
+    }
+    var backfill = TradeSalesTaxBackfill()
+    for entry in entries {
+      for sale in entry.sales where sale.salesTaxPaid == nil {
+        guard let link = sale.walletLink, let value = share(link, sale.quantity) else { continue }
+        backfill.logbookSales[sale.id] = value
+      }
+    }
+    for sale in productionSales where sale.source == .market && sale.salesTaxPaid == nil {
+      guard let characterID = sale.characterID, let referenceID = sale.referenceID,
+        let value = share(
+          TradeWalletLink(characterID: characterID, transactionID: referenceID), sale.quantity)
+      else { continue }
+      backfill.productionSales[sale.id] = value
+    }
+    return backfill
+  }
+
   /// An own order of the same character, item, place and side that was
   /// active at the trade time.
-  private static func ownOrder(
+  static func ownOrder(
     _ transaction: TradeWalletTransaction,
     _ ordersByKey: [OrderKey: [TradeWalletOrder]],
-    _ context: TradeReconciliationContext
+    _ charactersWithOrders: Set<Int64>
   ) -> (isOwnOrder: Bool, source: TradeValueSource) {
     let assumedOwnOrder = !transaction.isBuy
-    guard context.charactersWithOrders.contains(transaction.characterID),
+    guard charactersWithOrders.contains(transaction.characterID),
       let location = transaction.locationID
     else { return (assumedOwnOrder, .assumed) }
     let key = OrderKey(

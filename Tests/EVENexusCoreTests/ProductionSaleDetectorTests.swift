@@ -258,3 +258,52 @@ struct ProductionSaleDetectorTests {
         == [TradeWalletJournalLink(characterID: owner, journalID: 8): 2])
   }
 }
+
+/// Archive shares of wallet sales with the frozen cost per unit, for the
+/// net profit of the trade logbook's sale list (07.12.2026).
+@Suite("Production sale archive shares")
+struct ProductionSaleArchiveShareTests {
+  private func cost(_ id: UUID, logistics: Double?) -> ImmutableProductionCost {
+    ImmutableProductionCost(
+      id: id, typeID: 482, units: 10, sourceSnapshot: Data(), material: 600,
+      installation: 100, blueprint: 50, logistics: logistics,
+      historicalManualSoldUnits: 0, historicalManualSalePrice: nil,
+      recordedAt: Date(timeIntervalSince1970: 1_800_000_000))
+  }
+
+  @Test
+  func walletSaleSharesCarryTheFrozenCostPerUnitOrStayUnknown() {
+    let complete = UUID()
+    let incomplete = UUID()
+    let withoutCost = UUID()
+    var workspace = ConsolidationWorkspace()
+    workspace.sales = [
+      ProductionSaleAllocation(
+        rowID: complete, evidenceID: "91:transaction:1", quantity: 2, grossCents: 30_000),
+      ProductionSaleAllocation(
+        rowID: incomplete, evidenceID: "91:journal:8", quantity: 1, grossCents: 700),
+      ProductionSaleAllocation(
+        rowID: withoutCost, evidenceID: "91:transaction:1", quantity: 1, grossCents: 15_000),
+      // A manual receipt has no wallet booking.
+      ProductionSaleAllocation(
+        rowID: complete, evidenceID: "manual:1", quantity: 1, grossCents: 900),
+    ]
+    workspace.costs = [cost(complete, logistics: 50), cost(incomplete, logistics: nil)]
+
+    let shares = ProductionSaleDetector.walletSaleShares(in: workspace)
+    #expect(
+      shares.market == [
+        TradeWalletLink(characterID: 91, transactionID: 1): [
+          TradeSaleArchiveShare(rowID: complete, quantity: 2, grossAmount: 300, costPerUnit: 80),
+          TradeSaleArchiveShare(
+            rowID: withoutCost, quantity: 1, grossAmount: 150, costPerUnit: nil),
+        ]
+      ])
+    #expect(
+      shares.journal == [
+        TradeWalletJournalLink(characterID: 91, journalID: 8): [
+          TradeSaleArchiveShare(rowID: incomplete, quantity: 1, grossAmount: 7, costPerUnit: nil)
+        ]
+      ])
+  }
+}

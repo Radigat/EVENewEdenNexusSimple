@@ -84,6 +84,23 @@ enum ProductionSaleReceipts {
     } ?? [:]
   }
 
+  /// Units of market and journal sales the archive uses, plus their shares
+  /// with the frozen cost per unit, from one read of the stored workspace.
+  static func walletSaleUsage(in context: ModelContext) -> (
+    market: [TradeWalletLink: Int64],
+    journal: [TradeWalletJournalLink: Int64],
+    shares: TradeSaleArchiveShares
+  ) {
+    guard let workspace = storedWorkspace(in: context) else {
+      return ([:], [:], TradeSaleArchiveShares())
+    }
+    return (
+      ProductionSaleDetector.walletSaleQuantities(in: workspace),
+      ProductionSaleDetector.walletJournalSaleQuantities(in: workspace),
+      ProductionSaleDetector.walletSaleShares(in: workspace)
+    )
+  }
+
   private static func storedWorkspace(in context: ModelContext) -> ConsolidationWorkspace? {
     guard
       let stored = try? context.fetch(FetchDescriptor<StoredConsolidationWorkspace>()).first
