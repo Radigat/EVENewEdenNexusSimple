@@ -281,6 +281,68 @@ struct ProductionJobOverviewViewTests {
     #expect(total(wide) == minimum + 900)
   }
 
+  // MARK: Necessary columns and the usage menu (owner decision 07.12.2026)
+
+  @Test
+  func theNecessaryColumnsPutTheUsageBehindTheProductAndFitWithoutScrolling() {
+    let necessary = ProductionJobOverviewLayout.necessaryColumns
+    #expect(
+      necessary == [
+        .date, .status, .product, .usage, .units, .plannedPrice, .listed, .soldUnits,
+        .projectedProfit,
+      ])
+    #expect(ProductionJobOverviewLayout.necessaryColumnsStorageKey == "production-jobs.necessary-columns")
+    // The full set needs a table of 1.040 pt.
+    let minimum = ProductionJobOverviewLayout.minimumTableWidth(necessary)
+    #expect(minimum == 1_040)
+    // Unknown width or room enough: every necessary column.
+    for available in [nil, 0, .infinity, minimum, minimum + 500] as [CGFloat?] {
+      #expect(ProductionJobOverviewLayout.necessaryColumns(available: available) == necessary)
+    }
+    // One point less: projected profit gives way first.
+    #expect(
+      ProductionJobOverviewLayout.necessaryColumns(available: minimum - 1)
+        == necessary.filter { $0 != .projectedProfit })
+    // Every narrower width drops in the fixed order, keeps the table order
+    // and fits, until only product, usage and units remain.
+    let kept: [ProductionJobOverviewColumn] = [.product, .usage, .units]
+    var previous = necessary
+    for available in stride(from: minimum, through: 300, by: -10) {
+      let shown = ProductionJobOverviewLayout.necessaryColumns(available: available)
+      #expect(shown == necessary.filter(shown.contains))
+      #expect(Set(previous).isSuperset(of: shown))
+      let dropped = necessary.filter { !shown.contains($0) }
+      #expect(
+        Set(dropped)
+          == Set(ProductionJobOverviewLayout.necessaryColumnsDropOrder.prefix(dropped.count)))
+      #expect(
+        ProductionJobOverviewLayout.minimumTableWidth(shown) <= available || shown == kept)
+      previous = shown
+    }
+    #expect(ProductionJobOverviewLayout.necessaryColumns(available: 100) == kept)
+    // The drop order names every other necessary column once.
+    let order = ProductionJobOverviewLayout.necessaryColumnsDropOrder
+    #expect(order.count == Set(order).count)
+    #expect(Set(order) == Set(necessary).subtracting(kept))
+    #expect(AppLanguage.german.localized("Only necessary columns") == "Nur notwendige Spalten")
+    #expect(ProductionJobOverviewLayout.titleText(.usage) == AppLocalization.text("Usage"))
+  }
+
+  @Test
+  func theUsageMenuOffersEveryUsageOnceInTheOrderOfTheBulkActions() {
+    let sections = ProductionJobUsageMenu.sections
+    let usages = sections.flatMap { $0 }
+    #expect(usages.count == ProductionJobUsage.allCases.count)
+    #expect(Set(usages) == Set(ProductionJobUsage.allCases))
+    #expect(sections.first == [.furtherProduction, .consumption])
+    #expect(sections.last == [.unassigned])
+    #expect(
+      sections[1] == OpportunityHubRole.allCases.map { .sale(.hub($0)) } + [.sale(.alliance)])
+    #expect(
+      AppLanguage.german.localized("Click to choose the usage of this row.")
+        == "Klicken, um die Verwendung dieser Zeile zu wählen.")
+  }
+
   @Test
   func wrappingRowsBreakBeforeTheItemThatDoesNotFit() {
     func lines(_ widths: [CGFloat], max: CGFloat) -> [Range<Int>] {

@@ -368,6 +368,10 @@ struct ProductionJobOverviewView: View {
   /// Shown column groups, kept across launches (owner decision 05.12.2026).
   @AppStorage(ProductionJobOverviewColumnGroup.storageKey)
   private var columnGroupsText = ProductionJobOverviewColumnGroup.defaultStorageValue
+  /// „Nur notwendige Spalten“ (owner decision 07.12.2026): replaces the
+  /// column groups while on, kept across launches.
+  @AppStorage(ProductionJobOverviewLayout.necessaryColumnsStorageKey)
+  private var showsNecessaryColumns = false
   @State private var summary: ProductionJobOverviewSummary?
   @State private var characters: [CharacterOption] = []
   @State private var selection = Set<Int64>()
@@ -420,7 +424,7 @@ struct ProductionJobOverviewView: View {
     .onChange(of: kinds) { _, _ in filterChanged() }
     .onChange(of: itemQuery) { _, _ in filterChanged() }
     .onChange(of: sort) { _, _ in rebuild() }
-    .onChange(of: columnGroupsText) { _, _ in columnsChanged() }
+    .onChange(of: columns) { _, _ in columnsChanged() }
     .onChange(of: showsCompleted) { _, isShown in
       // Collapsed rows are hidden: a bulk action must never change them.
       if !isShown { selection.subtract(completedRows.map(\.jobID)) }
@@ -521,7 +525,11 @@ struct ProductionJobOverviewView: View {
     .fixedSize()
     .accessibilityIdentifier("production-jobs.period")
     kindMenu
-    columnMenu
+    HStack(spacing: DesignTokens.spacingMD) {
+      columnMenu
+      necessaryColumnsSwitch
+    }
+    .fixedSize()
     Picker("Show", selection: $filter) {
       ForEach(ProductionJobOverviewFilter.allCases) { filter in
         Text(verbatim: ProductionJobOverviewText.filter(filter)).tag(filter)
@@ -613,8 +621,43 @@ struct ProductionJobOverviewView: View {
     ProductionJobOverviewColumnGroup.decode(columnGroupsText)
   }
 
+  /// Shown columns: the necessary ones for the measured width while the
+  /// switch is on, otherwise the fixed ones and the chosen groups.
   private var columns: [ProductionJobOverviewColumn] {
-    ProductionJobOverviewLayout.columns(groups: columnGroups)
+    showsNecessaryColumns
+      ? ProductionJobOverviewLayout.necessaryColumns(available: shownTableWidth)
+      : ProductionJobOverviewLayout.columns(groups: columnGroups)
+  }
+
+  /// Narrowest measured width of the shown tables; both use the same
+  /// columns. `nil` before the first layout pass.
+  private var shownTableWidth: CGFloat? {
+    var parts: [ProductionJobOverviewTablePart] = []
+    if !openRows.isEmpty { parts.append(.open) }
+    if showsCompleted, !completedRows.isEmpty { parts.append(.completed) }
+    return parts.compactMap { tableWidths[$0] }.filter { $0 > 0 }.min()
+  }
+
+  /// Necessary columns the table width hides; empty without the switch.
+  private var columnsHiddenByWidth: [ProductionJobOverviewColumn] {
+    guard showsNecessaryColumns else { return [] }
+    let shown = Set(columns)
+    return ProductionJobOverviewLayout.necessaryColumns.filter { !shown.contains($0) }
+  }
+
+  /// Only the columns needed to set the usage, without sideways scrolling
+  /// (owner request 07.12.2026).
+  private var necessaryColumnsSwitch: some View {
+    Toggle("Only necessary columns", isOn: $showsNecessaryColumns)
+      .toggleStyle(.switch)
+      .controlSize(.small)
+      .fixedSize()
+      .help(
+        AppLocalization.text(
+          "Shows only end, status, product, usage, units, sale/unit, listed, sold and projected profit, without scrolling sideways. In a narrow window projected profit, sale/unit, end, sold, listed and status give way in this order."
+        )
+      )
+      .accessibilityIdentifier("production-jobs.necessary-columns")
   }
 
   /// Column groups like the categories of the production statistics; the
@@ -639,6 +682,7 @@ struct ProductionJobOverviewView: View {
       Text("Columns")
     }
     .fixedSize()
+    .disabled(showsNecessaryColumns)
     .help(
       AppLocalization.text(
         "Shown column groups. Start, end, status, product, units, production cost, cost per unit, sale per unit, listed, sold, profits and usage are always shown."
@@ -944,6 +988,7 @@ struct ProductionJobOverviewView: View {
         Panel(title: "Industry jobs") {
           VStack(alignment: .leading, spacing: DesignTokens.spacingSM) {
             selectionBar(orderedIDs)
+            hiddenColumnsNote
             if openRows.isEmpty {
               Label(
                 "Every job in this selection is completed.", systemImage: "checkmark.circle"
@@ -973,6 +1018,23 @@ struct ProductionJobOverviewView: View {
           }
         }
       }
+    }
+  }
+
+  /// Names the necessary columns a narrow window hides, so no value seems
+  /// lost.
+  @ViewBuilder
+  private var hiddenColumnsNote: some View {
+    let hidden = columnsHiddenByWidth
+    if !hidden.isEmpty {
+      Label(
+        AppLocalization.format(
+          "Window too narrow, hidden: %@",
+          hidden.map(ProductionJobOverviewLayout.titleText).joined(separator: ", ")),
+        systemImage: "arrow.left.and.right"
+      )
+      .appFont(.caption)
+      .foregroundStyle(DesignTokens.textSecondary)
     }
   }
 
@@ -1017,6 +1079,7 @@ struct ProductionJobOverviewView: View {
               beginEditing: beginEditing,
               endEditing: endEditing,
               moveFocus: moveFocus,
+              onSetUsage: { usage in applyUsage(usage, toRow: row.jobID) },
               onRelease: { sale in
                 perform { context in
                   await runtime.releaseProductionSale(id: sale.id, context: context)
@@ -1226,6 +1289,14 @@ struct ProductionJobOverviewView: View {
       guard runtime.productionJobOverviewChangeError == nil else { return }
       clearSelection()
       message = AppLocalization.format("%@ · %lld rows", title, Int64(ids.count))
+    }
+  }
+
+  /// The usage menu of one row (owner decision 07.12.2026): changes only
+  /// this row and keeps the selection; the row shows the result itself.
+  private func applyUsage(_ usage: ProductionJobUsage?, toRow id: Int64) {
+    perform { context in
+      await runtime.setProductionJobUsage(usage, jobIDs: [id], context: context)
     }
   }
 
@@ -1506,6 +1577,36 @@ enum ProductionJobOverviewLayout {
     }
   }
 
+  /// The switch „Nur notwendige Spalten“, kept across launches (owner
+  /// decision 07.12.2026).
+  static let necessaryColumnsStorageKey = "production-jobs.necessary-columns"
+
+  /// Columns of the switch „Nur notwendige Spalten“ in table order (owner
+  /// decision 07.12.2026): the usage stands right after the product.
+  static let necessaryColumns: [ProductionJobOverviewColumn] = [
+    .date, .status, .product, .usage, .units, .plannedPrice, .listed, .soldUnits,
+    .projectedProfit,
+  ]
+
+  /// Necessary columns that give way in a narrow table, the first one
+  /// first. Product, usage and units always stay.
+  static let necessaryColumnsDropOrder: [ProductionJobOverviewColumn] = [
+    .projectedProfit, .plannedPrice, .date, .soldUnits, .listed, .status,
+  ]
+
+  /// Shown necessary columns for the measured table width: all of them while
+  /// they fit or the width is still unknown, otherwise without the columns of
+  /// the drop order until the table fits. Below the width of product, usage
+  /// and units the table scrolls.
+  static func necessaryColumns(available: CGFloat?) -> [ProductionJobOverviewColumn] {
+    var shown = necessaryColumns
+    guard let available, available.isFinite, available > 0 else { return shown }
+    for column in necessaryColumnsDropOrder where minimumTableWidth(shown) > available {
+      shown.removeAll { $0 == column }
+    }
+    return shown
+  }
+
   /// Product width the extra space fills first: long names such as
   /// „Capital Construction Parts Blueprint“ stay whole.
   static let productPreferredWidth: CGFloat = 340
@@ -1581,6 +1682,16 @@ enum ProductionJobOverviewLayout {
   }
 
   static func title(_ column: ProductionJobOverviewColumn) -> LocalizedStringKey {
+    LocalizedStringKey(titleKey(column))
+  }
+
+  /// Title in the chosen app language, for running text.
+  static func titleText(_ column: ProductionJobOverviewColumn) -> String {
+    AppLocalization.text(titleKey(column))
+  }
+
+  /// Key of the column title in both `Localizable.strings`.
+  private static func titleKey(_ column: ProductionJobOverviewColumn) -> String {
     switch column {
     case .start: "Start"
     case .date: "End"
@@ -1632,6 +1743,8 @@ struct ProductionJobOverviewRowView: View {
   let beginEditing: (ProductionJobEditField, String) -> Void
   let endEditing: (ProductionJobEditField) -> Void
   let moveFocus: (ProductionJobEditField, Bool) -> Void
+  /// A usage from the menu of the usage cell; `nil` restores the suggestion.
+  let onSetUsage: (ProductionJobUsage?) -> Void
   let onRelease: (ProductionJobSale) -> Void
   let onAddManualSale: (Date, Int64, Double) -> Void
   @Environment(RuntimeState.self) private var runtime
@@ -2060,10 +2173,10 @@ struct ProductionJobOverviewRowView: View {
     }
   }
 
+  /// A click opens the usages of this row (owner decision 07.12.2026); the
+  /// bulk actions stay for several rows.
   private var usageCell: some View {
-    Text(verbatim: ProductionJobOverviewText.usageLabel(row.usage))
-      .foregroundStyle(row.usage.isManual ? DesignTokens.textPrimary : DesignTokens.textSecondary)
-      .help(Self.usageHelp(row.usage.source))
+    ProductionJobUsageMenu(choice: row.usage, isDisabled: isApplying, onSetUsage: onSetUsage)
   }
 
   static func usageHelp(_ source: ProductionJobUsageChoice.Source) -> String {
@@ -2077,6 +2190,48 @@ struct ProductionJobOverviewRowView: View {
       AppLocalization.text(
         "Suggestion: further production when a later own job or an active plan uses the product.")
     }
+  }
+}
+
+/// The usage of one row as a menu (owner decision 07.12.2026): every usage
+/// in the order of the bulk actions and „Vorschlag wiederherstellen“.
+struct ProductionJobUsageMenu: View {
+  let choice: ProductionJobUsageChoice
+  let isDisabled: Bool
+  /// The chosen usage; `nil` restores the suggestion.
+  let onSetUsage: (ProductionJobUsage?) -> Void
+
+  /// Further production, consumption | the sales | not set.
+  static let sections: [[ProductionJobUsage]] = [
+    [.furtherProduction, .consumption],
+    OpportunityHubRole.allCases.map { .sale(.hub($0)) } + [.sale(.alliance)],
+    [.unassigned],
+  ]
+
+  var body: some View {
+    // The menu is drawn by AppKit: every title in the chosen app language.
+    Menu {
+      ForEach(Self.sections.indices, id: \.self) { index in
+        if index > 0 { Divider() }
+        ForEach(Self.sections[index], id: \.self) { usage in
+          Button(ProductionJobOverviewText.usage(usage)) { onSetUsage(usage) }
+        }
+      }
+      Divider()
+      // Nothing to restore while the row follows the suggestion.
+      Button(AppLocalization.text("Restore suggestion")) { onSetUsage(nil) }
+        .disabled(choice.source == .suggestion)
+    } label: {
+      Text(verbatim: ProductionJobOverviewText.usageLabel(choice))
+        .foregroundStyle(choice.isManual ? DesignTokens.textPrimary : DesignTokens.textSecondary)
+    }
+    .menuStyle(.borderlessButton)
+    .menuIndicator(.visible)
+    .disabled(isDisabled)
+    .help(
+      ProductionJobOverviewRowView.lines(
+        ProductionJobOverviewRowView.usageHelp(choice.source),
+        AppLocalization.text("Click to choose the usage of this row.")) ?? "")
   }
 }
 

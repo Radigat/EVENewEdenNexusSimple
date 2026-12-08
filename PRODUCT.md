@@ -3315,7 +3315,9 @@ echte Werte verkaufter Einheiten, Gruppe „Abgeschlossen“, Menü „Spalten�
 implementiert und automatisch geprüft, nicht sichtgeprüft und nicht abgenommen.
 Spalte „Start“, Umbenennung „Datum“ → „Ende“, mitwachsende Spaltenbreiten und
 umbrechende Steuerzeilen (07.12.2026) sind implementiert und automatisch
-geprüft, nicht abgenommen.
+geprüft, nicht abgenommen. Schalter „Nur notwendige Spalten“ und
+Verwendungsmenü je Zeile (07.12.2026) sind implementiert, automatisch
+geprüft und mit erfundenen Testjobs sichtgeprüft, nicht abgenommen.
 Entscheide in [DECISIONS.md](Documentation/Consolidation/DECISIONS.md) vom 03.,
 04., 05. und 07.12.2026.
 
@@ -3364,6 +3366,20 @@ Entscheide in [DECISIONS.md](Documentation/Consolidation/DECISIONS.md) vom 03.,
     Logistik und Allianzgebühr sind nur mit eingeblendeten Kostendetails
     bearbeitbar. Wird die sortierte Spalte ausgeblendet, gilt wieder Ende,
     neueste zuerst.
+  - Schalter **Nur notwendige Spalten** neben „Spalten“: zeigt nur Ende,
+    Status, Produkt, Verwendung (direkt hinter Produkt), Einheiten,
+    Verkauf/Einheit, Gelistet, Verkauft und Prog. Gewinn, damit die Tabelle
+    ohne waagerechtes Scrollen in die Tafel passt (ab rund 1.040 pt
+    Tabellenbreite). Ist die Tafel schmaler, fallen in dieser Reihenfolge Prog.
+    Gewinn, Verkauf/Einheit, Ende, Verkauft, Gelistet und Status weg, bis die
+    Tabelle passt; ein Hinweis über der Tabelle nennt die ausgeblendeten
+    Spalten. Produkt, Verwendung und Einheiten bleiben immer, erst unterhalb
+    ihrer Breite scrollt die Tabelle. Solange der Schalter an ist, ist das Menü
+    „Spalten“ gesperrt; aus geschaltet gilt wieder dessen Wahl. Der Schalter
+    bleibt über Neustarts gespeichert (`production-jobs.necessary-columns`,
+    Vorgabe aus). Für ausgeblendete Spalten gelten dieselben Regeln wie beim
+    Menü: eine offene Eingabe wird gespeichert, die Sortierung kehrt zu Ende,
+    neueste zuerst, zurück.
   - **Abgeschlossen:** Ausgelieferte Jobs, deren Einheiten alle verkauft sind,
     und ausgelieferte Jobs mit Verwendung Weiterproduktion oder Verbrauch
     stehen nicht in der Haupttabelle, sondern in der eigenen, eingeklappten
@@ -3374,9 +3390,14 @@ Entscheide in [DECISIONS.md](Documentation/Consolidation/DECISIONS.md) vom 03.,
     auswählbar; beim Einklappen fallen sie aus der Auswahl.
   - Unbekannte Werte stehen als „–“, nicht anwendbare als „—“.
 - **Verwendung:** Weiterproduktion, Verbrauch, „Verkauf in“ Main, Home oder
-  Coalition Hub, „Verkauf an Allianz“ oder „Nicht festgelegt“, gesetzt über
-  die Kästchen (Umschalt-Klick für einen Bereich). Es ändern sich nur
-  sichtbare Zeilen, ein Filterwechsel leert die Auswahl.
+  Coalition Hub, „Verkauf an Allianz“ oder „Nicht festgelegt“.
+  - Je Zeile: Ein Klick auf die Verwendung öffnet ein Menü mit allen
+    Verwendungen in der Reihenfolge der Sammelaktionen und „Vorschlag
+    wiederherstellen“ (gesperrt, solange die Zeile ohnehin dem Vorschlag
+    folgt). Es ändert nur diese Zeile; die Auswahl bleibt.
+  - Für mehrere Zeilen über die Kästchen (Umschalt-Klick für einen Bereich)
+    und die Sammelaktionen. Es ändern sich nur sichtbare Zeilen, ein
+    Filterwechsel leert die Auswahl.
   - Ohne Handwahl gilt der Vorschlag, markiert mit „(Vorschlag)“:
     „Weiterproduktion“, wenn ein später gestarteter eigener Job das Produkt
     als Material oder Blaupause nutzt oder es Material eines aktiven Plans

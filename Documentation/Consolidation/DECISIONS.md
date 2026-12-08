@@ -2101,3 +2101,32 @@ fehlende Wert; „Jobs ab“ und die Verkaufszuordnung nehmen dann weiter das
 Ende. Die Zeilen der nicht zugeordneten Verkäufe brechen in drei Blöcken um
 (Verkauf, Herkunft, Aktionen); die Aktionen stehen dadurch direkt hinter der
 Charakter-Spalte statt rechtsbündig.
+
+## 07.12.2026: Industrie – Produktionsübersicht, Schalter „Nur notwendige Spalten“
+
+Auftrag des Eigentümers (Screenshot ESI-Jobs): „Füge einen Schalter hinzu, um
+nur die notwendigen spalten anzuzeigen ohne dass man vertikal scrollen muss.
+Wichtig ist, dass man leicht die verwendung einstellen kann.“ Gemeint ist das
+waagerechte Scrollen der Industriejobs-Tabelle; die Verwendung stand in der
+Vorgabe-Ansicht rechts außerhalb des Bildes. Entscheide nach Rückfrage:
+
+- **Spalten:** Ende, Status, Produkt, Einheiten, Verkauf/Einheit, Gelistet,
+  Verkauft, Prog. Gewinn und Verwendung (Tabelle ab rund 1.040 pt).
+- **Schmales Fenster:** Weitere Spalten fallen nach fester Rangfolge weg, bis
+  die Tabelle passt; Produkt, Einheiten und Verwendung bleiben immer.
+- **Verwendung einstellen:** Menü direkt in der Zeile, in beiden Ansichten;
+  die Sammelaktionen bleiben.
+- **Position:** Mit dem Schalter steht „Verwendung“ direkt hinter „Produkt“;
+  ohne Schalter bleibt sie ganz rechts.
+
+Von Claude festgelegt (zur Abnahme): Rangfolge des Wegfalls Prog. Gewinn,
+Verkauf/Einheit, Ende, Verkauft, Gelistet, Status. Ein Hinweis über der
+Tabelle nennt die wegen der Fensterbreite ausgeblendeten Spalten. Der Schalter
+heißt „Nur notwendige Spalten“, steht neben „Spalten“, sperrt dieses Menü,
+solange er an ist, und bleibt über Neustarts gespeichert (Vorgabe aus). Für
+ausgeblendete Spalten gilt die Regel des Menüs „Spalten“: offene Eingabe
+speichern, Sortierung zurück auf Ende, neueste zuerst. Das Zeilenmenü ordnet
+wie die Sammelaktionen (Weiterproduktion, Verbrauch | Verkauf in Main, Home,
+Coalition Hub, Verkauf an Allianz | Nicht festgelegt), darunter „Vorschlag
+wiederherstellen“, gesperrt bei einer Zeile, die dem Vorschlag folgt. Es
+ändert nur seine Zeile und lässt die Auswahl stehen.

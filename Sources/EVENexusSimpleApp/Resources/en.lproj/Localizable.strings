@@ -3590,6 +3590,10 @@
 "Show all columns" = "Show all columns";
 "Compact columns (default)" = "Compact columns (default)";
 "Columns" = "Columns";
+"Only necessary columns" = "Only necessary columns";
+"Shows only end, status, product, usage, units, sale/unit, listed, sold and projected profit, without scrolling sideways. In a narrow window projected profit, sale/unit, end, sold, listed and status give way in this order." = "Shows only end, status, product, usage, units, sale/unit, listed, sold and projected profit, without scrolling sideways. In a narrow window projected profit, sale/unit, end, sold, listed and status give way in this order.";
+"Window too narrow, hidden: %@" = "Window too narrow, hidden: %@";
+"Click to choose the usage of this row." = "Click to choose the usage of this row.";
 "Shown column groups. Start, end, status, product, units, production cost, cost per unit, sale per unit, listed, sold, profits and usage are always shown." = "Shown column groups. Start, end, status, product, units, production cost, cost per unit, sale per unit, listed, sold, profits and usage are always shown.";
 "Every job in this selection is completed." = "Every job in this selection is completed.";
 "Completed" = "Completed";

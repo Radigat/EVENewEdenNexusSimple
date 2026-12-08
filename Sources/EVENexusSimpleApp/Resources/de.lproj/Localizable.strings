@@ -4191,6 +4191,10 @@
 "Show all columns" = "Alle Spalten anzeigen";
 "Compact columns (default)" = "Kompakte Spalten (Vorgabe)";
 "Columns" = "Spalten";
+"Only necessary columns" = "Nur notwendige Spalten";
+"Shows only end, status, product, usage, units, sale/unit, listed, sold and projected profit, without scrolling sideways. In a narrow window projected profit, sale/unit, end, sold, listed and status give way in this order." = "Zeigt nur Ende, Status, Produkt, Verwendung, Einheiten, Verkauf/Einheit, Gelistet, Verkauft und Prog. Gewinn, ohne seitliches Scrollen. In einem schmalen Fenster fallen Prog. Gewinn, Verkauf/Einheit, Ende, Verkauft, Gelistet und Status in dieser Reihenfolge weg.";
+"Window too narrow, hidden: %@" = "Fenster zu schmal, ausgeblendet: %@";
+"Click to choose the usage of this row." = "Klicken, um die Verwendung dieser Zeile zu wählen.";
 "Shown column groups. Start, end, status, product, units, production cost, cost per unit, sale per unit, listed, sold, profits and usage are always shown." = "Angezeigte Spaltengruppen. Start, Ende, Status, Produkt, Einheiten, Prod.-kosten, Kosten/Einheit, Verkauf/Einheit, Gelistet, Verkauft, Gewinne und Verwendung sind immer sichtbar.";
 "Every job in this selection is completed." = "Alle Jobs dieser Auswahl sind abgeschlossen.";
 "Completed" = "Abgeschlossen";
