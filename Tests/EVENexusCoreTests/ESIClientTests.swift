@@ -637,6 +637,117 @@ struct ESIClientTests {
   }
 
   @Test
+  func boundedBodyCollectionRejectsDeclaredLengthBeforeIteration() async {
+    let response = HTTPURLResponse(
+      url: URL(string: "https://esi.evetech.net/fixture")!,
+      statusCode: 200,
+      httpVersion: "HTTP/1.1",
+      headerFields: ["Content-Length": "5"]
+    )!
+    let transfer = Task {
+      try await BoundedURLSessionData.collect(
+        AsyncStream { continuation in
+          for byte in [UInt8(1), 2, 3, 4, 5] {
+            continuation.yield(byte)
+          }
+          continuation.finish()
+        },
+        response: response,
+        maximumBytes: 4
+      )
+    }
+
+    await #expect(throws: BoundedURLSessionError.responseTooLarge) {
+      _ = try await transfer.value
+    }
+    #expect(transfer.isCancelled)
+  }
+
+  @Test
+  func boundedBodyCollectionCancelsAtObservedByteLimit() async {
+    let response = HTTPURLResponse(
+      url: URL(string: "https://esi.evetech.net/fixture")!,
+      statusCode: 200,
+      httpVersion: "HTTP/1.1",
+      headerFields: [:]
+    )!
+    let transfer = Task {
+      try await BoundedURLSessionData.collect(
+        AsyncStream { continuation in
+          for byte in [UInt8(1), 2, 3, 4, 5] {
+            continuation.yield(byte)
+          }
+          continuation.finish()
+        },
+        response: response,
+        maximumBytes: 4
+      )
+    }
+
+    await #expect(throws: BoundedURLSessionError.responseTooLarge) {
+      _ = try await transfer.value
+    }
+    #expect(transfer.isCancelled)
+  }
+
+  @Test
+  func boundedBodyCollectionPreservesBodiesAtTheLimit() async throws {
+    let response = HTTPURLResponse(
+      url: URL(string: "https://esi.evetech.net/fixture")!,
+      statusCode: 200,
+      httpVersion: "HTTP/1.1",
+      headerFields: ["Content-Length": "4"]
+    )!
+
+    let data = try await BoundedURLSessionData.collect(
+      AsyncStream { continuation in
+        for byte in [UInt8(1), 2, 3, 4] {
+          continuation.yield(byte)
+        }
+        continuation.finish()
+      },
+      response: response,
+      maximumBytes: 4
+    )
+
+    #expect(data == Data([1, 2, 3, 4]))
+  }
+
+  @Test
+  func rejectsAggregatePaginatedByteLimit() async {
+    let paddedPage = Data(("[1]" + String(repeating: " ", count: 700)).utf8)
+    let client = ESIClient(
+      transport: AggregatePagesTransport(bodies: [paddedPage, paddedPage]),
+      maximumResponseBytes: 1_024,
+      maximumPaginatedResponseBytes: 1_024
+    )
+
+    await #expect(throws: ESIError.responseTooLarge) {
+      _ = try await client.getAllPages(
+        [Int].self,
+        endpoint: ESIEndpoint(path: "/aggregate-bytes")
+      )
+    }
+  }
+
+  @Test
+  func rejectsAggregatePaginatedElementLimit() async {
+    let client = ESIClient(
+      transport: AggregatePagesTransport(
+        bodies: [Data("[1,2]".utf8), Data("[3,4]".utf8)]
+      ),
+      maximumPaginatedElements: 3
+    )
+
+    await #expect(throws: ESIError.responseTooLarge) {
+      _ = try await client.getAllPages(
+        [Int].self,
+        endpoint: ESIEndpoint(path: "/aggregate-elements")
+      )
+    }
+  }
+
+  @Test
   func rejectsUnboundedOrChangingPagination() async {
     let excessive = ESIClient(
       transport: ExcessivePagesTransport(),
@@ -3628,6 +3739,33 @@ private struct OversizedTransport: ESIHTTPTransporting {
         statusCode: 200,
         httpVersion: "HTTP/1.1",
         headerFields: ["Content-Length": String(data.count)]
+      )!
+    )
+  }
+}
+
+private struct AggregatePagesTransport: ESIHTTPTransporting {
+  let bodies: [Data]
+
+  func data(for request: URLRequest) async throws
+    -> (Data, HTTPURLResponse)
+  {
+    let page =
+      Int(
+        URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?
+          .queryItems?.first(where: { $0.name == "page" })?.value ?? "1"
+      ) ?? 1
+    let body = bodies[page - 1]
+    return (
+      body,
+      HTTPURLResponse(
+        url: request.url!,
+        statusCode: 200,
+        httpVersion: "HTTP/1.1",
+        headerFields: [
+          "Content-Length": String(body.count),
+          "X-Pages": String(bodies.count),
+        ]
       )!
     )
   }

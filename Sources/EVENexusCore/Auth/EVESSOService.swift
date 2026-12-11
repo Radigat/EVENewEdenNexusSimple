@@ -142,19 +142,21 @@ public struct LiveEVEIdentityVerifier: EVEIdentityVerifying, Sendable {
     var request = URLRequest(url: url)
     request.timeoutInterval = 30
     request.setValue("application/json", forHTTPHeaderField: "Accept")
-    let (data, response) = try await session.data(for: request)
-    guard let http = response as? HTTPURLResponse,
-      (200..<300).contains(http.statusCode),
-      let responseURL = http.url,
-      Self.isAllowedIdentityServiceURL(responseURL),
-      data.count <= Self.maximumIdentityResponseBytes
-    else { throw AuthError.invalidIdentityToken }
-    if let rawLength = http.value(forHTTPHeaderField: "Content-Length") {
-      guard let length = Int64(rawLength),
-        length >= 0,
-        length <= Int64(Self.maximumIdentityResponseBytes)
-      else { throw AuthError.invalidIdentityToken }
+    let data: Data
+    let http: HTTPURLResponse
+    do {
+      (data, http) = try await BoundedURLSessionData.data(
+        for: request,
+        using: session,
+        maximumBytes: Self.maximumIdentityResponseBytes
+      )
+    } catch is BoundedURLSessionError {
+      throw AuthError.invalidIdentityToken
     }
+    guard (200..<300).contains(http.statusCode),
+      let responseURL = http.url,
+      Self.isAllowedIdentityServiceURL(responseURL)
+    else { throw AuthError.invalidIdentityToken }
     do {
       return try JSONDecoder().decode(Value.self, from: data)
     } catch {
@@ -374,6 +376,8 @@ extension Data {
 }
 
 public struct LiveTokenExchange: TokenExchanging, Sendable {
+  private static let maximumResponseBytes = 1 * 1_024 * 1_024
+
   private let session: URLSession
 
   public init(session: URLSession? = nil) {
@@ -437,18 +441,16 @@ public struct LiveTokenExchange: TokenExchanging, Sendable {
       }
       .joined(separator: "&")
       .data(using: .utf8)
-    let (data, response) = try await session.data(for: request)
-    guard let http = response as? HTTPURLResponse else {
+    let data: Data
+    let http: HTTPURLResponse
+    do {
+      (data, http) = try await BoundedURLSessionData.data(
+        for: request,
+        using: session,
+        maximumBytes: Self.maximumResponseBytes
+      )
+    } catch is BoundedURLSessionError {
       throw AuthError.invalidTokenResponse
-    }
-    guard data.count <= 1 * 1_024 * 1_024 else {
-      throw AuthError.invalidTokenResponse
-    }
-    if let rawLength = http.value(forHTTPHeaderField: "Content-Length") {
-      guard let length = Int64(rawLength),
-        length >= 0,
-        length <= 1 * 1_024 * 1_024
-      else { throw AuthError.invalidTokenResponse }
     }
     guard (200..<300).contains(http.statusCode) else {
       throw AuthError.tokenExchangeFailed(http.statusCode)

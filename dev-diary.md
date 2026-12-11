@@ -11522,3 +11522,24 @@ Lokal mit Swift 6.4.2 bestanden das Hauptpaket, das separate EVEStaticDataKit un
   - Endstand: `swift test` grün (1108 Core-Tests in 75 Suites, 265 App-Tests in 38 Suites), `swift test --package-path Packages/EVEStaticDataKit` grün (13 Tests), `xcodebuild … test` (Debug, arm64, `CODE_SIGNING_ALLOWED=NO`) `TEST SUCCEEDED` mit 1108 Tests. `git diff --check` fehlerfrei, `plutil -lint` beider Sprachdateien ok. Keine Planer-Quelle geändert.
 - **Nicht geprüft:** Öffnen des Zeilenmenüs per echtem Klick (AX-Druck öffnet es nicht, solange die App nicht vorn ist; die Instanz wurde nicht nach vorn geholt, um die Arbeit des Eigentümers nicht zu stören); Design New Eden HUD; echte Jobs. Unter rund 1.000 pt Fensterbreite wird die Seite selbst rechts abgeschnitten (Filterzeile, Karten) – unabhängig vom Schalter, bestand schon vorher.
 - **Offen:** Abnahme durch den Eigentümer, einschließlich der Festlegungen oben. Commit nur auf Auftrag.
+
+## 09.12.2026: Begrenzte ESI- und SSO-Antworten
+
+- **Befund:** Die Live-Transporte bauten ESI- und SSO-Antworten mit
+  `URLSession.data(for:)` vollständig auf, bevor die vorhandenen Größenprüfungen
+  griffen. Mehrseitige ESI-Abrufe begrenzten Seitenzahl und Parallelität, aber
+  nicht die Summe der kodierten Bytes oder dekodierten Elemente.
+- **Umsetzung:** `BoundedURLSessionData` liest Live-Bodys stückweise, prüft eine
+  deklarierte Länge vor der Iteration und beendet den Transfer am ersten Byte
+  oberhalb der Grenze. ESI behält 32 MiB je Antwort, SSO 1 MiB. Ein gemeinsames
+  Seitenbudget begrenzt Generic-, Hub-, Wallet- und Public-Contracts-Abrufe auf
+  64 MiB und 500.000 Elemente; gültige Werte innerhalb der Grenzen werden wie
+  bisher vollständig und in Seitenreihenfolge übernommen.
+- **Statische Prüfung:** Neue Quelltests beschreiben die Ablehnung deklarierter
+  und tatsächlich empfangener Übergrößen, die Zulässigkeit der exakten Grenze
+  sowie beide aggregierten Seitenbudgets. Die direkten Aufrufer und bestehenden
+  Mehrseitentests belegen unveränderte Fehlerabbildung, Reihenfolge und normale
+  Ergebnisse auf Quelltextebene; Laufzeitprüfungen waren im statischen
+  Prüfmodus nicht Bestandteil dieses Auftrags.
+- **Offen:** Keine fachliche Änderung oder Live-Abnahme behauptet; Commit nur
+  auf Auftrag.

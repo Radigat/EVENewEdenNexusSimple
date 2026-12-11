@@ -86,6 +86,8 @@ public struct TradeHubMarketService: Sendable {
       endpoint: endpoint
     )
     let pageCount = max(first.pages ?? 1, 1)
+    var paginationBudget = ESIPaginationBudget(limits: esi.paginationLimits)
+    try paginationBudget.include(first)
     var ordersByType: [Int64: [MarketOrder]] = [:]
 
     func append(_ values: [ESIMarketOrderDTO]) {
@@ -127,6 +129,7 @@ public struct TradeHubMarketService: Sendable {
           firstPage: first.lastModified,
           pageCount: pageCount
         )
+        try paginationBudget.include(response)
         append(response.value)
         await progress(index + 2, pageCount)
       }

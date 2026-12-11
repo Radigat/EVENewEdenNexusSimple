@@ -416,6 +416,8 @@ public actor PublicContractIndexer {
       allPagesNotModified = first.statusCode == 304
     }
     guard pageCount <= 1_000 else { throw ESIError.invalidPagination }
+    var paginationBudget = ESIPaginationBudget()
+    try paginationBudget.include(first)
     var contracts = first.value
     if pageCount > 1 {
       for page in 2...pageCount {
@@ -430,6 +432,7 @@ public actor PublicContractIndexer {
           response.lastModified == nil || first.lastModified == nil
             || response.lastModified == first.lastModified
         else { throw ESIError.invalidPagination }
+        try paginationBudget.include(response)
         allPagesNotModified =
           allPagesNotModified && response.statusCode == 304
         contracts.append(contentsOf: response.value)
@@ -611,6 +614,8 @@ public actor PublicContractIndexer {
       pageCount = max(1, first.pages ?? 1)
     }
     guard pageCount <= 1_000 else { throw ESIError.invalidPagination }
+    var paginationBudget = ESIPaginationBudget()
+    try paginationBudget.include(first)
     var items = first.value
     if pageCount > 1 {
       for page in 2...pageCount {
@@ -625,6 +630,7 @@ public actor PublicContractIndexer {
           response.lastModified == nil || first.lastModified == nil
             || response.lastModified == first.lastModified
         else { throw ESIError.invalidPagination }
+        try paginationBudget.include(response)
         items.append(contentsOf: response.value)
       }
     }
