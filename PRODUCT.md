@@ -4644,6 +4644,11 @@ mit kurzen, wiederverwendbaren Prompts steht in
   Hintergrundspur. Die automatische Fortsetzung ist seit 20.10.2026 bei jedem
   Programmstart aktiv. Die bestehenden Seiten-, Worker-, Cache- und Abbruchbegrenzungen
   bleiben unverändert.
+- Live-Antworten von ESI werden nur bis 32 MiB, Antworten der EVE-SSO-
+  Identitäts- und Token-Endpunkte nur bis 1 MiB im Speicher aufgebaut. Eine
+  größere deklarierte Länge beendet den Abruf vor dem Lesen des Bodys; bei
+  Antworten ohne verlässliche Länge beendet die App den Transfer am ersten
+  Byte über der Grenze. Antworten genau auf der Grenze bleiben zulässig.
 - Sämtliche GET- und POST-Transporte desselben App-ESI-Clients passieren eine
   gemeinsame, abbrechbare Warteschlange. Insgesamt laufen höchstens zwölf
   HTTP-Anfragen gleichzeitig; automatische Arbeit darf davon höchstens zwei
@@ -4746,6 +4751,11 @@ mit kurzen, wiederverwendbaren Prompts steht in
   parallel in Vertragsreihenfolge. Die gemeinsame Warteschlange bleibt die
   obere Grenze (zwölf Transporte, davon höchstens zwei automatische);
   Seitenzahlprüfung, Fortschritt, Abbruch und Teilzustände bleiben erhalten.
+  Ein zusammengehöriger Seitenabruf übernimmt höchstens 64 MiB kodierte
+  Antwortdaten und 500.000 dekodierte Elemente. Das gilt auch für die
+  gefilterte Hub-Region, cursorbasierte Wallet-Transaktionen und die eigenen
+  Seitenschleifen des Public-Contracts-Imports; eine Überschreitung bricht ab,
+  statt Daten still zu kürzen oder als vollständigen Stand zu speichern.
   Alle Seiten eines Abrufs müssen denselben `Last-Modified`-Stand haben.
   Aktualisiert ESI die Daten während des Lesens, wird einmal neu gelesen;
   dabei kommen nur die veralteten Seiten erneut von ESI. Ein zweiter

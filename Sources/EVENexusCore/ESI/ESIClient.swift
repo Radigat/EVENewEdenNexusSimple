@@ -46,6 +46,9 @@ public struct ESIResponse<Value: Sendable>: Sendable {
   public let rateLimit: String?
   public let rateLimitRemaining: Int?
   public let rateLimitUsed: Int?
+  /// Encoded bytes represented by this value. This stays module-internal so
+  /// pagination can enforce one aggregate budget without changing the API.
+  var bodyByteCount = 0
 
   public init(
     value: Value,
@@ -75,6 +78,47 @@ public struct ESIResponse<Value: Sendable>: Sendable {
     self.rateLimit = rateLimit
     self.rateLimitRemaining = rateLimitRemaining
     self.rateLimitUsed = rateLimitUsed
+  }
+
+  func recordingBodyByteCount(_ count: Int) -> Self {
+    var copy = self
+    copy.bodyByteCount = max(0, count)
+    return copy
+  }
+}
+
+struct ESIPaginationLimits: Sendable {
+  static let standard = ESIPaginationLimits(
+    maximumBytes: 64 * 1_024 * 1_024,
+    maximumElements: 500_000
+  )
+
+  let maximumBytes: Int
+  let maximumElements: Int
+
+  init(maximumBytes: Int, maximumElements: Int) {
+    self.maximumBytes = max(1, maximumBytes)
+    self.maximumElements = max(1, maximumElements)
+  }
+}
+
+struct ESIPaginationBudget {
+  private let limits: ESIPaginationLimits
+  private(set) var bodyBytes = 0
+  private(set) var elementCount = 0
+
+  init(limits: ESIPaginationLimits = .standard) {
+    self.limits = limits
+  }
+
+  mutating func include<Element: Sendable>(
+    _ response: ESIResponse<[Element]>
+  ) throws {
+    guard response.bodyByteCount <= limits.maximumBytes - bodyBytes,
+      response.value.count <= limits.maximumElements - elementCount
+    else { throw ESIError.responseTooLarge }
+    bodyBytes += response.bodyByteCount
+    elementCount += response.value.count
   }
 }
 
@@ -558,14 +602,94 @@ public enum ESIError: Error, Equatable, Sendable {
   case cancelled
 }
 
+enum BoundedURLSessionError: Error, Equatable, Sendable {
+  case invalidResponse
+  case responseTooLarge
+}
+
+/// Receives HTTP bodies incrementally. The retained `Data` never exceeds the
+/// supplied ceiling, and rejecting either a declared or observed excess
+/// cancels the child transfer task that owns `URLSession.AsyncBytes`.
+enum BoundedURLSessionData {
+  static func data(
+    for request: URLRequest,
+    using session: URLSession,
+    maximumBytes: Int
+  ) async throws -> (Data, HTTPURLResponse) {
+    let acceptedMaximum = max(1, maximumBytes)
+    let transfer = Task {
+      let (bytes, response) = try await session.bytes(for: request)
+      guard let http = response as? HTTPURLResponse else {
+        cancelCurrentTransfer()
+        throw BoundedURLSessionError.invalidResponse
+      }
+      let data = try await collect(
+        bytes,
+        response: http,
+        maximumBytes: acceptedMaximum
+      )
+      return (data, http)
+    }
+    return try await withTaskCancellationHandler(
+      operation: { try await transfer.value },
+      onCancel: { transfer.cancel() }
+    )
+  }
+
+  static func collect<Bytes: AsyncSequence>(
+    _ bytes: Bytes,
+    response: HTTPURLResponse,
+    maximumBytes: Int
+  ) async throws -> Data where Bytes.Element == UInt8 {
+    if let rawLength = response.value(forHTTPHeaderField: "Content-Length") {
+      guard let length = Int64(rawLength),
+        length >= 0,
+        length <= Int64(maximumBytes)
+      else {
+        cancelCurrentTransfer()
+        throw BoundedURLSessionError.responseTooLarge
+      }
+    }
+    let expectedLength = response.expectedContentLength
+    guard expectedLength < 0 || expectedLength <= Int64(maximumBytes) else {
+      cancelCurrentTransfer()
+      throw BoundedURLSessionError.responseTooLarge
+    }
+
+    var data = Data()
+    if expectedLength > 0 {
+      data.reserveCapacity(Int(expectedLength))
+    }
+    for try await byte in bytes {
+      guard data.count < maximumBytes else {
+        cancelCurrentTransfer()
+        throw BoundedURLSessionError.responseTooLarge
+      }
+      data.append(byte)
+    }
+    return data
+  }
+
+  private static func cancelCurrentTransfer() {
+    withUnsafeCurrentTask { task in
+      task?.cancel()
+    }
+  }
+}
+
 public protocol ESIHTTPTransporting: Sendable {
   func data(for request: URLRequest) async throws -> (Data, HTTPURLResponse)
 }
 
 public struct URLSessionESITransport: ESIHTTPTransporting, Sendable {
   private let session: URLSession
+  private let maximumResponseBytes: Int
 
-  public init(session: URLSession? = nil) {
+  public init(
+    session: URLSession? = nil,
+    maximumResponseBytes: Int = 32 * 1_024 * 1_024
+  ) {
+    self.maximumResponseBytes = max(1_024, maximumResponseBytes)
     if let session {
       self.session = session
     } else {
@@ -581,11 +705,17 @@ public struct URLSessionESITransport: ESIHTTPTransporting, Sendable {
   public func data(for request: URLRequest) async throws
     -> (Data, HTTPURLResponse)
   {
-    let (data, response) = try await session.data(for: request)
-    guard let http = response as? HTTPURLResponse else {
+    do {
+      return try await BoundedURLSessionData.data(
+        for: request,
+        using: session,
+        maximumBytes: maximumResponseBytes
+      )
+    } catch BoundedURLSessionError.responseTooLarge {
+      throw ESIError.responseTooLarge
+    } catch BoundedURLSessionError.invalidResponse {
       throw ESIError.http(-1)
     }
-    return (data, http)
   }
 }
 
@@ -675,6 +805,7 @@ public actor ESIClient {
   private let decoder: JSONDecoder
   private let maximumResponseBytes: Int
   private let maximumPageCount: Int
+  nonisolated let paginationLimits: ESIPaginationLimits
   private let maximumCachedResponses: Int
   private let maximumCachedBytes: Int
   private let requestCoordinator: ESIRequestCoordinator
@@ -692,6 +823,8 @@ public actor ESIClient {
     transport: any ESIHTTPTransporting = URLSessionESITransport(),
     maximumResponseBytes: Int = 32 * 1_024 * 1_024,
     maximumPageCount: Int = 1_000,
+    maximumPaginatedResponseBytes: Int = 64 * 1_024 * 1_024,
+    maximumPaginatedElements: Int = 500_000,
     maximumCachedResponses: Int = 512,
     maximumCachedBytes: Int = 64 * 1_024 * 1_024,
     maximumConcurrentRequests: Int =
@@ -705,9 +838,17 @@ public actor ESIClient {
       try await Task.sleep(for: .seconds($0))
     }
   ) {
+    let acceptedMaximumResponseBytes = max(1_024, maximumResponseBytes)
     self.transport = transport
-    self.maximumResponseBytes = max(1_024, maximumResponseBytes)
+    self.maximumResponseBytes = acceptedMaximumResponseBytes
     self.maximumPageCount = min(10_000, max(1, maximumPageCount))
+    self.paginationLimits = ESIPaginationLimits(
+      maximumBytes: max(
+        acceptedMaximumResponseBytes,
+        maximumPaginatedResponseBytes
+      ),
+      maximumElements: maximumPaginatedElements
+    )
     self.maximumCachedResponses = max(0, maximumCachedResponses)
     self.maximumCachedBytes = max(0, maximumCachedBytes)
     self.requestCoordinator = ESIRequestCoordinator(
@@ -899,7 +1040,7 @@ public actor ESIClient {
           lastModified: cached.lastModified,
           pages: cached.pages,
           errorLimitRemain: nil
-        )
+        ).recordingBodyByteCount(cached.data.count)
       }
       removeCachedResponse(forKey: cacheKey)
       // A durable body written by an older app build may no longer decode;
@@ -1066,7 +1207,7 @@ public actor ESIClient {
           rateLimitUsed: Int(
             response.value(forHTTPHeaderField: "X-Ratelimit-Used") ?? ""
           )
-        )
+        ).recordingBodyByteCount(usableData.count)
       } catch is CancellationError {
         throw ESIError.cancelled
       } catch let error as ESIError {
@@ -1130,7 +1271,7 @@ public actor ESIClient {
       lastModified: cached.lastModified,
       pages: cached.pages,
       errorLimitRemain: nil
-    )
+    ).recordingBodyByteCount(cached.data.count)
   }
 
   private func rememberedFailure(
@@ -1310,7 +1451,7 @@ public actor ESIClient {
         rateLimitUsed: Int(
           response.value(forHTTPHeaderField: "X-Ratelimit-Used") ?? ""
         )
-      )
+      ).recordingBodyByteCount(data.count)
     } catch is CancellationError {
       throw ESIError.cancelled
     }
@@ -1411,6 +1552,8 @@ public actor ESIClient {
   ) async throws -> ESIResponse<[Element]> {
     let first = try await firstPage([Element].self, endpoint: endpoint, lease: lease)
     let pageCount = max(first.pages ?? 1, 1)
+    var paginationBudget = ESIPaginationBudget(limits: paginationLimits)
+    try paginationBudget.include(first)
     if pageCount == 1 { return first }
 
     var all = first.value
@@ -1435,6 +1578,7 @@ public actor ESIClient {
           firstPage: first.lastModified,
           pageCount: pageCount
         )
+        try paginationBudget.include(response)
         all.append(contentsOf: response.value)
       }
     )
@@ -1452,7 +1596,7 @@ public actor ESIClient {
       rateLimit: first.rateLimit,
       rateLimitRemaining: first.rateLimitRemaining,
       rateLimitUsed: first.rateLimitUsed
-    )
+    ).recordingBodyByteCount(paginationBudget.bodyBytes)
   }
 
   private func validate(_ response: HTTPURLResponse) throws {

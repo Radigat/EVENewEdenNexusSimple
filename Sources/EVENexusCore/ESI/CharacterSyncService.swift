@@ -655,6 +655,7 @@ public struct CharacterSyncService: Sendable {
     var values: [ESIWalletTransactionDTO] = []
     var cursor: Int64?
     var firstResponse: ESIResponse<[ESIWalletTransactionDTO]>?
+    var paginationBudget = ESIPaginationBudget(limits: esi.paginationLimits)
     while true {
       var endpoint = privateEndpoint(
         characterID: characterID,
@@ -671,6 +672,7 @@ public struct CharacterSyncService: Sendable {
         lease: lease
       )
       firstResponse = firstResponse ?? response
+      try paginationBudget.include(response)
       guard !response.value.isEmpty else { break }
       values.append(contentsOf: response.value)
       guard response.value.count >= 2_500,
@@ -691,7 +693,7 @@ public struct CharacterSyncService: Sendable {
       lastModified: firstResponse.lastModified,
       pages: nil,
       errorLimitRemain: firstResponse.errorLimitRemain
-    )
+    ).recordingBodyByteCount(paginationBudget.bodyBytes)
   }
 }
 
